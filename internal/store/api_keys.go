@@ -45,10 +45,10 @@ func (s *Store) ResolveAPIKey(ctx context.Context, hash string, now int64) (Acto
 	var actor Actor
 	var scopes string
 	err := s.db.QueryRowContext(ctx, `
-		SELECT u.id, u.username, u.password_hash, u.created_at, k.scopes, k.purpose
+		SELECT u.id, u.username, u.password_hash, u.created_at, u.terminal_font, u.terminal_font_size, u.accent_color, k.scopes, k.purpose
 		FROM api_keys k JOIN users u ON u.id = k.user_id
 		WHERE k.token_hash = ? AND (k.expires_at IS NULL OR k.expires_at > ?)
-	`, hash, now).Scan(&actor.ID, &actor.Username, &actor.PasswordHash, &actor.CreatedAt, &scopes, &actor.APIKeyPurpose)
+	`, hash, now).Scan(&actor.ID, &actor.Username, &actor.PasswordHash, &actor.CreatedAt, &actor.Settings.TerminalFont, &actor.Settings.TerminalFontSize, &actor.Settings.AccentColor, &scopes, &actor.APIKeyPurpose)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Actor{}, ErrUnauthorized
 	}

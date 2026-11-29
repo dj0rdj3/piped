@@ -1,6 +1,6 @@
 # Piped - current requirements
 
-Updated: 2026-11-26 (Europe/Belgrade). This is the effective contract. Historical
+Updated: 2026-11-28 (Europe/Belgrade). This is the effective contract. Historical
 requests and architectural decisions are in [docs/DECISIONS.md](docs/DECISIONS.md);
 procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md). [API.md](API.md) specifies
 transport payloads and [AGENTS.md](AGENTS.md) specifies working rules. Update this
@@ -193,7 +193,7 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
 ## UI and resource lists
 
 Preserve routable login/protected pages, safe local return paths, default Jobs landing,
-compact neutral styling, lime accents, automatic light/dark mode, mobile containment,
+compact neutral styling, personal accents (lime by default), automatic light/dark mode, mobile containment,
 keyboard accessibility and guarded backdrop/Escape/unload dismissal. Keep shared table
 controls/64px rows, search/filter/count/loading/error/empty states and secret form guards.
 Use DD MMM [YYYY], HH:MM timestamps; omit the current client year. Execution dates are
@@ -205,6 +205,17 @@ Retain loaded rows on failures, allow explicit retry and ignore stale account/pa
 Move paginated queries into storage without losing authorized job-host search, tags,
 exclusions, Unicode ordering, ID selections or complete unpaged integration/form reads.
 
+Personal Settings is a protected page reached through the sidebar account button's
+floating menu, with Settings and Logout. Persist terminal font and integer size
+(10-32 px) on the user record; default to system monospace at 12 px. Use only
+supported device-installed monospace font choices with a fallback. Preview draft
+preferences, guard unsaved changes, and apply saved preferences to terminal output and input.
+Personal accent choices are lime (default), emerald, sky, violet, rose, and amber.
+Preview the accent in Settings and apply the saved choice to buttons, navigation,
+and focus indicators across the authenticated app in automatic light/dark mode.
+Persist it on the user record alongside terminal preferences. Settings writes
+target only the authenticated owner with fresh transactional authority.
+
 ## Configuration, compatibility and verification
 
 Supported settings and defaults remain in [.env.example](.env.example), generated
@@ -213,6 +224,11 @@ configuration and runtime defaults; update all together on change. Preserve the 
 Database migrations are checksummed and immutable once committed. New changes are
 additive; reject corrupt/pending/unknown histories. Switching database families does not
 migrate data automatically. Historical reset/migration-squash instructions are completed.
+The explicitly requested personal-settings exception edits the existing users-table
+migrations. Keep checksum enforcement intact and do not reset or rewrite existing
+databases automatically. The existing local development database was reconciled
+on explicit request after a verified backup and exact schema/history checks;
+other old initialized schemas still require separate coordination.
 
 Use gofmt/go vet, ESLint/Prettier and ShellCheck; builds/tests do not replace linting.
 Use both production/development tests and race checks, dependency/source/binary scans,

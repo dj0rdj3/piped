@@ -1,12 +1,11 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue';
 import {
   Bell,
   KeyRound,
   KeySquare,
   ListChecks,
   LoaderCircle,
-  LogOut,
   PanelLeftClose,
   RefreshCw,
   Server,
@@ -14,6 +13,10 @@ import {
   Users,
 } from '@lucide/vue';
 import LoginForm from './features/auth/LoginForm.vue';
+import UserMenu from './features/auth/UserMenu.vue';
+import SettingsPage from './features/settings/SettingsPage.vue';
+import { resolveAccentColor } from './features/settings/accent-colors.js';
+import { defaultSettings, userSettingsKey } from './features/settings/terminal-settings.js';
 import NotificationsPage from './features/notifications/NotificationsPage.vue';
 import APIKeysPage from './features/api-keys/APIKeysPage.vue';
 import UsersPage from './features/users/UsersPage.vue';
@@ -36,6 +39,12 @@ import { confirmDiscardChanges } from './lib/unsaved-changes.js';
 const developmentBuild = __PIPED_DEVELOPMENT__;
 
 const user = ref(null);
+const userMenu = ref(null);
+const accentColor = computed(() => resolveAccentColor(user.value?.settings?.accent_color));
+provide(
+  userSettingsKey,
+  computed(() => user.value?.settings ?? defaultSettings),
+);
 const phase = ref('loading');
 const error = ref('');
 const loginNotice = ref('');
@@ -54,6 +63,7 @@ const pageTitles = {
   'api-keys': 'API Keys',
   credentials: 'Credentials',
   login: 'Sign in',
+  settings: 'Settings',
 };
 const pageTitle = computed(() => pageTitles[page.value] || 'Page not found');
 const navigation = createPageNavigation(window, syncRoute, confirmDiscardChanges);
@@ -70,6 +80,7 @@ function syncRoute() {
   }
   page.value = routeForPath(window.location.pathname);
   sidebarOpen.value = false;
+  userMenu.value?.close();
   credentialAction.value = null;
   hostAction.value = null;
   jobAction.value = null;
@@ -98,6 +109,7 @@ function signedOut(message, rememberPage = true) {
   user.value = null;
   development.value = false;
   sidebarOpen.value = false;
+  userMenu.value?.close();
   error.value = '';
   loginNotice.value = message;
   phase.value = 'ready';
@@ -158,6 +170,7 @@ onMounted(() => {
   initialize();
 });
 onUnmounted(() => window.removeEventListener('popstate', navigation.pop));
+watch(sidebarOpen, () => userMenu.value?.close());
 
 if (developmentBuild) {
   watch([user, development], async ([account, enabled], _previous, onCleanup) => {
@@ -264,6 +277,7 @@ if (developmentBuild) {
   />
   <div
     v-else
+    :data-accent="accentColor"
     class="flex min-h-dvh"
   >
     <div
@@ -392,35 +406,14 @@ if (developmentBuild) {
           API Keys
         </a>
       </nav>
-      <div class="mt-auto">
-        <div class="flex items-center gap-2.5 border-t border-border px-4 py-3.5">
-          <span
-            class="grid size-[2.1rem] shrink-0 place-items-center rounded-full border border-border bg-surface-muted text-xs font-[550] text-muted"
-          >
-            {{ user.username.slice(0, 2).toUpperCase() }}
-          </span>
-          <div class="min-w-0 flex-1">
-            <strong class="block truncate text-sm font-[550]">{{ user.username }}</strong>
-          </div>
-          <AppButton
-            variant="icon"
-            aria-label="Sign out"
-            title="Sign out"
-            :disabled="loggingOut"
-            @click="logout"
-          >
-            <LoaderCircle
-              v-if="loggingOut"
-              class="motion-safe:animate-spin"
-              :size="18"
-            />
-            <LogOut
-              v-else
-              :size="18"
-            />
-          </AppButton>
-        </div>
-      </div>
+      <UserMenu
+        ref="userMenu"
+        :user="user"
+        :logging-out="loggingOut"
+        :settings-active="page === 'settings'"
+        @navigate="navigate"
+        @logout="logout"
+      />
     </aside>
     <div class="ml-56 flex min-w-0 flex-1 flex-col max-[780px]:ml-0">
       <StatusMessage
@@ -430,8 +423,16 @@ if (developmentBuild) {
       >
         {{ error }}
       </StatusMessage>
+      <SettingsPage
+        v-if="page === 'settings'"
+        :key="user.id"
+        :current-user="user"
+        @saved="user.settings = $event"
+        @open-navigation="sidebarOpen = true"
+        @signed-out="signedOut('Session expired. Sign in again.')"
+      />
       <UsersPage
-        v-if="page === 'users'"
+        v-else-if="page === 'users'"
         :current-user="user"
         @open-navigation="sidebarOpen = true"
         @signed-out="signedOut"

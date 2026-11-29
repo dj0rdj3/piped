@@ -48,3 +48,13 @@ test('Unicode graphemes are wrapped using measured widths without splitting comb
   layout.update('x\tvalue', 12);
   assert.equal(layout.window(0, 10), 'x\tvalu\ne');
 });
+
+test('font changes rebuild earlier Unicode rows even when the column count is unchanged', () => {
+  const layout = createTerminalLayout();
+  const text = '\u754c\u754c\u754c\n'.repeat(600);
+  layout.update(text, 4, () => 1);
+  assert.equal(layout.count, 601);
+  layout.update(text, 4, () => 2, true);
+  assert.equal(layout.count, 1201);
+  assert.equal(layout.window(512, 3), '\u754c\u754c\n\u754c\n\u754c\u754c');
+});

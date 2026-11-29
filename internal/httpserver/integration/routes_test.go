@@ -13,7 +13,7 @@ import (
 
 func TestWorkspaceDirectEntryRoutes(t *testing.T) {
 	h := newHarness(t, false)
-	for _, path := range []string{"/api-keys", "/api-keys/", "/", "/login", "/login/", "/login?next=%2Fcredentials", "/users", "/users/", "/credentials", "/credentials/", "/hosts", "/hosts/", "/hosts?from=bookmark", "/jobs", "/jobs/", "/jobs?from=bookmark", "/users?from=bookmark", "/credentials?from=bookmark"} {
+	for _, path := range []string{"/settings", "/settings/", "/api-keys", "/api-keys/", "/", "/login", "/login/", "/login?next=%2Fcredentials", "/users", "/users/", "/credentials", "/credentials/", "/hosts", "/hosts/", "/hosts?from=bookmark", "/jobs", "/jobs/", "/jobs?from=bookmark", "/users?from=bookmark", "/credentials?from=bookmark"} {
 		for _, method := range []string{"GET", "HEAD"} {
 			r := httptest.NewRequest(method, h.origin+path, nil)
 			w := httptest.NewRecorder()

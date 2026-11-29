@@ -1,5 +1,8 @@
 // Page URLs use the browser's history API without a router dependency.
 export function routeForPath(pathname) {
+  if (pathname === '/settings' || pathname === '/settings/') {
+    return 'settings';
+  }
   if (pathname === '/notifications' || pathname === '/notifications/') {
     return 'notifications';
   }
@@ -36,7 +39,11 @@ export function safeReturnPath(value) {
   }
   const url = new URL(value, 'https://piped.invalid');
   const route = routeForPath(url.pathname);
-  if (!['users', 'credentials', 'hosts', 'jobs', 'api-keys', 'notifications'].includes(route)) {
+  if (
+    !['users', 'credentials', 'hosts', 'jobs', 'api-keys', 'notifications', 'settings'].includes(
+      route,
+    )
+  ) {
     return '/jobs';
   }
   return canonicalPath(url.pathname) + url.search + url.hash;

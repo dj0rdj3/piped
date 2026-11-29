@@ -1,4 +1,5 @@
 <script setup>
+import { computed, inject, ref } from 'vue';
 import { ChevronDown, ShieldCheck, X } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import AppDialog from '../../components/ui/AppDialog.vue';
@@ -7,6 +8,9 @@ import TerminalOutput from './TerminalOutput.vue';
 import { api } from '../../lib/api.js';
 import { formatTimestamp } from '../../lib/date-time.js';
 import { useExecutionSession } from './useExecutionSession.js';
+import { defaultSettings, terminalStyle, userSettingsKey } from '../settings/terminal-settings.js';
+const settings = inject(userSettingsKey, ref(defaultSettings));
+const terminalTypography = computed(() => terminalStyle(settings.value));
 const props = defineProps({
   job: { type: Object, required: true },
   initialRun: { type: Object, default: null },
@@ -233,6 +237,7 @@ const {
               spellcheck="false"
               maxlength="4000"
               placeholder="Input to running script"
+              :style="terminalTypography"
               class="min-w-0 flex-1 basis-40 rounded-md border border-border-strong bg-surface px-3 py-2 font-mono text-sm outline-none focus:border-focus focus:ring-3 focus:ring-focus-ring"
               @keydown.ctrl.c.prevent="send('\u0003')"
               @keydown.ctrl.d.prevent="send('\u0004')"

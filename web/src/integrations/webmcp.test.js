@@ -54,6 +54,15 @@ test('unsupported browsers work without WebMCP', async () => {
   stop();
 });
 
+test('WebMCP can open the settings form without changing preferences', async () => {
+  const h = harness();
+  const stop = await registerWebMCP(h.context, h.options);
+  await h.tools.get('piped_open_page').execute({ page: 'settings' });
+  assert.deepEqual(h.pages, ['/settings']);
+  assert.deepEqual(h.requests, []);
+  stop();
+});
+
 test('WebMCP reads use browser APIs and forms require human completion', async () => {
   const h = harness();
   const stop = await registerWebMCP(h.context, h.options);

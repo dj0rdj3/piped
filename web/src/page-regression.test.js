@@ -45,8 +45,12 @@ test('late session checks cannot sign out a newly authenticated account', async 
   });
   t.after(fixture.unmount);
   await settle();
+  assert.equal(fixture.state.accentColor, 'lime');
+  fixture.state.user = { ...currentUser, settings: { accent_color: 'violet' } };
+  assert.equal(fixture.state.accentColor, 'violet');
   const checking = fixture.state.checkSession();
   fixture.state.signedOut('', false);
+  assert.equal(fixture.state.accentColor, 'lime');
   const replacement = { id: 2, username: 'replacement' };
   fixture.state.authenticated(replacement);
   pending[0].reject(Object.assign(new Error('Expired'), { status: 401 }));

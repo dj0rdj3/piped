@@ -1,11 +1,18 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { defaultSettings, terminalStyle, userSettingsKey } from '../settings/terminal-settings.js';
 import { createTerminalLayout } from './terminal-layout.js';
 
 const props = defineProps({
   text: { type: String, required: true },
+  settings: { type: Object, default: null },
+  label: { type: String, default: 'Host terminal output' },
   following: { type: Boolean, default: true },
 });
+const accountSettings = inject(userSettingsKey, ref(defaultSettings));
+const typography = computed(() => terminalStyle(props.settings ?? accountSettings.value));
+const fontRevision = ref(0);
+let measuredFont = '';
 const element = ref(null);
 const columns = ref(120);
 const lineHeight = ref(19.5);
@@ -41,13 +48,13 @@ const visible = computed(() => {
 });
 
 watch(
-  () => [props.text, columns.value],
-  async () => {
+  () => [props.text, columns.value, fontRevision.value],
+  async ([, , font], previous) => {
     const terminal = element.value;
     const physicalTop = terminal?.scrollTop || 0;
     const previousScale = scale.value;
     const previousTop = physicalTop * previousScale;
-    layout.update(props.text, columns.value, measureGlyph);
+    layout.update(props.text, columns.value, measureGlyph, font !== previous?.[2]);
     revision.value++;
     await nextTick();
     if (mounted && terminal === element.value && terminal) {
@@ -60,6 +67,16 @@ watch(
     }
   },
   { immediate: true, flush: 'sync' },
+);
+
+watch(
+  typography,
+  () => {
+    if (mounted) {
+      measure();
+    }
+  },
+  { flush: 'post' },
 );
 
 onMounted(() => {
@@ -78,14 +95,20 @@ defineExpose({ element });
 function measure() {
   const terminal = element.value;
   const style = window.getComputedStyle(terminal);
+  const font = `${style.fontSize} ${style.fontFamily}`;
+  const fontChanged = font !== measuredFont;
+  measuredFont = font;
   if (context) {
-    context.font = `${style.fontSize} ${style.fontFamily}`;
+    context.font = font;
     characterWidth = context.measureText('0').width || 7.2;
     glyphWidths.clear();
   }
   columns.value = Math.max(1, Math.floor((terminal.clientWidth - 24) / characterWidth));
   lineHeight.value = Number.parseFloat(style.lineHeight) || 19.5;
   viewportHeight.value = terminal.clientHeight;
+  if (fontChanged) {
+    fontRevision.value++;
+  }
 }
 
 function measureGlyph(segment) {
@@ -129,7 +152,8 @@ function onKey(event) {
   <div
     ref="element"
     tabindex="0"
-    aria-label="Host terminal output"
+    :aria-label="label"
+    :style="typography"
     class="h-full max-w-full overflow-auto rounded-md bg-neutral-950 p-3 font-mono text-xs leading-relaxed text-neutral-100 [overflow-anchor:none]"
     @scroll.passive="scrollTop = $event.target.scrollTop"
     @keydown="onKey"
@@ -139,7 +163,7 @@ function onKey(event) {
       :style="{ height: `${contentHeight}px` }"
     >
       <pre
-        class="absolute m-0 font-mono text-xs leading-relaxed whitespace-pre"
+        class="absolute m-0 [font-family:inherit] [font-size:inherit] [line-height:inherit] whitespace-pre"
         :style="{ top: `${first * lineHeight - scrollTop * (scale - 1)}px` }"
         >{{ visible }}</pre>
     </div>

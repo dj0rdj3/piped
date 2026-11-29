@@ -14,9 +14,60 @@
   --color-accent-hover: light-dark(#a7d733, #c5ee64);
   --color-accent-text: light-dark(#46610e, #b5e543);
   --color-accent-foreground: #202020;
-  --color-focus: light-dark(#7a9f20, #b5e543);
+  --color-focus: light-dark(#46610e, #b5e543);
   --color-focus-ring: light-dark(#b5e54340, #b5e54330);
   --color-error: light-dark(#a03228, #ffb6a6);
   --color-danger: light-dark(#ab352c, #b53c30);
   --color-danger-hover: light-dark(#91281f, #c84a3c);
+}
+
+/* Override shared Tailwind theme tokens for each user's chosen accent. */
+@layer theme {
+  [data-accent='lime'] {
+    --color-accent: #b5e543;
+    --color-accent-hover: light-dark(#a7d733, #c5ee64);
+    --color-accent-text: light-dark(#46610e, #b5e543);
+    --color-focus: light-dark(#46610e, #b5e543);
+    --color-focus-ring: light-dark(#b5e54340, #b5e54330);
+  }
+
+  [data-accent='emerald'] {
+    --color-accent: #6ee7b7;
+    --color-accent-hover: light-dark(#34d399, #a7f3d0);
+    --color-accent-text: light-dark(#047857, #6ee7b7);
+    --color-focus: light-dark(#047857, #6ee7b7);
+    --color-focus-ring: light-dark(#6ee7b740, #6ee7b730);
+  }
+
+  [data-accent='sky'] {
+    --color-accent: #7dd3fc;
+    --color-accent-hover: light-dark(#38bdf8, #bae6fd);
+    --color-accent-text: light-dark(#0369a1, #7dd3fc);
+    --color-focus: light-dark(#0369a1, #7dd3fc);
+    --color-focus-ring: light-dark(#7dd3fc40, #7dd3fc30);
+  }
+
+  [data-accent='violet'] {
+    --color-accent: #c4b5fd;
+    --color-accent-hover: light-dark(#a78bfa, #ddd6fe);
+    --color-accent-text: light-dark(#6d28d9, #c4b5fd);
+    --color-focus: light-dark(#6d28d9, #c4b5fd);
+    --color-focus-ring: light-dark(#c4b5fd40, #c4b5fd30);
+  }
+
+  [data-accent='rose'] {
+    --color-accent: #fda4af;
+    --color-accent-hover: light-dark(#fb7185, #fecdd3);
+    --color-accent-text: light-dark(#be123c, #fda4af);
+    --color-focus: light-dark(#be123c, #fda4af);
+    --color-focus-ring: light-dark(#fda4af40, #fda4af30);
+  }
+
+  [data-accent='amber'] {
+    --color-accent: #fcd34d;
+    --color-accent-hover: light-dark(#fbbf24, #fde68a);
+    --color-accent-text: light-dark(#92400e, #fcd34d);
+    --color-focus: light-dark(#92400e, #fcd34d);
+    --color-focus-ring: light-dark(#fcd34d40, #fcd34d30);
+  }
 }

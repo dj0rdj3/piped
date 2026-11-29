@@ -8,15 +8,16 @@ import (
 )
 
 type User struct {
-	ID           int64  `json:"id"`
-	Username     string `json:"username"`
-	CreatedAt    int64  `json:"created_at"`
-	PasswordHash string `json:"-"`
+	ID           int64        `json:"id"`
+	Username     string       `json:"username"`
+	CreatedAt    int64        `json:"created_at"`
+	PasswordHash string       `json:"-"`
+	Settings     UserSettings `json:"settings"`
 }
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.CreatedAt)
+	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.CreatedAt, &u.Settings.TerminalFont, &u.Settings.TerminalFontSize, &u.Settings.AccentColor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, ErrNotFound
 	}
@@ -24,7 +25,7 @@ func scanUser(row interface{ Scan(...any) error }) (User, error) {
 }
 
 func (s *Store) UserByName(ctx context.Context, username string) (User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, "SELECT id, username, password_hash, created_at FROM users WHERE lower(username) = lower(?)", username))
+	return scanUser(s.db.QueryRowContext(ctx, "SELECT id, username, password_hash, created_at, terminal_font, terminal_font_size, accent_color FROM users WHERE lower(username) = lower(?)", username))
 }
 
 // Users uses the same transaction for fresh authority and public rows.
@@ -64,7 +65,7 @@ func insertUser(ctx context.Context, tx *transaction, username, hash string) (Us
 	if err := refreshListEntry(ctx, tx, "users", userListID(id)); err != nil {
 		return User{}, err
 	}
-	return User{ID: id, Username: username, PasswordHash: hash, CreatedAt: now}, err
+	return User{ID: id, Username: username, PasswordHash: hash, CreatedAt: now, Settings: DefaultUserSettings()}, err
 }
 
 func (s *Store) InitAdmin(ctx context.Context, username, hash string) (User, error) {

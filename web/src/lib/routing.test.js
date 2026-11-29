@@ -11,6 +11,8 @@ import {
 test('workspace entry URLs select the correct page and canonical path', () => {
   for (const [path, page] of [
     ['/', 'jobs'],
+    ['/settings', 'settings'],
+    ['/settings/', 'settings'],
     ['/users', 'users'],
     ['/notifications', 'notifications'],
     ['/notifications/', 'notifications'],
@@ -41,6 +43,8 @@ test('sign-in has its own URL and preserves safe workspace return destinations',
   assert.equal(sessionPath({ pathname: '/credentials' }, false), '/login?next=%2Fcredentials');
   assert.equal(sessionPath({ pathname: '/api-keys' }, false), '/login?next=%2Fapi-keys');
   assert.equal(safeReturnPath('/api-keys/'), '/api-keys');
+  assert.equal(safeReturnPath('/settings/'), '/settings');
+  assert.equal(sessionPath({ pathname: '/settings' }, false), '/login?next=%2Fsettings');
   assert.equal(sessionPath({ pathname: '/users' }, false), '/login?next=%2Fusers');
   assert.equal(sessionPath({ pathname: '/login' }, false), '/login');
   assert.equal(
@@ -93,6 +97,8 @@ test('login return destinations cannot redirect outside the app or loop through 
   }
   assert.equal(safeReturnPath('/credentials/'), '/credentials');
   assert.equal(safeReturnPath('/api-keys/'), '/api-keys');
+  assert.equal(safeReturnPath('/settings/'), '/settings');
+  assert.equal(sessionPath({ pathname: '/settings' }, false), '/login?next=%2Fsettings');
   assert.equal(safeReturnPath('/'), '/jobs');
 });
 

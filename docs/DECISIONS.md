@@ -1729,3 +1729,33 @@ and development proxy support. Regressions cover HTTP/HTTPS, login, logout,
 authenticated reads, assets and forged forwarding headers. This closes a host
 boundary gap; it does not establish an authentication bypass or claim complete
 protection against every DNS-rebinding scenario.
+
+R176 (2026-11-28): Add a personal Settings page reached through a floating account
+menu above the sidebar user button, alongside Logout. Store terminal font and size
+on each user record, apply saved preferences to terminal output and input, and preview drafts
+without browser storage. Use device-installed monospace fonts with a fallback and
+integer sizes of 10-32 px, defaulting to system monospace at 12 px. Settings writes
+always target the authenticated owner and recheck authority transactionally.
+Explicitly edit the existing users-table migrations for this change instead of
+adding a migration. Keep checksum validation intact; databases initialized from
+the previous migration are not automatically upgraded or reset by this change.
+
+R177 (2026-11-28): Explicitly update the existing local development database to
+match the edited users migration. Preserve a private verified database/configuration
+backup, recognize the exact original schema and migration history, and add the two
+settings columns plus the new migration checksum in one SQLite transaction. Compare
+all existing row values before commit, then verify preferences and temporary-key
+cleanup after authenticated API checks. Retain verified current and rollback-schema
+recovery images with private permissions. Keep normal startup checksum enforcement
+unchanged. Rebuild both binaries and
+verify the vault, resource reads, and settings persistence using a temporary local
+development handler without an execution engine, preserving enabled schedules.
+Restore the original preferences and revoke the verification key afterward.
+
+R178 (2026-11-28): Add a personal accent-color picker to Settings with lime,
+emerald, sky, violet, rose, and amber presets. Preview drafts within the settings
+form, apply the saved choice across the authenticated app through shared Tailwind
+theme tokens, and retain automatic light/dark mode. Use native labeled radios and
+checkmarks for accessible selection. Persist a validated accent_color on the user
+record, editing the existing users migrations and reconciling the local database
+in place. The user explicitly requested no backups for this change.

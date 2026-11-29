@@ -51,7 +51,7 @@ requires `jobs:read` as well as `jobs:write`. Latest-run summaries require `runs
 Send `Content-Type: application/json` for request bodies. No browser CSRF header or
 current-password field is needed for bearer operations. JSON fields not in the
 operation's schema are rejected. Collection reads return an object with an array:
-`users`, `credentials`, `hosts`, `jobs`, or `runs`. `GET /me` returns `user`.
+`users`, `credentials`, `hosts`, `jobs`, or `runs`. `GET /me` returns `user`, including personal `settings`.
 Create/update operations return the resource under `user`, `credential`, `host`, or
 `job`; rename, delete, password, and terminal-control operations return HTTP 204.
 Starting a run returns `run` with HTTP 201.
@@ -290,3 +290,15 @@ pending persistence, ownership-loss and shutdown state. Controllers whose state
 lock is busy are counted in `busy_runs` rather than delaying the snapshot; their
 script/result counts are omitted from that snapshot. Development clients can
 read the same payload through `get_runtime_status`.
+
+## Personal settings
+
+`PUT /settings` requires `users:write` and updates only the key owner's preferences.
+Send `terminal_font` (`system`, `dejavu`, `liberation`, `menlo`, `consolas`, or `courier`)
+integer `terminal_font_size` (10-32 px), and `accent_color` (`lime`, `emerald`,
+`sky`, `violet`, `rose`, or `amber`). All fields are required. The response is
+`{ "settings": { "accent_color": "lime", "terminal_font": "system", "terminal_font_size": 12 } }`.
+New users default to lime and system monospace at 12 px. `GET /me` includes these values
+under `user.settings`. Browser sessions use the same body at `PUT /api/settings`
+and receive preferences at login and `GET /api/auth/me`; settings do not require
+current-password confirmation.

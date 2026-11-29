@@ -9,6 +9,7 @@ import (
 // Their authentication wrappers remain separate; only bearer keys use scopes.
 func (s *Server) resourceRoutes() []response.Route {
 	routes := []response.Route{
+		{Method: "PUT", Path: "/settings", Scope: store.ScopeUsersWrite, Handler: s.saveSettings},
 		{Method: "GET", Path: "/users", Scope: store.ScopeUsersRead, Handler: s.users},
 		{Method: "POST", Path: "/users", Scope: store.ScopeUsersWrite, Handler: s.createUser},
 		{Method: "DELETE", Path: "/users/{id}", Scope: store.ScopeUsersWrite, Handler: s.deleteUser},

@@ -19,7 +19,7 @@ func (s *Store) CreateSession(ctx context.Context, user User, hash string, now, 
 }
 
 func (s *Store) Session(ctx context.Context, hash string, now int64) (Actor, error) {
-	u, err := scanUser(s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.password_hash, u.created_at
+	u, err := scanUser(s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.password_hash, u.created_at, u.terminal_font, u.terminal_font_size, u.accent_color
 		FROM users u JOIN sessions s ON s.user_id = u.id WHERE s.token_hash = ? AND s.expires_at > ?`, hash, now))
 	return Actor{User: u, SessionHash: hash}, err
 }

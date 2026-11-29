@@ -216,7 +216,7 @@ export async function registerWebMCP(
         properties: {
           page: {
             type: 'string',
-            enum: ['users', 'credentials', 'hosts', 'jobs', 'notifications'],
+            enum: ['users', 'credentials', 'hosts', 'jobs', 'notifications', 'settings'],
           },
         },
         required: ['page'],
@@ -225,7 +225,9 @@ export async function registerWebMCP(
       annotations: { readOnlyHint: true, debugging: true },
       execute: async ({ page }, options) => {
         ensureActive(options);
-        if (!['users', 'credentials', 'hosts', 'jobs', 'notifications'].includes(page)) {
+        if (
+          !['users', 'credentials', 'hosts', 'jobs', 'notifications', 'settings'].includes(page)
+        ) {
           throw new Error('Unknown page.');
         }
         await navigate('/' + page);

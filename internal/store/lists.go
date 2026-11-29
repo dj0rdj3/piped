@@ -220,7 +220,7 @@ func (s *Store) UsersPage(ctx context.Context, actor Actor, request ListRequest)
 }
 
 func readUsers(ctx context.Context, tx *authorizedTransaction, _ Actor, ids []string) ([]User, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, username, created_at FROM users`+listIDFilter("id", ids)+` ORDER BY username`, listIDArgs(ids)...)
+	rows, err := tx.QueryContext(ctx, `SELECT id, username, created_at, terminal_font, terminal_font_size, accent_color FROM users`+listIDFilter("id", ids)+` ORDER BY username`, listIDArgs(ids)...)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +228,7 @@ func readUsers(ctx context.Context, tx *authorizedTransaction, _ Actor, ids []st
 	items := []User{}
 	for rows.Next() {
 		var item User
-		if err := rows.Scan(&item.ID, &item.Username, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Username, &item.CreatedAt, &item.Settings.TerminalFont, &item.Settings.TerminalFontSize, &item.Settings.AccentColor); err != nil {
 			return nil, err
 		}
 		items = append(items, item)

@@ -53,9 +53,9 @@ export function createTerminalLayout() {
     get count() {
       return count;
     },
-    update(value, width, measureCharacter = () => 1) {
+    update(value, width, measureCharacter = () => 1, reset = false) {
       width = Math.max(1, Math.floor(width));
-      const append = columns === width && value.startsWith(text) && count > 0;
+      const append = !reset && columns === width && value.startsWith(text) && count > 0;
       const start = append ? lastStart : 0;
       count = append ? count - 1 : 0;
       checkpoints.length = Math.ceil(count / 256);
