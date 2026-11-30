@@ -5,8 +5,9 @@ for builds/Docker commands and [API.md](../API.md) for integration contracts.
 
 ## Deploy and start
 
-1. Build with make build or the production Docker target; CGO stays disabled. Production
-   artifacts must pass the integration-exclusion and binary vulnerability checks.
+1. Install a release binary or GHCR image using the [README](../README.md#install).
+   Source builds use make build or the production Docker target with CGO disabled.
+   Production artifacts must pass integration-exclusion and binary vulnerability checks.
 2. Use a persistent private working directory. Run piped keygen only for a new deployment,
    piped register only before the first account, then piped with no runtime flags.
 3. Keep .env a regular 0600 file and SQLite's directory 0700. Retain the same working
@@ -20,6 +21,130 @@ for builds/Docker commands and [API.md](../API.md) for integration contracts.
    a competing execution owner, damaged migrations or wrong vault key must fail startup.
    Direct backend probes must send the configured public-origin or listener Host,
    including its port; forwarded host headers do not satisfy this check.
+
+## Binary installation
+
+For a new Linux installation with `curl` and `sha256sum` installed:
+
+```bash
+piped_arch=$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')
+mkdir -m 700 "$HOME/piped"
+cd "$HOME/piped"
+piped_release=https://github.com/dj0rdj3/piped/releases/latest/download
+curl -fLO "$piped_release/piped-$piped_arch"
+curl -fLO "$piped_release/SHA256SUMS"
+sha256sum --ignore-missing -c SHA256SUMS
+mv "piped-$piped_arch" piped
+chmod 700 piped
+./piped keygen
+./piped register
+./piped
+```
+
+Always start from `$HOME/piped`. Configuration is in `.env`, and SQLite defaults
+to `data/piped.db`. Skip `keygen` and `register` for an initialized installation.
+The default URL follows GitHub's latest stable release. For beta binaries or a
+specific version, set `piped_release` to
+`https://github.com/dj0rdj3/piped/releases/download/TAG`, using the tag from
+[Releases](https://github.com/dj0rdj3/piped/releases). GitHub excludes prereleases
+from its [latest release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+
+For network access, set `PIPED_PUBLIC_URL` in `.env` to your exact HTTPS origin.
+Use a reverse proxy that preserves the Host header and forwards WebSocket
+connections to `http://127.0.0.1:8080`. Keep the backend listener private.
+[.env.example](../.env.example) lists supported settings.
+
+## Docker installation
+
+Install [Docker Engine](https://docs.docker.com/engine/install/). Run the following
+as your normal user with Docker access:
+
+```bash
+piped_image=ghcr.io/dj0rdj3/piped:beta
+docker pull "$piped_image"
+mkdir -m 700 "$HOME/piped-data"
+docker run --rm --user "$(id -u):$(id -g)" \
+  --mount type=bind,src="$HOME/piped-data",dst=/var/lib/piped \
+  "$piped_image" keygen
+```
+
+### Docker configuration
+
+Edit `$HOME/piped-data/.env`, preserving the generated encryption key:
+
+```dotenv
+PIPED_LISTEN=0.0.0.0:8080
+PIPED_PUBLIC_URL=https://piped.example.com
+PIPED_TRUSTED_PROXIES=
+```
+
+Replace `piped.example.com` with your HTTPS hostname. Configure a reverse proxy
+to `http://127.0.0.1:8080` that preserves the Host header and forwards WebSocket
+connections. Leave trusted proxies empty unless forwarded client IPs are needed;
+then trust only the actual proxy peer IP or a narrow CIDR.
+
+### Start Docker
+
+```bash
+docker run --rm -it --user "$(id -u):$(id -g)" \
+  --mount type=bind,src="$HOME/piped-data",dst=/var/lib/piped \
+  "$piped_image" register
+
+docker run -d --name piped --restart unless-stopped \
+  --user "$(id -u):$(id -g)" \
+  --cap-drop ALL --security-opt no-new-privileges=true \
+  --mount type=bind,src="$HOME/piped-data",dst=/var/lib/piped \
+  --mount type=bind,src=/etc/localtime,dst=/etc/localtime,readonly \
+  -p 127.0.0.1:8080:8080 "$piped_image"
+```
+
+Open your HTTPS hostname. The bind mount preserves `.env` and `data/piped.db`;
+back up both. Settings are read from the mounted `.env`, not `--env-file` or
+container environment variables. The localtime mount uses the host timezone for
+cron; without it the image uses UTC. Skip registration for an existing account.
+
+`:beta` follows the newest beta; use `:v1.0.0-beta1` to pin a version.
+Use `docker logs -f piped` for logs and `docker stop piped` to stop the service.
+
+## Remote host requirements
+
+Remote hosts need Linux, SSH with PTY support, Bash, `stty`, `sleep`, `mktemp`,
+`chmod`, and `rm`; non-root jobs also need `setpriv`, and job secrets need `base64`.
+
+## Run the binary on boot
+
+For the README's `$HOME/piped` installation on a Linux system with systemd,
+stop any foreground instance and run `mkdir -p ~/.config/systemd/user`.
+Save the following as `~/.config/systemd/user/piped.service`:
+
+```ini
+[Unit]
+Description=Piped SSH job runner
+After=network.target
+
+[Service]
+WorkingDirectory=%h/piped
+ExecStart=%h/piped/piped
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
+```
+
+Enable the service and allow it to run after logout and at boot:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now piped
+sudo loginctl enable-linger "$USER"
+```
+
+Use `journalctl --user -u piped -f` for logs and `systemctl --user stop piped`
+before replacing the binary. Docker's documented `--restart unless-stopped`
+handles container restarts when Docker starts.
 
 ## Back up and restore
 

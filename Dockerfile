@@ -19,6 +19,7 @@ COPY scripts/govulncheck.version ./scripts/govulncheck.version
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
+COPY pluginapi/ ./pluginapi/
 COPY web/embed.go ./web/embed.go
 COPY --from=frontend /src/web/dist/ ./web/dist/
 ARG TARGETOS
@@ -33,22 +34,29 @@ RUN mkdir -p /runtime/var/lib/piped/data /runtime/tmp \
     && chmod 0700 /runtime/var/lib/piped /runtime/var/lib/piped/data \
     && chmod 1777 /runtime/tmp
 
-# Make bypasses this stage's result cache so each release gets a fresh scan.
+# Make and the release workflow bypass this stage's cache for a fresh scan.
 FROM build AS checked
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     go run golang.org/x/vuln/cmd/govulncheck@$(cat scripts/govulncheck.version) -mode=binary /out/piped
 
+# Verify the final binary with the same production checks as make build.
+FROM frontend AS verified
+COPY --from=build /usr/local/go/ /usr/local/go/
+ENV PATH="/usr/local/go/bin:${PATH}"
+COPY --from=checked /out/piped /out/piped
+RUN npm run check:production -- /out/piped
+
 # Export just the standalone binary with --target binary --output type=local,dest=bin.
 FROM scratch AS binary
-COPY --from=checked /out/piped /piped
+COPY --from=verified /out/piped /piped
 
 # The default build produces the production runtime image.
 FROM scratch AS runtime
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /usr/share/zoneinfo/ /usr/share/zoneinfo/
 COPY --from=build /runtime/ /
-COPY --from=checked /out/piped /usr/local/bin/piped
+COPY --from=verified /out/piped /usr/local/bin/piped
 WORKDIR /var/lib/piped
 USER 10001:10001
 EXPOSE 8080

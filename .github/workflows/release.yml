@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      packages: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate the version and prepare image metadata
+        id: metadata
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$ ]] || (( ${#RELEASE_TAG} > 128 )); then
+            echo 'Use vMAJOR.MINOR.PATCH with an optional -PRERELEASE suffix.' >&2
+            exit 1
+          fi
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "tag=$image:$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Check the Dockerfile
+        run: docker buildx build --check .
+
+      - name: Build and verify standalone binaries
+        run: |
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --no-cache-filter checked \
+            --target binary \
+            --output type=local,dest=dist/binaries \
+            .
+
+      - name: Package release assets
+        run: |
+          for architecture in amd64 arm64; do
+            install -m 0755 "dist/binaries/linux_$architecture/piped" \
+              "dist/piped-${architecture}"
+          done
+          cd dist || exit 1
+          sha256sum piped-* > SHA256SUMS
+
+      - name: Sign in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and publish the container image
+        env:
+          IMAGE: ${{ steps.metadata.outputs.image }}
+          IMAGE_TAG: ${{ steps.metadata.outputs.tag }}
+        run: |
+          tags=(--tag "$IMAGE_TAG")
+          if [[ "$RELEASE_TAG" != *-* ]]; then
+            tags+=(--tag "$IMAGE:latest")
+          elif [[ "${RELEASE_TAG#*-}" =~ ^beta([0-9]+)?([.-][a-zA-Z0-9]+)*$ ]]; then
+            tags+=(--tag "$IMAGE:beta")
+          fi
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --no-cache-filter checked \
+            --target runtime \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$RELEASE_TAG" \
+            "${tags[@]}" \
+            --push \
+            .
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          options=(--latest)
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            options=(--prerelease --latest=false)
+          fi
+          gh release create "$RELEASE_TAG" \
+            --verify-tag \
+            --title "$RELEASE_TAG" \
+            --generate-notes \
+            "${options[@]}" \
+            dist/piped-* dist/SHA256SUMS
+
+      - name: Sign out of GHCR
+        if: always()
+        run: docker logout ghcr.io

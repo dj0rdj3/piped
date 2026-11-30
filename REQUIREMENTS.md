@@ -26,6 +26,15 @@ Deliver a standalone Linux binary and a non-root scratch Docker image with CA ro
 and timezone data. Production and development builds use CGO_ENABLED=0. Only race
 tests may enable CGO. Runtime settings come from the private .env file.
 
+Version tags trigger GitHub Actions releases with Linux binaries named
+piped-amd64 and piped-arm64 and SHA-256 checksums, plus a matching
+multi-platform image in this repository's GHCR package. Stable releases also update
+the image's latest tag; prereleases do not. Beta releases (beta, beta1, beta.1,
+and subsequent beta versions) also update the image's beta tag.
+The first release is v1.0.0-beta1 and must be marked as a prerelease.
+Require production integration-exclusion checks and fresh binary vulnerability scans
+before publishing. Use the built-in GITHUB_TOKEN with only contents/packages writes.
+
 Compatibility with old internal code or application versions is not required. Preserve
 supported compatibility features, including the database families, and existing data.
 

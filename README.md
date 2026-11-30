@@ -14,34 +14,43 @@ Run shell scripts on your servers over SSH from a web interface.
 - Automate through the [production API](API.md) with scoped personal keys.
 - Extend Piped with approved local [WASM and UI plugins](docs/PLUGINS.md).
 
+## Screenshots
+
+![Jobs page](docs/screenshots/jobs.jpg)
+
+![Job editor](docs/screenshots/job-editor.jpg)
+
+![Hosts page](docs/screenshots/hosts.jpg)
+
 ## Install
 
-From the repository root on Linux:
+### Binary (Linux)
 
 ```bash
-sh scripts/setup.sh
-make build
+mkdir -m 700 "$HOME/piped"
+cd "$HOME/piped"
+curl -fL -o piped "https://github.com/dj0rdj3/piped/releases/latest/download/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
+chmod 700 piped
+./piped keygen
+./piped register
+./piped
 ```
 
-Setup installs the required tools and dependencies. Already have a binary? Skip the build.
-For Docker builds, development, and cache maintenance, see [DEV.md](DEV.md).
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080).
+Beta binaries: [Releases](https://github.com/dj0rdj3/piped/releases).
 
-Create the encryption key and first administrator, then start Piped:
+### Docker
 
 ```bash
-./bin/piped keygen
-./bin/piped register
-./bin/piped
+mkdir -m 700 "$HOME/piped-data"
+docker run --rm --user "$(id -u):$(id -g)" -v "$HOME/piped-data:/var/lib/piped" ghcr.io/dj0rdj3/piped:beta keygen
 ```
 
-Skip `keygen` if `.env` already exists, and `register` if an account already exists.
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in.
-Always start from the same directory: settings live in `.env`, and SQLite defaults to
-`data/piped.db`. Follow the [operations guide](docs/OPERATIONS.md) for backups and recovery.
+Set the [HTTPS configuration](docs/OPERATIONS.md#docker-configuration) in `$HOME/piped-data/.env`, then run:
 
-Edit `.env` to change settings; [.env.example](.env.example) lists the defaults.
-For access from other machines, use an HTTPS reverse proxy, set `PIPED_PUBLIC_URL`
-to its exact origin, and enable WebSocket forwarding. Keep the backend listener private.
+```bash
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$HOME/piped-data:/var/lib/piped" ghcr.io/dj0rdj3/piped:beta register
+docker run -d --name piped --restart unless-stopped --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges=true -v "$HOME/piped-data:/var/lib/piped" -v /etc/localtime:/etc/localtime:ro -p 127.0.0.1:8080:8080 ghcr.io/dj0rdj3/piped:beta
+```
 
-Remote hosts need Linux, SSH with PTY support, Bash, `stty`, `sleep`, `mktemp`, `chmod`,
-and `rm`; non-root jobs also need `setpriv`, and job secrets need `base64`.
+[Configuration, services, and upgrades](docs/OPERATIONS.md) &middot; [Build from source](DEV.md)

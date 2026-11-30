@@ -37,7 +37,16 @@ export PATH="$PWD/.tools/go/bin:$PWD/.tools/node/bin:$PATH"
 
 ## Run locally
 
-For a fresh checkout, follow the [initial key and account setup](README.md#install).
+For a fresh checkout, initialize the configuration and first account from the
+repository root:
+
+```bash
+make build
+./bin/piped keygen
+./bin/piped register
+```
+
+Skip `keygen` if `.env` already exists, and `register` if an account already exists.
 Stop any server using port 8080, then run these in separate terminals:
 
 ```bash
@@ -65,28 +74,28 @@ For local plugin packaging, the WASI SDK and isolated UI contract, see
 
 Run Make commands from the repository root.
 
-| Command                | Purpose                                                                |
-| ---------------------- | ---------------------------------------------------------------------- |
-| `make setup`           | Install tools and project dependencies.                                |
-| `make dev`             | Start the development Go backend for Vite.                             |
-| `make web-dev`         | Start Vite with frontend hot reload.                                   |
-| `make build`           | Build `bin/piped` with the production frontend embedded.               |
-| `make build-dev`       | Build `bin/piped-dev` with development integrations.                   |
-| `make frontend`        | Build production frontend assets.                                      |
-| `make frontend-dev`    | Build development frontend assets.                                     |
-| `make check`           | Run lint, tests, frontend/tooling checks, and Go vulnerability scans.  |
-| `make lint`            | Run ShellCheck, gofmt checks, go vet, ESLint, and Prettier checks.     |
-| `make format`          | Apply Go and frontend formatting.                                      |
-| `make test`            | Run Go tests and race tests in both profiles, plus frontend tests.     |
-| `make check-vuln`      | Scan Go source and tests in both profiles with pinned govulncheck.     |
-| `make docker-binary`   | Export a standalone Linux binary to `bin/piped` using Docker.          |
-| `make docker-image`    | Build and load the production scratch image as `piped:local`.          |
-| `make lint-docker`     | Run Dockerfile build checks.                                           |
-| `make check-setup`     | Test setup and production builds in six Linux distribution containers. |
-| `make check-databases` | Test both backend profiles against the Docker database matrix.         |
-| `make check-plugin-browser` | Test native plugin network isolation in a disposable Docker browser. |
-| `make clean`           | Remove `bin` and `web/dist`.                                           |
-| `make clean-cache`     | Remove `.cache`; run only when builds and checks are stopped.          |
+| Command                     | Purpose                                                                |
+| --------------------------- | ---------------------------------------------------------------------- |
+| `make setup`                | Install tools and project dependencies.                                |
+| `make dev`                  | Start the development Go backend for Vite.                             |
+| `make web-dev`              | Start Vite with frontend hot reload.                                   |
+| `make build`                | Build `bin/piped` with the production frontend embedded.               |
+| `make build-dev`            | Build `bin/piped-dev` with development integrations.                   |
+| `make frontend`             | Build production frontend assets.                                      |
+| `make frontend-dev`         | Build development frontend assets.                                     |
+| `make check`                | Run lint, tests, frontend/tooling checks, and Go vulnerability scans.  |
+| `make lint`                 | Run ShellCheck, gofmt checks, go vet, ESLint, and Prettier checks.     |
+| `make format`               | Apply Go and frontend formatting.                                      |
+| `make test`                 | Run Go tests and race tests in both profiles, plus frontend tests.     |
+| `make check-vuln`           | Scan Go source and tests in both profiles with pinned govulncheck.     |
+| `make docker-binary`        | Export a standalone Linux binary to `bin/piped` using Docker.          |
+| `make docker-image`         | Build and load the production scratch image as `piped:local`.          |
+| `make lint-docker`          | Run Dockerfile build checks.                                           |
+| `make check-setup`          | Test setup and production builds in six Linux distribution containers. |
+| `make check-databases`      | Test both backend profiles against the Docker database matrix.         |
+| `make check-plugin-browser` | Test native plugin network isolation in a disposable Docker browser.   |
+| `make clean`                | Remove `bin` and `web/dist`.                                           |
+| `make clean-cache`          | Remove `.cache`; run only when builds and checks are stopped.          |
 
 Docker commands require Docker Engine with Buildx/BuildKit. Container checks clean up
 their disposable resources. Setup reports go to `test-results/setup-containers.json`;
@@ -118,6 +127,18 @@ that development integrations are excluded from production artifacts.
 
 For frontend-only commands, use `npm --prefix web run <script>`; see
 [web/package.json](web/package.json) for lint fixes, preview, and individual checks.
+
+## Releases
+
+Push the first release tag `v1.0.0-beta1` to run `.github/workflows/release.yml`.
+It publishes `piped-amd64`, `piped-arm64`, and
+`SHA256SUMS` to a GitHub prerelease, and the multi-platform image
+`ghcr.io/dj0rdj3/piped:v1.0.0-beta1`. Each beta release also updates
+`ghcr.io/dj0rdj3/piped:beta`. Future stable tags such as `v1.0.0` update the
+image's `:latest` tag; prereleases leave it unchanged.
+The workflow uses the built-in `GITHUB_TOKEN`; no additional secrets are needed.
+GitHub Actions must be allowed to write repository contents and packages. Set the
+GHCR package visibility to public if anonymous pulls are wanted.
 
 ## Docker build and startup
 

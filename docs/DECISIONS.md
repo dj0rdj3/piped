@@ -1818,3 +1818,46 @@ fixture driver with the unchanged Vue bundle and response security headers, with
 mocked native properties, forged proof headers or new libraries. Keep each engine
 in its own Go subtest and disposable container. Terminate browser process groups,
 including WebKit's shell-launched children, before fixture/container cleanup.
+
+R185 (2026-11-30): Add a tag-triggered GitHub Actions release workflow. Publish
+Linux executables named piped-amd64-vVERSION and piped-arm64-vVERSION and SHA-256
+checksums to GitHub Releases, and the existing non-root scratch image to the
+repository's GHCR package. Build both outputs through the same Dockerfile with
+CGO disabled, fresh vulnerability
+scans and production integration-exclusion verification. Include the required
+pluginapi source in the allowlisted Docker context. Pin actions to full commits,
+use the built-in repository token and keep prereleases off the latest image tag.
+The first release tag is v1.0.0-beta1, with that exact suffix in both binary names.
+
+R186 (2026-11-30): Publish the beta image alias alongside each versioned beta
+image, including v1.0.0-beta1. Stable releases continue updating latest; other
+prerelease channels do not update beta. Both aliases use the same multi-platform
+build as their versioned image.
+
+R187 (2026-11-30): Name released executables piped-amd64 and piped-arm64 without
+version suffixes. Keep versioning on GitHub releases and container image tags;
+SHA256SUMS lists the simplified binary names.
+
+R188 (2026-11-30): Replace the README's source-build installation with direct
+Linux amd64/arm64 binary downloads, checksum verification, and the published GHCR
+image. Use Wings' download/configure/start structure while retaining non-root
+execution, private persistent configuration and HTTPS proxy requirements. Put the
+optional systemd user service in Operations and keep source-build setup in DEV.
+Add Jobs, job editor and Hosts screenshots captured from a disposable development
+database populated through the scoped development API with fictional records.
+
+R189 (2026-11-30): Move README screenshots directly below Features and reduce
+installation to short binary and Docker command blocks. Keep checksum verification
+in the binary quick start, link required Docker HTTPS configuration, and move
+expanded setup, runtime requirements and deployment explanations to Operations.
+
+R190 (2026-11-30): Use a single Wings-style curl download command in the README,
+mapping x86_64 to amd64 and aarch64 to arm64 while accepting native arm64 names.
+Use GitHub's releases/latest/download URL instead of a pinned version. Keep the
+expanded checksum workflow in Operations and link beta binaries separately because
+GitHub's latest release excludes prereleases.
+
+R191 (2026-11-30): Present installation as individual terminal commands. Remove
+shell-wide error flags, exit statements and command chains from the README;
+retain the single architecture-aware latest-release download command. Use the
+same architecture detection in Operations without a scripted case block.
