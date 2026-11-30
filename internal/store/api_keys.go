@@ -9,6 +9,8 @@ import (
 )
 
 const (
+	ScopePluginsRead      = "plugins:read"
+	ScopePluginsInvoke    = "plugins:invoke"
 	ScopeJobsRead         = "jobs:read"
 	ScopeJobsWrite        = "jobs:write"
 	ScopeHostsRead        = "hosts:read"

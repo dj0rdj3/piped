@@ -1,6 +1,6 @@
 # Piped - current requirements
 
-Updated: 2026-11-28 (Europe/Belgrade). This is the effective contract. Historical
+Updated: 2026-11-30 (Europe/Belgrade). This is the effective contract. Historical
 requests and architectural decisions are in [docs/DECISIONS.md](docs/DECISIONS.md);
 procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md). [API.md](API.md) specifies
 transport payloads and [AGENTS.md](AGENTS.md) specifies working rules. Update this
@@ -32,7 +32,9 @@ supported compatibility features, including the database families, and existing 
 No new libraries without explicit approval, including test/development libraries.
 Approved direct Go dependencies are modernc.org/sqlite, go-sql-driver/mysql, pgx/v5,
 x/crypto, x/sys, coder/websocket and the development-only official Go MCP SDK, with
-needed existing transitive dependencies. Approved frontend/tooling dependencies are
+needed existing transitive dependencies. Wazero is explicitly approved on 2026-11-29
+for the pure-Go plugin runtime; pin its version in go.mod/go.sum.
+Approved frontend/tooling dependencies are
 Vue, Tailwind, @lucide/vue, Vite and its Vue/Tailwind plugins, ESLint and Prettier.
 ShellCheck and pinned govulncheck are approved development tools. Exact versions
 are recorded in go.mod/go.sum, npm lockfiles and scripts/govulncheck.version.
@@ -189,6 +191,38 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
 - All transports share validation/application commands and transactional authorization.
   WebMCP reads use browser sessions and writes open regular forms for user completion.
   Production and development keys cannot access each other's transports.
+
+## Plugin foundation
+
+- Build the plugin system now; individual Proxmox, Docker, CA and other product
+  plugins remain future work. Do not implement the earlier brainstormed integrations.
+- Support a versioned manifest/SDK, sandboxed WASI backends, predefined Vue-rendered
+  controls and custom isolated elements, including both kinds in the same view.
+- Install reviewed local ZIP packages, with exact archive SHA-256 approvals in the
+  private .env. Loading and execution default off. Updates require a new approval;
+  installation/enablement changes take effect on restart. Do not add remote uploads
+  or a marketplace. Fingerprints pin contents and grants, not author identity.
+- Keep custom JavaScript out of Piped's application page. Use opaque-origin frames,
+  response-level CSP sandboxing and a private bounded bridge to declared actions.
+  Retain application CSP/anti-framing, session/CSRF checks and transport separation.
+- Custom HTML/JavaScript must have native browser network isolation before any
+  package code is delivered or executed. Require an empty embedded connection
+  allowlist and its browser-generated request proof; refuse direct navigation and
+  weaker/missing policies. Fail closed on unsupported browsers with a clear notice,
+  while keeping predefined controls and WASI actions available. No user-agent
+  allowlist, JavaScript API monkey-patching, or unsafe compatibility override.
+- WASI commands receive no ambient filesystem, environment, network, SQL, credentials
+  or subprocess access. Bound package sizes, memory, tables, decoder counts, execution,
+  output, concurrency and host calls. Cancel/join guests on shutdown and quarantine
+  repeatedly failing plugins. In-process limits are not a full OS memory quota.
+- Initial capabilities expose only public host reads and validated host save/delete
+  operations through existing services. Require both explicit package grants and fresh
+  caller scopes. Never pass private keys, passwords or deployment secrets to plugins.
+- Provide an authenticated Plugins page and scoped list/action APIs. Custom documents
+  accept browser sessions only. Keep UI consistent, drafts guarded and late responses
+  isolated. The installed catalog is explicitly limited to eight packages.
+- Document the package/SDK contract and provide a dependency-free local packaging tool.
+  Keep production/development builds CGO-free and ship no example/product plugins.
 
 ## UI and resource lists
 

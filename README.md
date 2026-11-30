@@ -12,6 +12,7 @@ Run shell scripts on your servers over SSH from a web interface.
 - Send webhook notifications with body templates and per-job target selection.
 - Keep run history and compressed logs in SQLite, PostgreSQL, MariaDB, or MySQL.
 - Automate through the [production API](API.md) with scoped personal keys.
+- Extend Piped with approved local [WASM and UI plugins](docs/PLUGINS.md).
 
 ## Install
 

@@ -22,12 +22,14 @@ import (
 	"piped/internal/httpserver/terminal"
 	"piped/internal/jobs"
 	"piped/internal/notifications"
+	"piped/internal/plugins"
 	"piped/internal/store"
 )
 
 const DevelopmentBuild = development.Enabled
 
 type Config struct {
+	Plugins        *plugins.Manager
 	Notifications  *notifications.Service
 	Origin         string
 	Listen         string
@@ -112,6 +114,9 @@ func New(a *auth.Service, c Config) (http.Handler, error) {
 	routes := s.resourceRoutes()
 	for _, route := range routes {
 		mux.HandleFunc(route.Method+" /api"+route.Path, s.endpoint(route.Handler, true))
+	}
+	if c.Plugins != nil {
+		mux.HandleFunc("GET /api/plugins/{plugin}/views/{view}/{component}", s.endpoint(s.pluginDocument, true))
 	}
 	apiRoutes := append(append([]response.Route{}, routes...), response.Route{Method: "GET", Path: "/me", Handler: s.me})
 	for _, route := range apiRoutes {

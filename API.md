@@ -40,11 +40,40 @@ Internal `piped_dev_...` keys are rejected by this API, including in development
 | `jobs:read` / `jobs:write` | List definitions and preview cron / create, update, delete jobs. |
 | `notifications:read` / `notifications:write` | List webhook target metadata / create, update, delete targets. |
 | `runs:read` / `runs:write` | Read history and output / execute, send input, cancel, and approve host keys. |
+| `plugins:read` / `plugins:invoke` | List installed plugin metadata / invoke an approved plugin action. |
 
 Write scopes do not imply read scopes. Enabling or editing an enabled schedule also
 requires `runs:write`; approving a host key also requires `hosts:write`. Job copying
 requires `jobs:read` as well as `jobs:write`. Latest-run summaries require `runs:read`.
 `users:write` grants administrator account changes; select it only when needed.
+Plugin host calls additionally require the corresponding `hosts:read` or `hosts:write`
+scope and the package's explicit capability grant. `plugins:invoke` grants neither.
+
+## Plugins
+
+`GET /api/v1/plugins` returns `{"plugins":[...]}` with each package's `manifest`,
+`sha256`, `enabled` and `state` (`disabled`, `enabled`, or `failed`). No executable
+code, private files or secrets are returned.
+
+`POST /api/v1/plugins/{plugin}/actions/{action}` accepts `{"input":{...}}` and
+returns `{"data":{...},"error":"optional plugin message"}`. The action must be
+declared in an approved, enabled package. Expected plugin errors use the result's
+`error`; invalid input, missing/disabled actions, authorization and runtime failures
+use ordinary HTTP errors. Inputs are at most 64 KiB, output at most 256 KiB, with
+a five-second runtime deadline. Busy/failed runtimes return 503; do not automatically
+retry actions, because a host mutation may already have committed.
+
+The browser-session equivalents are `/api/plugins` and
+`/api/plugins/{plugin}/actions/{action}`. The development API shares these routes
+under `/api/development/v1` when enabled, with its separate development keys.
+Custom HTML documents at `/api/plugins/{plugin}/views/{view}/{component}` require
+a browser session, `Sec-Fetch-Dest: iframe`, and exactly one native
+`Sec-Required-Connection-Allowlist: ()` request header. Missing or weaker network
+enforcement and direct navigation return 403 without plugin code. Successful responses
+assert the matching empty connection allowlist and sandbox policy. No bearer
+counterpart or unsupported-browser bypass exists.
+Installation and approvals are deployment-only operations. See
+[Plugin API 1](docs/PLUGINS.md) for the manifest, SDK and isolation contract.
 
 ## Requests and responses
 

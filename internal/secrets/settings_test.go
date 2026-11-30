@@ -62,6 +62,30 @@ func TestEnvExampleMatchesGeneratedAndRuntimeDefaults(t *testing.T) {
 	}
 }
 
+func TestPluginSettingsRequireExplicitValidApprovals(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, ".env")
+	digest := strings.Repeat("a", 64)
+	for _, value := range []string{"", "fixture@" + digest} {
+		body := "PIPED_PLUGIN_DIRECTORY=plugins\nPIPED_PLUGIN_APPROVALS=" + value + "\n"
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		config, err := LoadSettings(path)
+		if err != nil || config.PluginDirectory != "plugins" || len(config.PluginApprovals) != map[bool]int{true: 1, false: 0}[value != ""] {
+			t.Fatalf("plugin configuration: %v %#v", err, config)
+		}
+	}
+	for _, value := range []string{"fixture", "fixture@short", "fixture@" + digest + ",fixture@" + digest} {
+		if err := os.WriteFile(path, []byte("PIPED_PLUGIN_APPROVALS="+value+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadSettings(path); err == nil {
+			t.Fatal("invalid plugin approval accepted")
+		}
+	}
+}
+
 func TestSettingsDefaultsAndOptionalSetupKey(t *testing.T) {
 	t.Setenv("PIPED_LISTEN", "0.0.0.0:9999")
 	t.Setenv("PIPED_PUBLIC_URL", "http://untrusted.example")

@@ -11,11 +11,15 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"piped/pluginapi"
 )
 
 const envKey = "PIPED_ENCRYPTION_KEY"
 
 type Configuration struct {
+	PluginDirectory  string
+	PluginApprovals  map[string]string
 	Vault            *Vault
 	DatabaseDriver   string
 	DatabaseDSN      string
@@ -42,6 +46,7 @@ func LoadConfiguration(path string) (*Configuration, error) {
 // An existing file must still satisfy all format and permission checks.
 func LoadSettings(path string) (*Configuration, error) {
 	configuration := &Configuration{
+		PluginApprovals:  map[string]string{},
 		DatabaseDriver:   "sqlite",
 		DatabasePath:     "data/piped.db",
 		ListenAddress:    "127.0.0.1:8080",
@@ -145,6 +150,13 @@ func LoadSettings(path string) (*Configuration, error) {
 				}
 				configuration.LogRetentionDays = parsed
 			}
+		case "PIPED_PLUGIN_DIRECTORY":
+			configuration.PluginDirectory = string(value)
+		case "PIPED_PLUGIN_APPROVALS":
+			configuration.PluginApprovals, err = pluginapi.ParseApprovals(string(value))
+			if err != nil {
+				return nil, err
+			}
 		default:
 			return nil, errors.New("unsupported .env setting")
 		}
@@ -203,7 +215,9 @@ func GenerateEnv(path string) error {
 		"PIPED_LISTEN=127.0.0.1:8080\n" +
 		"PIPED_PUBLIC_URL=http://127.0.0.1:8080\n" +
 		"PIPED_TRUSTED_PROXIES=127.0.0.0/8\n" +
-		"PIPED_LOG_RETENTION_DAYS=7\n")
+		"PIPED_LOG_RETENTION_DAYS=7\n" +
+		"PIPED_PLUGIN_DIRECTORY=\n" +
+		"PIPED_PLUGIN_APPROVALS=\n")
 	defer clear(data)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {

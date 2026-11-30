@@ -7,6 +7,7 @@ import {
   ListChecks,
   LoaderCircle,
   PanelLeftClose,
+  Puzzle,
   RefreshCw,
   Server,
   Terminal,
@@ -23,6 +24,7 @@ import UsersPage from './features/users/UsersPage.vue';
 import CredentialsPage from './features/credentials/CredentialsPage.vue';
 import HostsPage from './features/hosts/HostsPage.vue';
 import JobsPage from './features/jobs/JobsPage.vue';
+import PluginsPage from './features/plugins/PluginsPage.vue';
 import AppButton from './components/ui/AppButton.vue';
 import PageHeading from './components/ui/PageHeading.vue';
 import StatusMessage from './components/ui/StatusMessage.vue';
@@ -56,6 +58,7 @@ const hostAction = ref(null);
 const jobAction = ref(null);
 const page = ref(routeForPath(window.location.pathname));
 const pageTitles = {
+  plugins: 'Plugins',
   notifications: 'Notifications',
   hosts: 'Hosts',
   jobs: 'Jobs',
@@ -405,6 +408,20 @@ if (developmentBuild) {
           <KeySquare :size="19" />
           API Keys
         </a>
+        <a
+          href="/plugins"
+          class="flex w-full items-center gap-[.7rem] rounded-lg border-0 p-3 text-left text-sm no-underline cursor-pointer focus-visible:outline-3 focus-visible:outline-focus focus-visible:outline-offset-4"
+          :class="
+            page === 'plugins'
+              ? 'bg-surface-muted font-[550] text-foreground [&>svg]:text-accent-text'
+              : 'text-muted hover:bg-surface-hover'
+          "
+          :aria-current="page === 'plugins' ? 'page' : undefined"
+          @click="navigate($event, '/plugins')"
+        >
+          <Puzzle :size="19" />
+          Plugins
+        </a>
       </nav>
       <UserMenu
         ref="userMenu"
@@ -423,8 +440,14 @@ if (developmentBuild) {
       >
         {{ error }}
       </StatusMessage>
+      <PluginsPage
+        v-if="page === 'plugins'"
+        :key="user.id"
+        @open-navigation="sidebarOpen = true"
+        @signed-out="signedOut('Session expired. Sign in again.')"
+      />
       <SettingsPage
-        v-if="page === 'settings'"
+        v-else-if="page === 'settings'"
         :key="user.id"
         :current-user="user"
         @saved="user.settings = $event"

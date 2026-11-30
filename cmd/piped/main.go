@@ -25,6 +25,7 @@ import (
 	"piped/internal/jobs"
 	"piped/internal/lifecycle"
 	"piped/internal/notifications"
+	"piped/internal/plugins"
 	"piped/internal/secrets"
 	"piped/internal/store"
 	"piped/web"
@@ -185,6 +186,14 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		return err
 	}
 	cancelSetup()
+	pluginManager, err := plugins.New(ctx, plugins.Config{
+		Directory: configuration.PluginDirectory, Approvals: configuration.PluginApprovals,
+		Authorize: db.Authorize, Dispatch: httpserver.PluginHostDispatcher(hostService),
+	})
+	if err != nil {
+		return err
+	}
+	defer pluginManager.Close()
 	listener, err := net.Listen("tcp", configuration.ListenAddress)
 	if err != nil {
 		return err
@@ -210,6 +219,7 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		<-engineStopped
 	}()
 	handler, err := httpserver.New(a, httpserver.Config{
+		Plugins:        pluginManager,
 		Listen:         configuration.ListenAddress,
 		Origin:         configuration.PublicURL,
 		TrustedProxies: configuration.TrustedProxies,

@@ -15,6 +15,12 @@ func (s *Server) resourceRoutes() []response.Route {
 		{Method: "DELETE", Path: "/users/{id}", Scope: store.ScopeUsersWrite, Handler: s.deleteUser},
 		{Method: "POST", Path: "/users/{id}/password", Scope: store.ScopeUsersWrite, Handler: s.changePassword},
 	}
+	if s.config.Plugins != nil {
+		routes = append(routes,
+			response.Route{Method: "GET", Path: "/plugins", Scope: store.ScopePluginsRead, Handler: s.listPlugins},
+			response.Route{Method: "POST", Path: "/plugins/{plugin}/actions/{action}", Scope: store.ScopePluginsInvoke, Handler: s.invokePlugin},
+		)
+	}
 	if s.config.Credentials != nil {
 		routes = append(routes,
 			response.Route{Method: "GET", Path: "/credentials", Scope: store.ScopeCredentialsRead, Handler: s.listCredentials},

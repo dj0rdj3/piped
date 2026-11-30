@@ -1,4 +1,4 @@
-.PHONY: setup frontend frontend-dev web-dev build build-dev docker-binary docker-image lint-docker dev test lint format check check-vuln check-setup check-databases clean clean-cache
+.PHONY: setup frontend frontend-dev web-dev build build-dev docker-binary docker-image lint-docker dev test lint format check check-vuln check-setup check-databases check-plugin-browser clean clean-cache
 
 export GOCACHE := $(CURDIR)/.cache/go-build
 export GOPATH := $(CURDIR)/.cache/go
@@ -6,7 +6,7 @@ export npm_config_cache := $(CURDIR)/.cache/npm
 export CGO_ENABLED := 0
 export PATH := $(CURDIR)/.tools/go/bin:$(CURDIR)/.tools/node/bin:$(PATH)
 
-GO_PACKAGES := ./cmd/... ./internal/... ./web ./scripts/check-databases ./scripts/setup
+GO_PACKAGES := ./cmd/... ./internal/... ./pluginapi/... ./web ./scripts/check-databases ./scripts/check-plugin-browser/... ./scripts/pack-plugin ./scripts/setup
 GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@$(shell cat scripts/govulncheck.version)
 DOCKER_PLATFORM ?= linux/amd64
 DOCKER_IMAGE ?= piped:local
@@ -56,15 +56,18 @@ test: frontend
 
 lint:
 	shellcheck scripts/*.sh
-	@test -z "$$(gofmt -l cmd internal web/embed.go scripts)" || (gofmt -l cmd internal web/embed.go scripts; exit 1)
+	@test -z "$$(gofmt -l cmd internal pluginapi web/embed.go scripts)" || (gofmt -l cmd internal pluginapi web/embed.go scripts; exit 1)
 	CGO_ENABLED=0 go vet $(GO_PACKAGES)
 	CGO_ENABLED=0 go vet -tags development $(GO_PACKAGES)
 	npm --prefix web run lint
 	npm --prefix web run format:check
+	npm --prefix web exec -- eslint --config web/eslint.config.js internal/httpserver/plugin-bridge.js scripts/check-plugin-browser
+	npm --prefix web exec -- prettier --config web/.prettierrc.json --check internal/httpserver/plugin-bridge.js scripts/check-plugin-browser
 
 format:
-	gofmt -w cmd internal web/embed.go scripts
+	gofmt -w cmd internal pluginapi web/embed.go scripts
 	npm --prefix web run format
+	npm --prefix web exec -- prettier --config web/.prettierrc.json --write internal/httpserver/plugin-bridge.js scripts/check-plugin-browser
 
 check-vuln: frontend
 	$(GOVULNCHECK) -test $(GO_PACKAGES)
@@ -76,6 +79,9 @@ check: lint test check-vuln
 
 check-databases: frontend
 	go run ./scripts/check-databases
+
+check-plugin-browser: frontend
+	PIPED_PLUGIN_BROWSER_CONTAINER_TESTS=1 PIPED_PLUGIN_BROWSER_REPORT=test-results/plugin-native-browser.json go test -v -count=1 -timeout 10m ./scripts/check-plugin-browser
 
 check-setup:
 	PIPED_SETUP_CONTAINER_TESTS=1 go test -v -parallel 2 -timeout 90m -run '^TestSetupContainers$$' ./scripts/setup

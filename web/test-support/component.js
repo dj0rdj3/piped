@@ -13,7 +13,7 @@ export async function mountComponent(
   const compiled = compileScript(descriptor, { id: 'regression', genDefaultAs: 'component' });
   const bindings = {
     __PIPED_DEVELOPMENT__: false,
-    window: Object.assign(Object.create(globalThis), browser),
+    window: Object.create(globalThis, Object.getOwnPropertyDescriptors(browser)),
     ...globals,
   };
   for (const [name, entry] of Object.entries(compiled.imports)) {
@@ -43,7 +43,7 @@ export function mountModel(factory, { props = {}, request, browser = {}, prepare
         props,
         (...args) => events.push(args),
         request,
-        Object.assign(Object.create(globalThis), browser),
+        Object.create(globalThis, Object.getOwnPropertyDescriptors(browser)),
       );
     },
   };

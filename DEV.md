@@ -58,6 +58,9 @@ For a standalone development server, run `make build-dev`, then
 public URL, database, and env-file overrides, and `init-admin --help` for fixture accounts.
 Production and development builds use `CGO_ENABLED=0`; only race tests enable CGO.
 
+For local plugin packaging, the WASI SDK and isolated UI contract, see
+[Plugin API 1](docs/PLUGINS.md). No plugins are bundled or enabled by default.
+
 ## Commands
 
 Run Make commands from the repository root.
@@ -81,6 +84,7 @@ Run Make commands from the repository root.
 | `make lint-docker`     | Run Dockerfile build checks.                                           |
 | `make check-setup`     | Test setup and production builds in six Linux distribution containers. |
 | `make check-databases` | Test both backend profiles against the Docker database matrix.         |
+| `make check-plugin-browser` | Test native plugin network isolation in a disposable Docker browser. |
 | `make clean`           | Remove `bin` and `web/dist`.                                           |
 | `make clean-cache`     | Remove `.cache`; run only when builds and checks are stopped.          |
 
@@ -93,6 +97,19 @@ Add `-run 'TestName'` for focused regressions; reports record the selection.
 Keep build and dependency caches between normal runs. Use `make clean-cache` only
 occasionally when caches need repair or have grown excessively, or when requested.
 Cleanup commands preserve `.tools`, `.env`, and application data.
+
+`make check-plugin-browser` requires Linux amd64 and the local Docker engine. It uses
+a digest-pinned browser image, temporary SQLite/WASI fixtures and no external
+container network. Separate Chromium, Firefox and WebKit cases verify custom-view
+isolation and continued predefined-control/WASI access. Native Chromium feature
+flags exercise embedded enforcement, response-header-only support and absent support;
+Firefox and WebKit use their default native-feature settings. Reachable loopback
+HTTP/WebSocket and STUN controls distinguish Chromium policy denial from container
+isolation. Firefox/WebKit fixtures drive the real Vue form and button without
+changing native properties, request headers or application security policies.
+No browser automation package is installed. Results go to
+`test-results/plugin-native-browser.json`; temporary containers and newly pulled
+images are removed afterward.
 
 `make check-vuln`, `make check`, and binary builds require network access to the Go
 module proxy and vulnerability database. govulncheck is pinned in

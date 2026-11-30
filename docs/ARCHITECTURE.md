@@ -34,6 +34,22 @@ and development MCP call those operations. Transport code decodes input and form
 responses. Cookie/CSRF, production-key and development-key authentication stay separate.
 Development integrations are excluded by build constraints and production asset checks.
 
+## Plugins
+
+`plugins.Manager` snapshots reviewed local archives and requires an operator-approved
+SHA-256 for execution. Wazero interprets each action in a fresh bounded WASI instance;
+preflight limits cover decoder vectors and function tables as well as linear memory.
+Host calls intersect manifest grants with freshly checked caller authority, then use
+the existing host service. No database, raw secrets or ambient system access is exposed.
+Shutdown cancels and joins active guests. Repeated runtime failures quarantine a package.
+
+Plugin UI manifests describe data-only controls rendered by Piped's Vue components.
+Custom documents instead run in opaque-origin, response-sandboxed frames, communicating
+through a per-frame MessagePort that only invokes declared backend actions. The parent
+retains cookies and authentication, and its normal documents remain unframeable.
+Deployment configuration owns installation/approval; no plugin state or schema is added
+to SQL. See [the complete contract](PLUGINS.md).
+
 ## Storage
 
 Dialect descriptors own connection invariants, parameter binding, writer locking,

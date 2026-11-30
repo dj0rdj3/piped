@@ -1759,3 +1759,62 @@ theme tokens, and retain automatic light/dark mode. Use native labeled radios an
 checkmarks for accessible selection. Persist a validated accent_color on the user
 record, editing the existing users migrations and reconciling the local database
 in place. The user explicitly requested no backups for this change.
+
+
+R179 (2026-11-29): Implement the plugin foundation discussed in the plugin-design
+chat, using backend WASM and a versioned SDK/extension contract. Support both
+predefined Piped-rendered components and custom isolated elements, including mixed
+views; individual plugins will be built later. Explicitly approve
+github.com/tetratelabs/wazero as the pure-Go runtime dependency. Start with reviewed
+local archive installation and whole-package fingerprint approvals in .env, bounded
+WASI commands, a private custom-frame bridge, and application-mediated host operations.
+Do not introduce Proxmox/Docker integrations, certificate enrollment, remote plugin
+uploads or marketplace services as part of this change.
+
+R180 (2026-11-30): Review the plugin system and correct confirmed security defects
+with regression tests. Limit guest call depth and function-body size because
+interpreter stacks and compilation allocations are outside WASM linear memory.
+Validate both guest buffer ranges before dispatching host operations. Preserve
+existing package approvals, capability and caller authorization, transport separation,
+and browser isolation; add no dependencies. Report actual platform blocks precisely.
+
+R181 (2026-11-30): Review browser isolation and plugin capability boundaries again.
+Bind frame bridges to each loaded document using a fresh challenge, expected document
+path, random instance token in the URL fragment and a document-created port; revoke
+old ports and requests on navigation/pagehide and rotate tokens on cached restoration.
+Apply document-level clipboard denial and available network restrictions. Document
+that CSP alone cannot guarantee portable browser network isolation or prevent
+cooperating reviewed scripts from sharing their own data/capabilities. Preserve
+opaque-origin/session isolation and backend grant-plus-caller authorization.
+
+R182 (2026-11-30): Make plugin browser network isolation reliable by failing closed
+before executing custom documents when native enforcement is unavailable. Set the
+iframe's empty connectionAllowlist requirement, check its native IDL reflection,
+and require the browser-generated Sec-Required-Connection-Allowlist plus iframe
+fetch destination on the server before returning package code. Keep the matching
+response policy and prior origin/bridge protections. Direct URL access is denied.
+Browsers with only response-header support are insufficient; predefined controls
+and WASI actions remain available. Add regression and browser verification without
+new dependencies or bypass settings.
+
+R183 (2026-11-30): Verify the enabled custom-plugin path in a real browser using the
+authorized local Docker engine. Add a digest-pinned Chromium container regression
+with native connection allowlist flags, actual Vue rendering, browser-generated
+request proof and private SDK/WASI round trips. Use disposable application data and
+reachable loopback HTTP, WebSocket and STUN positive controls inside a container
+with no external network. Test direct requests, workers, local-scheme descendants,
+WebRTC and document navigation without CSP masking the native-policy probes. Also
+verify fail-closed behavior with response-header-only and absent native support.
+Keep the fixture and raw CDP driver in development scripts without new libraries,
+production integrations or disabling web security, CSP or native network checks.
+
+R184 (2026-11-30): Extend the Docker plugin-browser regression to real Firefox and
+WebKit engines with their default native-feature settings. When embedded enforcement
+is absent, require the unavailable notice, no custom iframe/document request and
+no custom network activity. Exercise a predefined form through the actual WASI
+echo action and a predefined button through WASI capability denial, including the
+rendered result; verify direct custom-document requests receive 403. Use a trusted
+fixture driver with the unchanged Vue bundle and response security headers, without
+mocked native properties, forged proof headers or new libraries. Keep each engine
+in its own Go subtest and disposable container. Terminate browser process groups,
+including WebKit's shell-launched children, before fixture/container cleanup.
