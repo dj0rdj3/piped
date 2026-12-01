@@ -59,11 +59,10 @@ func (e *Engine) persistHost(ctx context.Context, runID, jobName string, connect
 		return err
 	}
 	host.run.mu.Lock()
-	err := host.transition(hostPersisted)
+	// Stopped and already-persisted are the only phases possible after the
+	// check above; completion cannot revive a host while storage is pending.
+	host.phase = hostPersisted
 	host.run.mu.Unlock()
-	if err != nil {
-		return err
-	}
 	select {
 	case e.archiveReady <- struct{}{}:
 	default:
@@ -175,7 +174,7 @@ func (e *Engine) reconcileAdmission(runID string) {
 // A lost SQL session may precede the old controller's heartbeat detection and
 // remote cleanup. Fence it immediately, then leave time for both bounded waits
 // before recovering its history and allowing replacement executions.
-func waitForTakeover(ctx context.Context, owner *store.ExecutionOwner) error {
+func waitForTakeover(ctx context.Context, owner ownershipLease) error {
 	timer := time.NewTimer(lifecycle.OwnershipGrace)
 	defer timer.Stop()
 	ticker := time.NewTicker(time.Second)

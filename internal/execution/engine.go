@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"piped/internal/lifecycle"
 	"piped/internal/notifications"
 	"piped/internal/problem"
 	"piped/internal/secrets"
@@ -43,6 +45,7 @@ type Engine struct {
 	admissions          admissionStorage
 	authority           commandAuthority
 	results             resultStorage
+	maintenance         maintenanceStorage
 	vault               *secrets.Vault
 	mu                  controlLock
 	active              map[string]*runController
@@ -56,6 +59,7 @@ type Engine struct {
 	schedulerStarted    bool
 	scheduleMinute      int64
 	schedulePending     int // Guarded by mu; count overlapping batches, not just the newest minute.
+	dialSSH             func(context.Context, string, string) (net.Conn, error)
 	runner              sshRunner
 }
 
@@ -119,11 +123,13 @@ func New(ctx context.Context, db *store.Store, vault *secrets.Vault, logger *slo
 		admissions:          db,
 		authority:           db,
 		results:             db,
+		maintenance:         db,
 		vault:               vault,
 		active:              map[string]*runController{},
 		archiveReady:        make(chan struct{}, 1),
 		maintenanceEstimate: store.ServerReclamationBudget,
 		now:                 time.Now,
+		dialSSH:             (&net.Dialer{Timeout: lifecycle.SSHHandshakeTimeout, KeepAlive: 15 * time.Second}).DialContext,
 	}
 	engine.runner = engine.runSSH
 	go engine.drainPersistence()
@@ -206,6 +212,12 @@ func (e *Engine) Start(ctx context.Context, actor store.Actor, input StartReques
 		return store.Run{}, err
 	}
 	defer e.mu.Unlock()
+	return e.admit(ctx, actor, input)
+}
+
+// admit owns the durable decision and launch while the admission lock is held.
+// Its caller has validated the request and checked current user authority.
+func (e *Engine) admit(ctx context.Context, actor store.Actor, input StartRequest) (store.Run, error) {
 	if e.ctx.Err() != nil {
 		return store.Run{}, ErrInactive
 	}
@@ -440,9 +452,8 @@ func (e *Engine) Approve(ctx context.Context, actor store.Actor, request Approva
 	}
 	host.pending = nil
 	if accept {
-		if err := host.transition(hostConnecting); err != nil {
-			return err
-		}
+		// The approval phase was checked under this same controller lock.
+		host.phase = hostConnecting
 	}
 	host.decision <- accept
 	return nil

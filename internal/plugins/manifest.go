@@ -30,6 +30,7 @@ type Manifest struct {
 	Description  string   `json:"description,omitempty"`
 	Backend      string   `json:"backend,omitempty"`
 	Capabilities []string `json:"capabilities"`
+	Secrets      []string `json:"secrets,omitempty"`
 	Actions      []string `json:"actions"`
 	Views        []View   `json:"views"`
 }
@@ -87,7 +88,7 @@ func (m Manifest) validate() error {
 	bad := errors.New("invalid plugin manifest; see docs/PLUGINS.md")
 	if m.API != 1 || !identifier.MatchString(m.ID) || !textOK(m.Name, 100, false) ||
 		!textOK(m.Version, 64, false) || !textOK(m.Description, 512, true) ||
-		len(m.Views) == 0 || len(m.Views) > 16 || len(m.Actions) > 32 || len(m.Capabilities) > 2 {
+		len(m.Views) == 0 || len(m.Views) > 16 || len(m.Actions) > 32 || len(m.Capabilities) > 5 || len(m.Secrets) > 16 {
 		return bad
 	}
 	if m.Backend != "" && m.Backend != "backend.wasm" {
@@ -95,10 +96,20 @@ func (m Manifest) validate() error {
 	}
 	seen := map[string]bool{}
 	for _, capability := range m.Capabilities {
-		if !slices.Contains([]string{"hosts:read", "hosts:write"}, capability) || seen[capability] {
+		if !slices.Contains([]string{"hosts:read", "hosts:write", "storage:read", "storage:write", "secrets:read"}, capability) || seen[capability] {
 			return bad
 		}
 		seen[capability] = true
+	}
+	if len(m.Secrets) > 0 && (!seen["secrets:read"] || m.Backend == "") {
+		return bad
+	}
+	secretNames := map[string]bool{}
+	for _, name := range m.Secrets {
+		if !identifier.MatchString(name) || secretNames[name] {
+			return bad
+		}
+		secretNames[name] = true
 	}
 	seen = map[string]bool{}
 	for _, action := range m.Actions {

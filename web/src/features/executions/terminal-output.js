@@ -48,18 +48,14 @@ export function appendTerminalOutput(state, text, maxLength = 262144) {
       state.text += '\n';
       state.cursor = state.text.length;
     } else if (character === '\t' || !/\p{Cc}/u.test(character)) {
-      // Append printable runs at once. This keeps rebuilding a growing history
-      // page linear for ordinary logs instead of copying on every character.
+      // The append path above handles a cursor at the end. Overwrite a whole
+      // printable run here instead of rebuilding the line per character.
       controls.lastIndex = index + 1;
       const nextControl = controls.exec(text);
       const end = nextControl ? nextControl.index : text.length;
       const run = text.slice(index, end);
-      if (state.cursor === state.text.length) {
-        state.text += run;
-      } else {
-        state.text =
-          state.text.slice(0, state.cursor) + run + state.text.slice(state.cursor + run.length);
-      }
+      state.text =
+        state.text.slice(0, state.cursor) + run + state.text.slice(state.cursor + run.length);
       state.cursor += run.length;
       index = end;
       continue;

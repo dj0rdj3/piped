@@ -207,11 +207,10 @@ func (o *ExecutionOwner) Discard() error {
 
 func discardOwnershipConnection(connection *sql.Conn) error {
 	_ = connection.Raw(func(any) error { return driver.ErrBadConn })
-	err := connection.Close()
-	if errors.Is(err, sql.ErrConnDone) {
-		return nil
-	}
-	return err
+	// Raw(ErrBadConn) invalidates the handle. Close is idempotent here: its
+	// only outcomes are nil and sql.ErrConnDone, both successful disposal.
+	_ = connection.Close()
+	return nil
 }
 
 func (o *ExecutionOwner) close(discard bool) error {

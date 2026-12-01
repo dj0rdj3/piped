@@ -94,10 +94,7 @@ func readJobs(ctx context.Context, tx *authorizedTransaction, actor Actor, ids [
 		indices[job.ID] = len(jobs)
 		jobs = append(jobs, job)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	// Read ordered public relation values together, without loading ciphertext.
@@ -131,10 +128,7 @@ func readJobs(ctx context.Context, tx *authorizedTransaction, actor Actor, ids [
 			job.NotificationTargetIDs = append(job.NotificationTargetIDs, value)
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	if err := authorize(ctx, tx, actor, ScopeRunsRead); err == nil {
@@ -155,10 +149,7 @@ func readJobs(ctx context.Context, tx *authorizedTransaction, actor Actor, ids [
 			}
 			jobs[indices[jobID]].LatestRun = &summary
 		}
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		if err := rows.Close(); err != nil {
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return nil, err
 		}
 	} else if !errors.Is(err, ErrForbidden) {

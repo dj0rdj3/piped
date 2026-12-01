@@ -3,7 +3,12 @@ package store
 import "context"
 
 func (s *Store) CreateSession(ctx context.Context, user User, hash string, now, expires int64) error {
-	result, err := s.db.ExecContext(ctx, `INSERT INTO sessions(token_hash, user_id, created_at, expires_at)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `INSERT INTO sessions(token_hash, user_id, created_at, expires_at)
 		SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_hash = ?`, hash, now, expires, user.ID, user.PasswordHash)
 	if err != nil {
 		return err
@@ -15,7 +20,7 @@ func (s *Store) CreateSession(ctx context.Context, user User, hash string, now, 
 	if n != 1 {
 		return ErrUnauthorized
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *Store) Session(ctx context.Context, hash string, now int64) (Actor, error) {

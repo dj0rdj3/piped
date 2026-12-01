@@ -11,6 +11,8 @@ import (
 const (
 	ScopePluginsRead      = "plugins:read"
 	ScopePluginsInvoke    = "plugins:invoke"
+	ScopePluginsWrite     = "plugins:write"
+	ScopePluginsSecrets   = "plugins:secrets"
 	ScopeJobsRead         = "jobs:read"
 	ScopeJobsWrite        = "jobs:write"
 	ScopeHostsRead        = "hosts:read"
@@ -68,7 +70,12 @@ func (s *Store) CreateLocalAPIKey(ctx context.Context, user User, key APIKey, ha
 	if key.UserID != user.ID {
 		return ErrUnauthorized
 	}
-	result, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `
 		INSERT INTO api_keys(id, user_id, name, token_hash, scopes, created_at, expires_at)
 		SELECT ?, id, ?, ?, ?, ?, ? FROM users WHERE id = ? AND password_hash = ?
 	`, key.ID, key.Name, hash, strings.Join(key.Scopes, ","), key.CreatedAt, key.ExpiresAt, user.ID, user.PasswordHash)
@@ -82,13 +89,18 @@ func (s *Store) CreateLocalAPIKey(ctx context.Context, user User, key APIKey, ha
 	if count != 1 {
 		return ErrUnauthorized
 	}
-	return nil
+	return tx.Commit()
 }
 
 // RevokeLocalAPIKey is CLI-only; authority comes from access to the private
 // database configuration or SQLite file. Browser management excludes these keys.
 func (s *Store) RevokeLocalAPIKey(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, "DELETE FROM api_keys WHERE id = ? AND purpose = 'development'", id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, "DELETE FROM api_keys WHERE id = ? AND purpose = 'development'", id)
 	if err != nil {
 		return err
 	}
@@ -99,7 +111,7 @@ func (s *Store) RevokeLocalAPIKey(ctx context.Context, id string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *Store) PurgeAPIKeys(ctx context.Context, now time.Time) error {

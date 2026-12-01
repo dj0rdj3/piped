@@ -1861,3 +1861,158 @@ R191 (2026-11-30): Present installation as individual terminal commands. Remove
 shell-wide error flags, exit statements and command chains from the README;
 retain the single architecture-aware latest-release download command. Use the
 same architecture detection in Operations without a scripted case block.
+
+R192 (2026-12-01): Add plugin-specific encrypted secrets and confined persistent
+local file storage. Secrets are configured through trusted Piped forms and scoped
+metadata/write APIs, stored encrypted in SQL with plugin/name bindings, and read
+only by explicitly granted WASI backends through the SDK. Add separate caller
+scopes for secret configuration and backend secret use. Existing application and
+deployment credentials remain inaccessible. Backend plaintext access is a trust
+grant; plugins must not return, log or persist their assigned secrets.
+
+Use SDK file operations over private per-plugin folders instead of Wazero's raw
+directory mounts, whose documented isolation permits relative-path escapes.
+Use Go os.Root, reject paths/links/special files, enforce bounded flat files and
+aggregate quotas, serialize storage-capable plugin actions, and atomically replace
+files. Keep secrets out of plugin files; general file contents are not encrypted.
+Retain state across restarts/approved updates and disabling/uninstalling archives,
+with explicit cleanup. Keep all builds CGO-free and add no dependencies. Provider
+protocols and network capabilities remain future work.
+
+R193 (2026-12-01): Raise both the plugin file-size limit and per-plugin committed
+storage quota to 1 GiB (1,073,741,824 bytes), allowing one file to use the full quota.
+Retain 256 files and the existing sandbox memory/deadline/JSON limits. Add bounded
+binary streams to the SDK rather than encoding large files as JSON or allocating
+them in host/guest memory. Keep the 32 JSON control-call limit and separately bound
+file chunks, transferred bytes, stream handles and binary calls. Stage replacements
+atomically and abort uncommitted streams on invocation exit. Atomic replacements
+need temporary extra disk space; open readers retain replaced versions until closed.
+
+R194 (2026-12-01): Review and simplify the recent plugin secrets/storage feature.
+Unify inline and streaming file quota/open/commit paths, retain only the active
+invocation's staging file in runtime inventories, and remove redundant SDK forwarding
+helpers and preliminary authorization checks where the operation already rechecks
+fresh authority. Keep transactional secret authorization and both storage grants.
+Latch every failed raw write before commit, including invalid buffers, exhausted
+call budgets and denied authority; reject premature EOF when a stored file is
+truncated during a read. Add negative regressions proving incomplete replacements
+cannot publish. Preserve both 1 GiB limits and all existing sandbox boundaries.
+
+R195 (2026-12-01): Separate tests from implementation in mirrored directories.
+Use `tests/_go/` for Go test sources and fixtures, `tests/testdatabase/` for the
+shared database fixture, and `web/tests/src/` plus `web/tests/support/` for frontend
+regressions. The underscore excludes package-private test sources from ordinary
+Go package discovery. Test-only packages run directly from their test directories;
+unit tests use Go's documented build overlay through `scripts/test-go`, preserving
+private security assertions without production exports or copied source trees.
+Route tests, vet, source vulnerability scans and container checks through this
+layout. Keep overlays temporary and remove them after the tooling exits.
+
+Source vulnerability scans use a temporary copy of allowlisted source/build inputs
+with the tests placed beside their packages, because the scanner opens source files
+outside Go's overlay. The copy excludes deployment data and caches and is removed
+after the scan.
+
+Aim for 100% executable line coverage with meaningful assertions and clear reporting
+of gaps. Add `make coverage` for both backend profiles and native Node coverage,
+while distinguishing Go statements and loaded JavaScript lines from full application
+line coverage. Vue compilation and unloaded JavaScript remain coverage limitations.
+Keep code simple, purposeful and secure; never trade defenses for a coverage score.
+
+R196 (2026-12-01): Measure all frontend application source, including Vue SFCs and
+unimported JavaScript, using the explicitly approved development-only Vitest
+5.1.2, @vitest/coverage-v8 5.1.2 and jsdom 29.1.1. Keep the existing Node minimum
+and production dependencies. Run actual Vite-compiled Vue modules with DOM tests;
+retain existing behavioral assertions and native browser isolation checks.
+Merge production and development coverage, and independently reject any missing
+application JavaScript, Vue component or plugin document bridge from the report.
+Keep tests and helpers under the mirrored `web/tests/` hierarchy. Source inventory
+completeness and executable line coverage are distinct; report both honestly.
+
+Update the existing cross-spawn transitive dependency to the patched 7.1.2 release
+for GHSA-ghv9-86vm-4v8m, and include npm audit in `make check-vuln`. Verify that
+test instrumentation does not enter either frontend build profile.
+
+R197 (2026-12-01): Test requirements and observable outcomes independently of the
+implementation; existing behavior is not an oracle. Review existing tests under
+this rule and preserve it in AGENTS.md and REQUIREMENTS.md. Replace coupled limit
+expectations and invalid boundary fixtures, require explicit mock request contracts,
+and prevent application error handlers from swallowing fixture assertion failures.
+Keep fixed calendar/ordering examples alongside useful consistency properties.
+Require curated fault checks in `make check`: baseline tests must pass, and the
+same tests must reject deliberately broken contractual behavior. Insert faults only
+through temporary Go overlays and test-only Vite transforms; never mutate live
+application source. Keep test/tooling tokens out of generated application CSS by
+limiting Tailwind source detection to application sources and the entry document.
+
+R198 (2026-12-01): Enforce 100% frontend executable line coverage with the full
+source inventory. Exercise queued lifecycle callbacks, saved execution state,
+navigation cancellation and plugin dirty-state authority with observable outcomes.
+Reject stale terminal reads before opening a replacement stream. Remove the
+redundant slow-path append branch already handled by the terminal's bulk path.
+
+Test storage atomicity by failing each I/O boundary of real SQLite operations,
+including backfills, migrations, output archives and admission snapshots. A failed
+operation must report failure and preserve every persisted row and table. Keep
+positive controls and curated faulty implementations to validate the test oracle.
+Collect child-process coverage and union production/development/database profiles
+without omitting uncovered source. `make coverage-all` uses disposable fixtures
+for the three server database families in addition to SQLite.
+
+Run the WASI-only SDK code in an instrumented WASI test binary with independent
+host-protocol fixtures and positive controls. Check its formatting and WASI-target
+vet results, reject malformed responses and invalid byte counts, and verify handle
+retirement and complete-copy publication. Export its coverage from a temporary
+test-only filesystem and include it in the combined profile; production plugin
+filesystem isolation remains enforced by the separate Manager tests.
+
+Wrapped HTTP validation/busy errors exposed private wrapper context. Extract only
+the underlying public error message and preserve generic diagnostics for unknown
+failures. Keep regression coverage for safe messages, HTTP retry headers and
+server-only error details. Remove redundant legacy mappings already handled by
+the structured problem-kind mapping.
+
+Reject null, arrays and scalar request bodies wherever the HTTP decoder requires
+one JSON object. The previous null test preserved faulty behavior. Validate the
+first non-whitespace byte without copying the whole body, keep byte limits and
+strict unknown-field checks, and reject trailing structures without parsing them.
+
+R199 (2026-12-01): Complete application coverage across both Go build profiles,
+all supported database families and the native/WASI SDK. Enforce 100% combined Go
+statement coverage in `make coverage-all`, alongside the existing full-inventory
+frontend line gate. Reject mismatched per-file instrumentation when merging
+profiles; moved source blocks must never inflate coverage through stale reports.
+
+Keep independent contract oracles for failure paths: failed authority writes leave
+all persisted rows unchanged, late callbacks cannot revive completed history,
+cancelled work cannot disclose output or deliver notifications, and incomplete SSH
+secret frames cannot admit a terminal. Extend curated fault checks to prove these
+oracles reject broken implementations. Private I/O interfaces separate startup,
+ownership, maintenance and bootstrap policy from fallible dependencies without
+adding public testing APIs. Disposable Linux child processes inject filesystem
+errors and directory replacement races without changing the parent process.
+
+The new regressions exposed private wrapper disclosure in notification failures,
+lost terminal restoration errors, authority writes that committed despite a
+rows-affected error, and incomplete SSH secret frames reported as successful.
+Use safe public errors, preserve the named return error, make authority writes
+transactional, and reject short writes without retry. Clear temporary secret
+frames immediately after their write. Keep library-guaranteed operations explicit
+and consolidate duplicate validation and initialization cleanup; preserve real I/O
+error handling and the security boundaries it protects.
+
+Affected sources are `internal/httpserver/notifications.go`,
+`cmd/piped/terminal_linux.go`, `internal/store/sessions.go`,
+`internal/store/api_keys.go`, and `internal/execution/ssh_bootstrap.go`.
+
+R200 (2026-12-01): Make testing and extensive regression verification mandatory for
+every future code change. Add or update meaningful tests in the same change for
+every new or changed executable line, including tooling. Keep the existing rule
+that requirements and observable outcomes define expectations independently of
+the implementation. A coverage target alone does not establish these obligations.
+
+Require `make check` and `make coverage-all` for code changes, together with affected
+browser, HTTP/MCP/WebMCP and build/artifact checks. Defect regressions must reject
+the faulty behavior and pass after correction. Required failures or unrun checks
+prevent declaring completion and must be reported explicitly. Documentation-only
+changes receive formatting, link and consistency checks.

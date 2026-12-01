@@ -38,20 +38,20 @@ func (s *Store) NewSQLiteReclaimer(ctx context.Context) (*SQLiteReclaimer, error
 	query.Add("_pragma", "synchronous(FULL)")
 	uri.RawQuery = query.Encode()
 	db, err := sql.Open("sqlite", uri.String())
-	if err != nil {
-		return nil, err
+	var conn *sql.Conn
+	if err == nil {
+		db.SetMaxOpenConns(1)
+		db.SetMaxIdleConns(1)
+		conn, err = db.Conn(ctx)
 	}
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		db.Close()
-		return nil, err
+	if err == nil {
+		err = prepareSQLiteReclamation(ctx, conn)
+		conn.Close()
 	}
-	err = prepareSQLiteReclamation(ctx, conn)
-	conn.Close()
 	if err != nil {
-		db.Close()
+		if db != nil {
+			db.Close()
+		}
 		return nil, err
 	}
 	return &SQLiteReclaimer{db: db, foreground: s.db.DB}, nil

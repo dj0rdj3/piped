@@ -22,20 +22,17 @@ func (s *Server) listJobs(w http.ResponseWriter, r *http.Request, actor store.Ac
 }
 
 func (s *Server) saveJob(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
-	var input *jobs.Input
+	var input jobs.Input
 	// Bound JSON escaping overhead for the script, secret values, and host IDs.
 	if err := response.DecodeLimit(w, r, &input, 1024*1024); err != nil {
 		return err
-	}
-	if input == nil {
-		return response.Fail(400, "provide a job object")
 	}
 	defer func() {
 		for index := range input.Secrets {
 			input.Secrets[index].Value = nil
 		}
 	}()
-	job, err := s.config.Jobs.Save(r.Context(), actor, r.PathValue("id"), *input)
+	job, err := s.config.Jobs.Save(r.Context(), actor, r.PathValue("id"), input)
 	if err != nil {
 		return response.JobFailure(err)
 	}

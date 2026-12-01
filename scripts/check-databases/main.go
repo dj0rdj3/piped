@@ -31,18 +31,21 @@ var defaultImages = []string{
 }
 
 type result struct {
-	Image   string `json:"image"`
-	Version string `json:"version,omitempty"`
-	Digest  string `json:"digest,omitempty"`
-	Result  string `json:"result"`
-	Tests   string `json:"tests,omitempty"`
+	DatabasePackages bool   `json:"database_packages_only,omitempty"`
+	Image            string `json:"image"`
+	Version          string `json:"version,omitempty"`
+	Digest           string `json:"digest,omitempty"`
+	Result           string `json:"result"`
+	Tests            string `json:"tests,omitempty"`
 }
 
 type checkLimits struct {
-	memory   string
-	cpus     string
-	parallel int
-	tests    string
+	databasePackages bool
+	memory           string
+	cpus             string
+	parallel         int
+	tests            string
+	coverage         string
 }
 
 func main() {
@@ -59,6 +62,8 @@ func run() error {
 	cpus := flag.String("cpus", "2", "per-container CPU limit")
 	parallel := flag.Int("parallel", 2, "Go package and test parallelism")
 	tests := flag.String("run", "", "optional Go test name pattern for focused regressions")
+	coverage := flag.String("coverage-dir", "", "optional directory for separate database and build-profile coverage reports")
+	databasePackages := flag.Bool("database-packages", false, "run database-dependent packages and all HTTP integrations; pure runtime/SDK tests run in make check")
 	flag.Parse()
 	if *parallel < 1 || *memory == "" || *cpus == "" {
 		return errors.New("resource limits and positive test parallelism are required")
@@ -80,10 +85,10 @@ func run() error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		checked, err := checkImage(ctx, image, directory, *startup, checkLimits{memory: *memory, cpus: *cpus, parallel: *parallel, tests: *tests})
+		checked, err := checkImage(ctx, image, directory, *startup, checkLimits{memory: *memory, cpus: *cpus, parallel: *parallel, tests: *tests, coverage: *coverage, databasePackages: *databasePackages})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "FAIL %s: %v\n", image, err)
-			checked = result{Image: image, Result: "failed", Tests: *tests}
+			checked = result{Image: image, Result: "failed", Tests: *tests, DatabasePackages: *databasePackages}
 			failed = true
 		}
 		results = append(results, checked)
@@ -220,11 +225,26 @@ func checkImage(ctx context.Context, image, directory string, startup time.Durat
 	testEnvironment = append(testEnvironment, "CGO_ENABLED=0", "GOPATH="+filepath.Join(working, ".cache/go"),
 		"GOCACHE="+filepath.Join(working, ".cache/go-build"), "PIPED_TEST_DATABASE_CONFIG="+configFile)
 	for _, profile := range [][]string{nil, {"-tags", "development"}} {
-		arguments := append([]string{"test", "-count=1", "-timeout=8m", "-p=" + fmt.Sprint(limits.parallel), "-parallel=" + fmt.Sprint(limits.parallel)}, profile...)
+		arguments := append([]string{"run", "./scripts/test-go", "test", "-count=1", "-timeout=8m", "-p=" + fmt.Sprint(limits.parallel), "-parallel=" + fmt.Sprint(limits.parallel)}, profile...)
+		if limits.coverage != "" {
+			if err := os.MkdirAll(limits.coverage, 0700); err != nil {
+				return result{}, err
+			}
+			name := "production"
+			if len(profile) != 0 {
+				name = "development"
+			}
+			filename := strings.ReplaceAll(image, ":", "-") + "-" + name + ".out"
+			arguments = append(arguments, "-coverpkg=./cmd/...,./internal/...,./pluginapi/...,./web", "-coverprofile="+filepath.Join(limits.coverage, filename))
+		}
 		if limits.tests != "" {
 			arguments = append(arguments, "-run", limits.tests)
 		}
-		arguments = append(arguments, "./internal/...")
+		if limits.databasePackages {
+			arguments = append(arguments, "./internal/auth", "./internal/credentials", "./internal/execution", "./internal/hosts", "./internal/httpserver/...", "./internal/jobs", "./internal/notifications", "./internal/store", "./tests/_go/internal/httpserver/integration")
+		} else {
+			arguments = append(arguments, "./internal/...", "./tests/_go/internal/httpserver/integration")
+		}
 		output, err := execute(ctx, testEnvironment, "go", arguments...)
 		if err != nil {
 			return result{}, err
@@ -240,5 +260,5 @@ func checkImage(ctx context.Context, image, directory string, startup time.Durat
 		return result{}, err
 	}
 	fmt.Printf("PASS %s: %s\n", image, version)
-	return result{Image: image, Version: version, Digest: digest, Result: "passed", Tests: limits.tests}, nil
+	return result{Image: image, Version: version, Digest: digest, Result: "passed", Tests: limits.tests, DatabasePackages: limits.databasePackages}, nil
 }

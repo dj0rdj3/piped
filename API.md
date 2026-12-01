@@ -40,7 +40,8 @@ Internal `piped_dev_...` keys are rejected by this API, including in development
 | `jobs:read` / `jobs:write` | List definitions and preview cron / create, update, delete jobs. |
 | `notifications:read` / `notifications:write` | List webhook target metadata / create, update, delete targets. |
 | `runs:read` / `runs:write` | Read history and output / execute, send input, cancel, and approve host keys. |
-| `plugins:read` / `plugins:invoke` | List installed plugin metadata / invoke an approved plugin action. |
+| `plugins:read` / `plugins:invoke` | List plugin metadata / invoke an approved action and its granted file operations. |
+| `plugins:write` / `plugins:secrets` | Configure plugin-specific secrets / allow declared backend SDK secret reads during an invocation. |
 
 Write scopes do not imply read scopes. Enabling or editing an enabled schedule also
 requires `runs:write`; approving a host key also requires `hosts:write`. Job copying
@@ -50,6 +51,18 @@ Plugin host calls additionally require the corresponding `hosts:read` or `hosts:
 scope and the package's explicit capability grant. `plugins:invoke` grants neither.
 
 ## Plugins
+
+`GET /api/v1/plugins/{plugin}/secrets` requires `plugins:read` and returns
+`{"version":0,"secret_names":[]}`. `PUT` requires `plugins:write` and accepts
+`{"version":0,"secrets":[{"name":"api-token","value":"NEW_VALUE"}]}`. Omitted names
+or values preserve existing values. `{"name":"api-token","remove":true}` removes
+a value; it cannot also include `value`. Only declared slots accept new values;
+retired slots may be removed. Duplicate names and invalid values are rejected.
+Stale versions return 409. Responses contain metadata only, never secret values.
+Browser `/api` and development `/api/development/v1` equivalents share these rules.
+There is no transport route for reading plaintext; a declared backend SDK read
+requires both `plugins:invoke` and `plugins:secrets`, plus `secrets:read` in the
+approved package. See the plugin contract for plaintext trust and file quotas.
 
 `GET /api/v1/plugins` returns `{"plugins":[...]}` with each package's `manifest`,
 `sha256`, `enabled` and `state` (`disabled`, `enabled`, or `failed`). No executable
@@ -79,7 +92,9 @@ Installation and approvals are deployment-only operations. See
 
 Send `Content-Type: application/json` for request bodies. No browser CSRF header or
 current-password field is needed for bearer operations. JSON fields not in the
-operation's schema are rejected. Collection reads return an object with an array:
+operation's schema are rejected. Request bodies must be JSON objects; use `{}`
+when the operation has no fields. Null, arrays and scalar bodies are rejected.
+Collection reads return an object with an array:
 `users`, `credentials`, `hosts`, `jobs`, or `runs`. `GET /me` returns `user`, including personal `settings`.
 Create/update operations return the resource under `user`, `credential`, `host`, or
 `job`; rename, delete, password, and terminal-control operations return HTTP 204.

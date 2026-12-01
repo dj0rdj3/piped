@@ -13,18 +13,15 @@ func (s *Server) listHosts(w http.ResponseWriter, r *http.Request, actor store.A
 }
 
 func (s *Server) saveHost(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
-	var input *hosts.Input
+	var input hosts.Input
 	if err := response.Decode(w, r, &input); err != nil {
 		return err
-	}
-	if input == nil {
-		return response.Fail(400, "provide a host object")
 	}
 	defer func() {
 		input.Password = nil
 		input.SudoPassword = nil
 	}()
-	host, err := s.config.Hosts.Save(r.Context(), actor, r.PathValue("id"), *input)
+	host, err := s.config.Hosts.Save(r.Context(), actor, r.PathValue("id"), input)
 	if err != nil {
 		return response.HostFailure(err)
 	}

@@ -1,0 +1,157 @@
+// Command test-go runs Go tooling with the separated package-private tests.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run(arguments []string) error {
+	sourceTree := len(arguments) > 0 && arguments[0] == "--source-tree"
+	if sourceTree {
+		arguments = arguments[1:]
+	}
+	if len(arguments) == 0 {
+		return fmt.Errorf("usage: go run ./scripts/test-go [--source-tree] <go command> [arguments]")
+	}
+	root, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	replacements, err := testOverlay(root)
+	if err != nil {
+		return err
+	}
+	directory, err := os.MkdirTemp("", "piped-test-overlay-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(directory)
+	command := exec.Command("go", arguments...)
+	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if sourceTree {
+		// Source analyzers that open files themselves cannot read Go build overlays.
+		if err := scanSourceTree(root, directory, replacements); err != nil {
+			return err
+		}
+		command.Dir = directory
+	} else {
+		data, err := json.Marshal(struct{ Replace map[string]string }{replacements})
+		if err != nil {
+			return err
+		}
+		overlay := filepath.Join(directory, "overlay.json")
+		if err := os.WriteFile(overlay, data, 0600); err != nil {
+			return err
+		}
+		goFlags := strings.TrimSpace(os.Getenv("GOFLAGS") + " " + strconv.Quote("-overlay="+overlay))
+		command.Env = append(os.Environ(), "GOFLAGS="+goFlags)
+	}
+	return command.Run()
+}
+
+func scanSourceTree(root, destination string, replacements map[string]string) error {
+	// Copy public build inputs only; never include deployment data, keys or caches.
+	for _, name := range []string{"go.mod", "go.sum", "cmd", "internal", "pluginapi", "scripts", "tests", "web/embed.go", "web/dist"} {
+		err := filepath.WalkDir(filepath.Join(root, name), func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			base := entry.Name()
+			if entry.IsDir() {
+				switch base {
+				case ".git", ".cache", ".tools", "data", "bin", "node_modules":
+					return filepath.SkipDir
+				}
+			} else if base == ".env" || strings.HasPrefix(base, ".env.") ||
+				strings.HasSuffix(base, ".db") || strings.HasSuffix(base, ".db-shm") ||
+				strings.HasSuffix(base, ".db-wal") || strings.HasSuffix(base, ".log") {
+				return nil
+			}
+			relative, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			target := filepath.Join(destination, relative)
+			if entry.IsDir() {
+				return os.MkdirAll(target, 0700)
+			}
+			if !entry.Type().IsRegular() {
+				return fmt.Errorf("scan input must be a regular file: %s", path)
+			}
+			return copySource(path, target)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	for target, source := range replacements {
+		relative, err := filepath.Rel(root, target)
+		if err != nil {
+			return err
+		}
+		if err := copySource(source, filepath.Join(destination, relative)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func copySource(source, target string) error {
+	data, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(target, data, 0600)
+}
+
+func testOverlay(root string) (map[string]string, error) {
+	tests := filepath.Join(root, "tests", "_go")
+	replacements := make(map[string]string)
+	err := filepath.WalkDir(tests, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), "_test.go") {
+			return nil
+		}
+		relative, err := filepath.Rel(tests, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(root, relative)
+		// Packages containing only tests run directly from tests/_go.
+		sources, err := filepath.Glob(filepath.Join(filepath.Dir(target), "*.go"))
+		if err != nil {
+			return err
+		}
+		if len(sources) == 0 {
+			return nil
+		}
+		if _, err := os.Lstat(target); !os.IsNotExist(err) {
+			return fmt.Errorf("test overlay target must not exist: %s", target)
+		}
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("test source must be a regular file: %s", path)
+		}
+		replacements[target] = path
+		return nil
+	})
+	return replacements, err
+}

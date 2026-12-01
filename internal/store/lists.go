@@ -165,20 +165,15 @@ func readPage[T any](ctx context.Context, s *Store, actor Actor, kind, scope str
 			return result, err
 		}
 		if len(ids) == request.Limit {
-			encoded, err := json.Marshal(last)
-			if err != nil {
-				return result, err
-			}
+			// The cursor contains only strings and integers.
+			encoded, _ := json.Marshal(last)
 			result.Info.NextCursor = base64.RawURLEncoding.EncodeToString(encoded)
 			break
 		}
 		last = item
 		ids = append(ids, item.ID)
 	}
-	if err := rows.Err(); err != nil {
-		return result, err
-	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return result, err
 	}
 	items, err := load(ctx, tx, actor, ids)

@@ -1,6 +1,6 @@
 # Piped - current requirements
 
-Updated: 2026-11-30 (Europe/Belgrade). This is the effective contract. Historical
+Updated: 2026-12-01 (Europe/Belgrade). This is the effective contract. Historical
 requests and architectural decisions are in [docs/DECISIONS.md](docs/DECISIONS.md);
 procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md). [API.md](API.md) specifies
 transport payloads and [AGENTS.md](AGENTS.md) specifies working rules. Update this
@@ -45,8 +45,17 @@ needed existing transitive dependencies. Wazero is explicitly approved on 2026-1
 for the pure-Go plugin runtime; pin its version in go.mod/go.sum.
 Approved frontend/tooling dependencies are
 Vue, Tailwind, @lucide/vue, Vite and its Vue/Tailwind plugins, ESLint and Prettier.
+Vitest, @vitest/coverage-v8 and jsdom are approved development-only libraries on
+2026-12-01 for full frontend source coverage and component tests.
 ShellCheck and pinned govulncheck are approved development tools. Exact versions
 are recorded in go.mod/go.sum, npm lockfiles and scripts/govulncheck.version.
+
+Keep frontend executable line coverage at 100%, including all application
+JavaScript, Vue components and the plugin document SDK. Require 100% combined
+backend statement coverage across both build profiles, native/WASI SDK execution
+and all supported database families. Report each metric honestly. Tests derive
+expectations from contracts and must reject private error disclosure, partial
+failed writes and stale execution updates.
 
 Out of scope: unrelated workflows, file transfer, uploads, jump hosts, automatic key
 installation, general-purpose SSH shells, new roles, log downloads and an audit trail.
@@ -87,7 +96,9 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
   is 32 random bytes, base64 encoded. Verify the vault before using stored secrets.
 - Use authenticated encryption bound to record ID and field/name. Keep credentials,
   passphrases, host passwords, sudo passwords and named secret values encrypted.
-  Never return private keys, passwords or named secret values through any transport.
+  Never return application private keys, passwords or named secret values through
+  browser, HTTP or MCP transports. Explicitly assigned plugin secrets may be read
+  only by an approved WASI backend through its SDK, as described below.
 - SSH credentials support Ed25519 generation and RSA/ECDSA/Ed25519 imports, including
   protected keys. Verify public/private consistency, supported sizes and bounded KDF
   costs. Public keys may be copied; private keys cannot be exported after creation.
@@ -224,9 +235,34 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
   or subprocess access. Bound package sizes, memory, tables, decoder counts, execution,
   output, concurrency and host calls. Cancel/join guests on shutdown and quarantine
   repeatedly failing plugins. In-process limits are not a full OS memory quota.
-- Initial capabilities expose only public host reads and validated host save/delete
+- Host capabilities expose only public host reads and validated host save/delete
   operations through existing services. Require both explicit package grants and fresh
-  caller scopes. Never pass private keys, passwords or deployment secrets to plugins.
+  caller scopes. Never pass application private keys, host/job/notification passwords
+  or secrets, or deployment secrets to plugins.
+- Plugins may declare up to 16 named plugin-specific secrets and secrets:read. Use
+  trusted Piped forms and scoped metadata/write APIs; values remain write-only through
+  those transports and encrypted in SQL, bound to plugin ID and name. Preserve omitted
+  values, explicitly remove named values, and check optimistic versions transactionally.
+  SDK reads require plugins:invoke plus plugins:secrets and the declared package grant.
+  Plaintext is supplied only to the backend action's memory. Reviewed backends are
+  trusted with assigned values: they must not return, log or persist them; arbitrary
+  transformations cannot be reliably blocked or masked.
+- Offer SDK file read/write/list/delete operations in a private per-plugin local
+  directory, with separate storage:read/storage:write package grants and fresh
+  plugins:invoke authority. No ambient WASI filesystem mount. Use traversal-resistant
+  root handles, a flat filename namespace, no links/special files, 0700 directories
+  and 0600 files. Bound storage to 256 files, 1 GiB/file and 1 GiB/plugin. Serialize
+  storage-capable plugin actions, replace files atomically, and recover interrupted
+  temporary writes. Large files use bounded binary streaming, with at most two open
+  streams and one staged writer/action. Keep JSON controls limited to 32 calls/action;
+  separately limit binary file I/O to 65568 calls, 1 MiB/chunk and 2 GiB transferred
+  per action, with fresh grants/authority and the existing five-second deadline.
+  Close streams and abort uncommitted files on action exit/cancellation. Quotas count
+  committed contents; atomic replacements can temporarily need an additional file's
+  space, and open readers retain old versions until closed. Storage is opt-in through
+  PIPED_PLUGIN_DATA_DIRECTORY (empty default); approved storage grants require it. Preserve files and encrypted secrets
+  across restarts, approved package updates, disabling and archive removal. Cleanup
+  is explicit. These grants add no network, subprocess or application-database access.
 - Provide an authenticated Plugins page and scoped list/action APIs. Custom documents
   accept browser sessions only. Keep UI consistent, drafts guarded and late responses
   isolated. The installed catalog is explicitly limited to eight packages.
@@ -261,6 +297,28 @@ target only the authenticated owner with fresh transactional authority.
 
 ## Configuration, compatibility and verification
 
+Keep tests in separate mirrored trees: Go tests in `tests/_go/`, frontend tests in
+`web/tests/src/`, with helpers and fixtures under the test directories. Preserve
+package-private Go coverage through the standard build overlay used by
+`scripts/test-go`; do not expand production APIs for testing. Every line should be
+simple, useful and readable, with code quality and security taking priority.
+Every code change must add or update meaningful automated tests in the same change
+to cover every executable line introduced or changed, including implementation and
+tooling code. Cover successful behavior, boundaries, failures and security properties
+while preserving coverage of existing behavior. Maintain the 100% coverage targets;
+never weaken checks, exclude application code, lower thresholds or inflate assertions
+to improve a metric.
+Derive test expectations independently from requirements, security contracts and
+observable outcomes. Do not reproduce production logic or preserve existing bugs
+as expected behavior. Review the whole suite under this rule, including mocks and
+fixtures, and demonstrate that representative regressions reject faulty behavior.
+Go reports statement coverage for production and development profiles. Vitest/V8
+reports original JavaScript and Vue source coverage across both frontend profiles,
+including unimported files at zero coverage. Verify that every application `.js`
+and `.vue` file and the plugin document bridge appears in the report; missing files
+must fail the coverage check. Keep DOM fixtures separate from source, preserve
+native browser security regressions, and never equate coverage with correctness.
+
 Supported settings and defaults remain in [.env.example](.env.example), generated
 configuration and runtime defaults; update all together on change. Preserve the private
 .env file, all existing records, the 500 retained credentials and reusable caches.
@@ -274,10 +332,15 @@ on explicit request after a verified backup and exact schema/history checks;
 other old initialized schemas still require separate coordination.
 
 Use gofmt/go vet, ESLint/Prettier and ShellCheck; builds/tests do not replace linting.
-Use both production/development tests and race checks, dependency/source/binary scans,
-production integration-exclusion checks and common database contract tests. Exercise
-real protocol faults, concurrency, shutdown, authentication, masking, sudo, compression,
-pagination and UI races; prove regressions reject faulty behavior where practical.
+Run extensive regression checks for every code change with `make check` and
+`make coverage-all`: both production/development suites, race checks, linting,
+security scans and all supported database families. Verify affected browser
+interactions/security, HTTP/MCP/WebMCP behavior, and build/artifact isolation as well.
+Exercise real protocol faults, concurrency, shutdown, authentication, masking, sudo,
+compression, pagination and UI races. Defect regressions must reject the faulty
+behavior and pass with the correction. Do not declare completion while required
+tests or checks fail or remain unrun; report blockers explicitly. Documentation-only
+changes require formatting, link and consistency checks.
 Use authenticated development interfaces for temporary live records and revoke keys in
 finally blocks; destructive checks use isolated fixtures. Monitor RAM/disk and adapt
 bounded Docker/build/test concurrency to use available resources with reserve headroom.

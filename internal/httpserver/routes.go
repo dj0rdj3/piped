@@ -17,6 +17,8 @@ func (s *Server) resourceRoutes() []response.Route {
 	}
 	if s.config.Plugins != nil {
 		routes = append(routes,
+			response.Route{Method: "GET", Path: "/plugins/{plugin}/secrets", Scope: store.ScopePluginsRead, Handler: s.pluginSecrets},
+			response.Route{Method: "PUT", Path: "/plugins/{plugin}/secrets", Scope: store.ScopePluginsWrite, Handler: s.savePluginSecrets},
 			response.Route{Method: "GET", Path: "/plugins", Scope: store.ScopePluginsRead, Handler: s.listPlugins},
 			response.Route{Method: "POST", Path: "/plugins/{plugin}/actions/{action}", Scope: store.ScopePluginsInvoke, Handler: s.invokePlugin},
 		)

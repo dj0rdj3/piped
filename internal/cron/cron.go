@@ -43,7 +43,7 @@ func Parse(expression string) (Schedule, error) {
 	limits := [5][2]int{{0, 59}, {0, 23}, {1, 31}, {1, 12}, {0, 7}}
 	for index, part := range parts {
 		parsed, err := parseField(strings.ToUpper(part), limits[index][0], limits[index][1], index)
-		if err != nil {
+		if err != nil || parsed.values == 0 {
 			return Schedule{}, ErrSyntax
 		}
 		schedule.fields[index] = parsed
@@ -93,9 +93,6 @@ func parseField(text string, minimum, maximum, index int) (field, error) {
 	}
 	if index == 4 && parsed.values&(uint64(1)<<7) != 0 {
 		parsed.values |= 1
-	}
-	if parsed.values == 0 {
-		return field{}, ErrSyntax
 	}
 	return parsed, nil
 }

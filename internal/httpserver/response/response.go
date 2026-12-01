@@ -1,6 +1,8 @@
 package response
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,24 +45,16 @@ func PublicError(err error) *Error {
 	case errors.As(err, &public):
 	case errors.Is(err, auth.ErrCredentials):
 		public = &Error{401, "invalid username or password"}
-	case errors.Is(err, auth.ErrPassword), errors.Is(err, auth.ErrUsername):
-		public = &Error{400, err.Error()}
+	case errors.Is(err, auth.ErrPassword):
+		public = &Error{400, "password must contain 8-128 characters"}
+	case errors.Is(err, auth.ErrUsername):
+		public = &Error{400, "username must be 3-64 lowercase letters, digits, dots, underscores, or hyphens"}
 	case errors.Is(err, auth.ErrBusy):
-		public = &Error{503, err.Error()}
+		public = &Error{503, "authentication is busy; try again shortly"}
 	case errors.Is(err, context.DeadlineExceeded):
 		public = &Error{503, "request timed out; try again"}
-	case errors.Is(err, store.ErrConflict):
-		public = &Error{409, "username already exists"}
-	case errors.Is(err, store.ErrNotFound):
-		public = &Error{404, "user not found"}
-	case errors.Is(err, store.ErrUnauthorized):
-		public = &Error{401, "session changed; sign in again"}
-	case errors.Is(err, store.ErrForbidden):
-		public = &Error{403, "API key does not permit this operation"}
 	case errors.Is(err, auth.ErrAPIKeyInput):
 		public = &Error{400, "use a name, valid scopes, and a supported expiry"}
-	case errors.Is(err, store.ErrLastUser):
-		public = &Error{409, "the last administrator cannot be removed"}
 	default:
 		public = &Error{500, "request failed; try again"}
 	}
@@ -88,7 +82,21 @@ func DecodeLimit(w http.ResponseWriter, r *http.Request, target any, limit int64
 		return Fail(415, "Content-Type must be application/json")
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
-	d := json.NewDecoder(r.Body)
+	reader := bufio.NewReader(r.Body)
+	var first byte
+	for {
+		first, err = reader.ReadByte()
+		if err != nil {
+			return Fail(400, "invalid JSON request")
+		}
+		if first != ' ' && first != '\t' && first != '\r' && first != '\n' {
+			break
+		}
+	}
+	if first != '{' {
+		return Fail(400, "request must contain one JSON object")
+	}
+	d := json.NewDecoder(io.MultiReader(bytes.NewReader([]byte{first}), reader))
 	d.DisallowUnknownFields()
 	if err := d.Decode(target); err != nil {
 		return Fail(400, "invalid JSON request")

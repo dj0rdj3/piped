@@ -18,17 +18,11 @@ import (
 	"time"
 
 	"piped/internal/auth"
-	"piped/internal/credentials"
-	"piped/internal/execution"
-	"piped/internal/hosts"
 	"piped/internal/httpserver"
-	"piped/internal/jobs"
 	"piped/internal/lifecycle"
-	"piped/internal/notifications"
 	"piped/internal/plugins"
 	"piped/internal/secrets"
 	"piped/internal/store"
-	"piped/web"
 )
 
 func main() {
@@ -39,6 +33,10 @@ func main() {
 }
 
 func run(args []string, input io.Reader, output io.Writer) error {
+	return runWithStartup(args, input, output, defaultStartup())
+}
+
+func runWithStartup(args []string, input io.Reader, output io.Writer, startup startupDependencies) error {
 	options, err := parseOptions(args, output)
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
@@ -62,7 +60,7 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
 	defer stop()
-	db, err := store.OpenDatabase(ctx, store.Config{
+	db, err := startup.database(ctx, store.Config{
 		Driver: configuration.DatabaseDriver, Path: configuration.DatabasePath, DSN: configuration.DatabaseDSN,
 	})
 	if err != nil {
@@ -133,16 +131,10 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		if err != nil {
 			return err
 		}
-		a, err := auth.New(db)
-		if err != nil {
-			return err
-		}
+		a := auth.New(db)
 		return register(ctx, a, prompts, output)
 	}
-	a, err := auth.New(db)
-	if err != nil {
-		return err
-	}
+	a := auth.New(db)
 	if httpserver.DevelopmentBuild && options.command == "init-admin" {
 		password, err := io.ReadAll(io.LimitReader(input, 1025))
 		if err != nil {
@@ -162,32 +154,33 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		_, err = fmt.Fprintln(output, "Created administrator:", u.Username)
 		return err
 	}
-	assets, err := web.Assets()
+	assets, err := startup.assets()
 	if err != nil {
 		return err
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	setup, cancelSetup := context.WithTimeout(ctx, lifecycle.StartupTimeout)
 	defer cancelSetup()
-	credentialService, err := credentials.New(setup, db, configuration.Vault)
+	credentialService, err := startup.credentials(setup, db, configuration.Vault)
 	if err != nil {
 		return err
 	}
-	hostService, err := hosts.New(setup, db, configuration.Vault)
+	hostService, err := startup.hosts(setup, db, configuration.Vault)
 	if err != nil {
 		return err
 	}
-	jobService, err := jobs.New(setup, db, configuration.Vault)
+	jobService, err := startup.jobs(setup, db, configuration.Vault)
 	if err != nil {
 		return err
 	}
-	notificationService, err := notifications.New(setup, db, configuration.Vault)
+	notificationService, err := startup.notifications(setup, db, configuration.Vault)
 	if err != nil {
 		return err
 	}
 	cancelSetup()
-	pluginManager, err := plugins.New(ctx, plugins.Config{
+	pluginManager, err := startup.plugins(ctx, plugins.Config{
 		Directory: configuration.PluginDirectory, Approvals: configuration.PluginApprovals,
+		DataDirectory: configuration.PluginDataDirectory, Store: db, Vault: configuration.Vault,
 		Authorize: db.Authorize, Dispatch: httpserver.PluginHostDispatcher(hostService),
 	})
 	if err != nil {
@@ -199,7 +192,7 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		return err
 	}
 	defer listener.Close()
-	engine, err := execution.New(ctx, db, configuration.Vault, logger, configuration.LogRetentionDays)
+	engine, err := startup.executions(ctx, db, configuration.Vault, logger, configuration.LogRetentionDays)
 	if err != nil {
 		return err
 	}
@@ -218,7 +211,7 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		stop()
 		<-engineStopped
 	}()
-	handler, err := httpserver.New(a, httpserver.Config{
+	handler, err := startup.handler(a, httpserver.Config{
 		Plugins:        pluginManager,
 		Listen:         configuration.ListenAddress,
 		Origin:         configuration.PublicURL,

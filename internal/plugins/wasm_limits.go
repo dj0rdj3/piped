@@ -18,7 +18,7 @@ func boundModule(data []byte) ([]byte, error) {
 	out := bytes.Clone(data[:8])
 	r := wasmReader{data: data[8:]}
 	seen := map[byte]bool{}
-	for len(r.data) > 0 && !r.failed {
+	for len(r.data) > 0 {
 		id := r.byte()
 		size := r.number()
 		body := r.take(size)
@@ -185,9 +185,6 @@ func boundModule(data []byte) ([]byte, error) {
 		out = binary.AppendUvarint(out, uint64(len(body)))
 		out = append(out, body...)
 	}
-	if r.failed {
-		return nil, bad
-	}
 	return out, nil
 }
 
@@ -214,20 +211,15 @@ func (r *wasmReader) byte() byte {
 	return data[0]
 }
 func (r *wasmReader) number() uint32 {
-	var value uint32
-	for i := 0; i < 5; i++ {
-		b := r.byte()
-		if i == 4 && b > 15 {
-			r.failed = true
-			return 0
-		}
-		value |= uint32(b&127) << uint(7*i)
-		if b < 128 {
-			return value
-		}
+	value, size := binary.Uvarint(r.data)
+	// WASM u32 uses unsigned LEB128 with at most five bytes. Padded encodings
+	// are allowed, but unused high bits and six-byte encodings are not.
+	if size <= 0 || size > 5 || value > 0xffffffff {
+		r.failed = true
+		return 0
 	}
-	r.failed = true
-	return 0
+	r.data = r.data[size:]
+	return uint32(value)
 }
 func (r *wasmReader) count(maximum uint32) uint32 {
 	n := r.number()

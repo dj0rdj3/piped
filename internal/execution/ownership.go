@@ -8,11 +8,21 @@ import (
 	"time"
 
 	"piped/internal/lifecycle"
-	"piped/internal/store"
 )
 
+// ownershipLease is the database authority held by the runtime coordinator.
+// Keep lease I/O separate from the coordinator's cancellation and drain policy.
+type ownershipLease interface {
+	Context(context.Context) context.Context
+	Lost() <-chan struct{}
+	Check(context.Context) error
+	Discard() error
+	MarkStopped(context.Context) error
+	Close() error
+}
+
 type runtimeOwner struct {
-	owner              *store.ExecutionOwner
+	owner              ownershipLease
 	ownershipLost      atomic.Bool
 	shutdown           atomic.Uint32
 	pendingPersistence atomic.Int64

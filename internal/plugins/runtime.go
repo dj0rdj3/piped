@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,20 +18,26 @@ import (
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 
 	"piped/internal/problem"
+	"piped/internal/secrets"
 	"piped/internal/store"
 )
 
 type Config struct {
-	Directory string
-	Approvals map[string]string
-	Authorize func(context.Context, store.Actor, string) error
-	Dispatch  func(context.Context, store.Actor, string, json.RawMessage) (any, error)
+	DataDirectory string
+	Store         *store.Store
+	Vault         *secrets.Vault
+	Directory     string
+	Approvals     map[string]string
+	Authorize     func(context.Context, store.Actor, string) error
+	Dispatch      func(context.Context, store.Actor, string, json.RawMessage) (any, error)
 }
 
 type entry struct {
 	*Package
 	compiled wazero.CompiledModule
 	failures int
+	storage  *os.Root
+	active   bool
 }
 
 type Manager struct {
@@ -56,6 +64,11 @@ type Result struct {
 }
 
 func New(ctx context.Context, config Config) (*Manager, error) {
+	if config.Store != nil && config.Vault != nil {
+		if err := config.Store.VerifyVault(ctx, config.Vault); err != nil {
+			return nil, err
+		}
+	}
 	packages, err := loadPackages(config.Directory, config.Approvals)
 	if err != nil {
 		return nil, err
@@ -68,17 +81,29 @@ func New(ctx context.Context, config Config) (*Manager, error) {
 	// Interpreter mode avoids executable mappings and bounds the platform surface.
 	// No files, environment, sockets or host process functions are supplied.
 	m.runtime = wazero.NewRuntimeWithConfig(lifetime, wazero.NewRuntimeConfigInterpreter().WithDebugInfoEnabled(false).WithMemoryLimitPages(1024).WithCloseOnContextDone(true))
-	if _, err := wasi_snapshot_preview1.Instantiate(lifetime, m.runtime); err != nil {
+	if err := m.initialize(lifetime, packages); err != nil {
 		m.Close()
 		return nil, err
 	}
-	if _, err := m.runtime.NewHostModuleBuilder("piped_v1").NewFunctionBuilder().WithFunc(m.hostCall).Export("call").Instantiate(lifetime); err != nil {
-		m.Close()
-		return nil, err
+	return m, nil
+}
+
+func (m *Manager) initialize(lifetime context.Context, packages []*Package) error {
+	if _, err := wasi_snapshot_preview1.Instantiate(lifetime, m.runtime); err != nil {
+		return err
+	}
+	host := m.runtime.NewHostModuleBuilder("piped_v1")
+	host.NewFunctionBuilder().WithFunc(m.hostCall).Export("call")
+	host.NewFunctionBuilder().WithFunc(m.fileIO).Export("file_io")
+	if _, err := host.Instantiate(lifetime); err != nil {
+		return err
 	}
 	for _, p := range packages {
 		e := &entry{Package: p}
 		m.entries = append(m.entries, e)
+		if err := m.openStorage(e); err != nil {
+			return errors.New("plugin storage could not be initialized; check PIPED_PLUGIN_DATA_DIRECTORY, private files and quotas")
+		}
 		if !p.Enabled || p.Manifest.Backend == "" {
 			continue
 		}
@@ -86,30 +111,27 @@ func New(ctx context.Context, config Config) (*Manager, error) {
 		bounded, boundErr := boundModule(p.files[p.Manifest.Backend])
 		if boundErr != nil {
 			stop()
-			m.Close()
-			return nil, boundErr
+			return boundErr
 		}
 		compileCtx = experimental.WithFunctionListenerFactory(compileCtx, callBudget{})
+		var err error
 		e.compiled, err = m.runtime.CompileModule(compileCtx, bounded)
 		stop()
 		if err != nil {
-			m.Close()
-			return nil, errors.New("approved plugin backend could not be compiled")
+			return errors.New("approved plugin backend could not be compiled")
 		}
 		start := e.compiled.ExportedFunctions()["_start"]
 		if start == nil || len(start.ParamTypes())+len(start.ResultTypes()) != 0 || len(e.compiled.ImportedMemories()) != 0 {
-			m.Close()
-			return nil, errors.New("plugin backend must export a WASI _start function without shared memory")
+			return errors.New("plugin backend must export a WASI _start function without shared memory")
 		}
 		for _, fn := range e.compiled.ImportedFunctions() {
 			module, name, _ := fn.Import()
-			if module != wasi_snapshot_preview1.ModuleName && !(module == "piped_v1" && name == "call") {
-				m.Close()
-				return nil, errors.New("plugin backend imports an unsupported capability")
+			if module != wasi_snapshot_preview1.ModuleName && !(module == "piped_v1" && (name == "call" || name == "file_io")) {
+				return errors.New("plugin backend imports an unsupported capability")
 			}
 		}
 	}
-	return m, nil
+	return nil
 }
 
 func (m *Manager) Close() {
@@ -122,6 +144,11 @@ func (m *Manager) Close() {
 	m.cancel()
 	m.mu.Unlock()
 	m.workers.Wait()
+	for _, e := range m.entries {
+		if e.storage != nil {
+			_ = e.storage.Close()
+		}
+	}
 	_ = m.runtime.Close(context.Background())
 }
 
@@ -176,10 +203,16 @@ func (m *Manager) Document(ctx context.Context, actor store.Actor, id, viewID, c
 
 type invocationKey struct{}
 type invocation struct {
-	entry *entry
-	actor store.Actor
-	calls int
-	depth int
+	streams    map[uint32]*fileStream
+	staging    *fileStream
+	nextHandle uint32
+	fileCalls  uint32
+	fileBytes  int64
+	fileBuffer []byte
+	entry      *entry
+	actor      store.Actor
+	calls      int
+	depth      int
 }
 
 // Guest operand/local stacks are outside linear memory. Bound active guest
@@ -220,19 +253,32 @@ func (m *Manager) Invoke(ctx context.Context, actor store.Actor, id, action stri
 		m.mu.Unlock()
 		return Result{}, problem.New(problem.Missing, "plugin action is unavailable")
 	}
+	if e.storage != nil && e.active {
+		m.mu.Unlock()
+		return Result{}, problem.New(problem.Unavailable, "plugin execution is busy")
+	}
 	select {
 	case m.slots <- struct{}{}:
 	default:
 		m.mu.Unlock()
 		return Result{}, problem.New(problem.Unavailable, "plugin execution is busy")
 	}
+	e.active = true
 	m.workers.Add(1)
 	m.mu.Unlock()
-	defer func() { <-m.slots; m.workers.Done() }()
+	defer func() {
+		m.mu.Lock()
+		e.active = false
+		m.mu.Unlock()
+		<-m.slots
+		m.workers.Done()
+	}()
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	stop := context.AfterFunc(m.ctx, cancel)
 	defer func() { stop(); cancel() }()
-	ctx = context.WithValue(ctx, invocationKey{}, &invocation{entry: e, actor: actor})
+	call := &invocation{entry: e, actor: actor}
+	defer call.closeStreams()
+	ctx = context.WithValue(ctx, invocationKey{}, call)
 	request, _ := json.Marshal(Request{API: 1, Action: action, Input: input})
 	output := &boundedOutput{limit: MaxOutput}
 	module, runErr := m.runtime.InstantiateModule(ctx, e.compiled, wazero.NewModuleConfig().WithName("").WithStdin(bytes.NewReader(request)).WithStdout(output).WithStderr(io.Discard))
@@ -307,24 +353,57 @@ func (m *Manager) hostCall(ctx context.Context, module api.Module, requestPtr, r
 	if decode(bytes.Clone(data), &request) != nil {
 		return 0
 	}
-	capability := map[string]string{"hosts.list": "hosts:read", "hosts.save": "hosts:write", "hosts.delete": "hosts:write"}[request.Method]
+	capability := map[string]string{
+		"hosts.list":           "hosts:read",
+		"hosts.save":           "hosts:write",
+		"hosts.delete":         "hosts:write",
+		"storage.list":         "storage:read",
+		"storage.read":         "storage:read",
+		"storage.write":        "storage:write",
+		"storage.delete":       "storage:write",
+		"storage.open-read":    "storage:read",
+		"storage.close-read":   "storage:read",
+		"storage.open-write":   "storage:write",
+		"storage.abort-write":  "storage:write",
+		"storage.commit-write": "storage:write",
+		"secrets.read":         "secrets:read",
+	}[request.Method]
 	var result any
 	var err error
-	if capability == "" || !slices.Contains(call.entry.Manifest.Capabilities, capability) || m.config.Dispatch == nil {
+	if capability == "" || !slices.Contains(call.entry.Manifest.Capabilities, capability) {
 		err = errors.New("plugin capability denied")
-	} else if err = m.config.Authorize(ctx, call.actor, capability); err == nil {
-		result, err = m.config.Dispatch(ctx, call.actor, request.Method, request.Input)
+	} else {
+		switch {
+		case request.Method == "secrets.read":
+			if err = m.config.Authorize(ctx, call.actor, store.ScopePluginsSecrets); err == nil {
+				var value []byte
+				value, err = m.readSecret(ctx, call, request.Input)
+				defer clear(value)
+				result = value
+			}
+		case strings.HasPrefix(request.Method, "storage."):
+			result, err = m.storageCall(ctx, call, request.Method, request.Input)
+		case m.config.Dispatch == nil:
+			err = errors.New("plugin capability denied")
+		default:
+			if err = m.config.Authorize(ctx, call.actor, capability); err == nil {
+				result, err = m.config.Dispatch(ctx, call.actor, request.Method, request.Input)
+			}
+		}
 	}
 	response := struct {
 		Data  any    `json:"data"`
 		Error string `json:"error,omitempty"`
 	}{Data: result}
 	if err != nil {
-		// Never expose storage errors, SQL, connection information or secrets to a guest.
+		// Errors must not disclose SQL, connection information or secret values.
 		response.Data = nil
 		response.Error = "plugin operation denied or failed"
 	}
 	encoded, err := json.Marshal(response)
+	if request.Method == "secrets.read" {
+		defer clear(encoded)
+	}
 	if err != nil || len(encoded) > MaxOutput || len(encoded) > int(responseLen) {
 		return 0
 	}

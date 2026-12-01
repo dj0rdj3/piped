@@ -41,6 +41,7 @@ func (s *Store) VerifyVault(ctx context.Context, v *secrets.Vault) error {
 			    OR EXISTS(SELECT 1 FROM hosts)
 			    OR EXISTS(SELECT 1 FROM job_secrets)
 			    OR EXISTS(SELECT 1 FROM notification_secrets)
+			    OR EXISTS(SELECT 1 FROM plugin_secrets)
 		`).Scan(&populated); err != nil {
 			return err
 		}
@@ -100,10 +101,7 @@ func readCredentials(ctx context.Context, tx *authorizedTransaction, actor Actor
 		}
 		items = append(items, c)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	return items, nil

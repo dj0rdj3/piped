@@ -22,13 +22,16 @@ type Service struct {
 	dummyHash string
 }
 
-func New(s *store.Store) (*Service, error) {
-	h := NewHasher()
-	dummy, err := h.Hash(base64.RawURLEncoding.EncodeToString(randomBytes()))
-	if err != nil {
-		return nil, err
-	}
-	return &Service{Store: s, Hasher: h, dummyHash: dummy}, nil
+func New(s *store.Store) *Service {
+	reference := make([]byte, 48)
+	_, _ = rand.Read(reference)
+	defer clear(reference)
+	// Unknown identities still perform the same bounded Argon2id derivation.
+	// Their comparison target is random and cannot authenticate an account.
+	dummy := passwordHashPrefix +
+		base64.RawStdEncoding.EncodeToString(reference[:16]) + "$" +
+		base64.RawStdEncoding.EncodeToString(reference[16:])
+	return &Service{Store: s, Hasher: NewHasher(), dummyHash: dummy}
 }
 
 func randomBytes() []byte {

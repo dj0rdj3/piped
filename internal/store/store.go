@@ -78,28 +78,19 @@ func Open(ctx context.Context, filename string) (*Store, error) {
 	q.Set("_txlock", "immediate")
 	u.RawQuery = q.Encode()
 	db, err := sql.Open("sqlite", u.String())
+	var s *Store
+	if err == nil {
+		// A single connection serializes SQLite writes for this small-team workload.
+		db.SetMaxOpenConns(1)
+		db.SetMaxIdleConns(1)
+		s = &Store{db: &database{DB: db, dialect: "sqlite"}, sqliteDSN: u.String()}
+		err = s.initialize(ctx)
+	}
 	if err != nil {
+		if db != nil {
+			db.Close()
+		}
 		return nil, err
-	}
-	// A single connection serializes SQLite writes for this small-team workload.
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
-	s := &Store{db: &database{DB: db, dialect: "sqlite"}, sqliteDSN: u.String()}
-	if err := db.PingContext(ctx); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := s.migrate(ctx); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migrate database: %w", err)
-	}
-	if err := s.initializeHostTags(ctx); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("initialize host membership: %w", err)
-	}
-	if err := s.initializeLists(ctx); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("initialize list metadata: %w", err)
 	}
 	return s, nil
 }

@@ -33,14 +33,11 @@ func validateSecrets(input []SecretInput) error {
 		seen[secret.Name] = true
 		if secret.Value != nil {
 			value := *secret.Value
-			if !utf8.ValidString(value) || len(value) == 0 || len(value) > MaxSecretBytes || strings.ContainsRune(value, 0) {
+			if !utf8.ValidString(value) || len(value) == 0 || len(value) > MaxSecretBytes || len(value) > MaxTotalSecretBytes-total || strings.ContainsRune(value, 0) {
 				return invalid("secret values must contain 1-4096 bytes of text without null characters")
 			}
 			total += len(value)
 		}
-	}
-	if total > MaxTotalSecretBytes {
-		return invalid("job secret values must total at most 64 KiB")
 	}
 	return nil
 }

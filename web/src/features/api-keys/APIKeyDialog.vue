@@ -253,7 +253,8 @@ async function copyToken() {
             </label>
           </div>
           <p class="mt-2 text-xs text-muted">
-            Write scopes allow changes. runs:write allows command execution.
+            Write scopes allow changes. runs:write allows command execution. plugins:secrets allows
+            approved backends to use assigned secrets.
           </p>
         </fieldset>
       </template>

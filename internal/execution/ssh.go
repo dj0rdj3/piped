@@ -3,7 +3,6 @@ package execution
 import (
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -161,13 +160,7 @@ func (e *Engine) runSSH(ctx context.Context, c store.Connection, script string, 
 		return nil, err
 	}
 	defer session.Close()
-	// Keep terminal input out of saved output, including sudo secrets and
-	// answers to password prompts. TERM=dumb avoids unsupported screen modes.
-	modes := ssh.TerminalModes{ssh.ECHO: 0, ssh.ICANON: 1, ssh.ISIG: 1, ssh.TTY_OP_ISPEED: 38400, ssh.TTY_OP_OSPEED: 38400}
-	if err := session.RequestPty("dumb", 30, 120, modes); err != nil {
-		return nil, err
-	}
-	input, err := session.StdinPipe()
+	input, err := terminalInput(session)
 	if err != nil {
 		return nil, err
 	}
@@ -228,56 +221,17 @@ func (e *Engine) runSSH(ctx context.Context, c store.Connection, script string, 
 			<-cleanupDone
 		}
 	}()
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
+	bootstrap := sshBootstrap{
+		session:     session,
+		input:       input,
+		command:     remoteCommand(script, sudo, len(password) > 0, marker, len(c.Environment)),
+		password:    password,
+		environment: c.Environment,
+		ready:       environmentReady,
+		started:     processStarted,
 	}
-	if err := session.Start(remoteCommand(script, sudo, len(password) > 0, marker, len(c.Environment))); err != nil {
+	if err := bootstrap.start(ctx); err != nil {
 		return nil, err
-	}
-	if len(password) > 0 {
-		line := append(append([]byte(nil), password...), '\n')
-		defer clear(line)
-		if _, err := input.Write(line); err != nil {
-			return nil, err
-		}
-	}
-	if len(c.Environment) > 0 {
-		timer := time.NewTimer(lifecycle.EnvironmentTimeout)
-		defer timer.Stop()
-		select {
-		case <-environmentReady:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-timer.C:
-			return nil, errors.New("remote environment initialization timed out")
-		}
-		payload := []byte{}
-		for _, variable := range c.Environment {
-			encoded := make([]byte, base64.StdEncoding.EncodedLen(len(variable.Value)))
-			base64.StdEncoding.Encode(encoded, variable.Value)
-			payload = append(payload, variable.Name...)
-			payload = append(payload, '\n')
-			payload = strconv.AppendInt(payload, int64((len(encoded)+1023)/1024), 10)
-			payload = append(payload, '\n')
-			for len(encoded) > 0 {
-				size := min(len(encoded), 1024)
-				payload = append(payload, encoded[:size]...)
-				payload = append(payload, '\n')
-				clear(encoded[:size])
-				encoded = encoded[size:]
-			}
-		}
-		defer clear(payload)
-		if _, err := input.Write(payload); err != nil {
-			return nil, err
-		}
-		select {
-		case <-processStarted:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-timer.C:
-			return nil, errors.New("remote environment initialization timed out")
-		}
 	}
 	if err := connection.SetDeadline(time.Time{}); err != nil {
 		return nil, err
@@ -296,6 +250,16 @@ func (e *Engine) runSSH(ctx context.Context, c store.Connection, script string, 
 		code = exit.ExitStatus()
 	}
 	return &code, err
+}
+
+func terminalInput(session *ssh.Session) (io.WriteCloser, error) {
+	// Keep terminal input out of saved output, including sudo secrets and
+	// answers to password prompts. TERM=dumb avoids unsupported screen modes.
+	modes := ssh.TerminalModes{ssh.ECHO: 0, ssh.ICANON: 1, ssh.ISIG: 1, ssh.TTY_OP_ISPEED: 38400, ssh.TTY_OP_OSPEED: 38400}
+	if err := session.RequestPty("dumb", 30, 120, modes); err != nil {
+		return nil, err
+	}
+	return session.StdinPipe()
 }
 
 // controlOutput removes the supervisor's one-time process-group record before
@@ -394,7 +358,7 @@ func (e *Engine) connectSSH(ctx context.Context, c store.Connection, auth ssh.Au
 		return nil, nil, nil, err
 	}
 	for {
-		connection, err := (&net.Dialer{Timeout: lifecycle.SSHHandshakeTimeout, KeepAlive: 15 * time.Second}).DialContext(ctx, "tcp", address)
+		connection, err := e.dialSSH(ctx, "tcp", address)
 		if err != nil {
 			return nil, nil, nil, err
 		}

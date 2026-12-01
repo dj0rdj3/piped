@@ -29,7 +29,9 @@ approval to disable a plugin; remove its archive to uninstall it. An approved pa
 that is missing, malformed or has a mismatched fingerprint prevents startup. Installed
 malformed archives also fail validation; move them out of the configured directory
 before restarting. Running packages use an immutable in-memory snapshot, so changing
-files cannot change an approved running plugin. No plugin state is stored in SQL.
+files cannot change an approved running plugin. Plugin-specific secrets and their
+optimistic versions are stored in SQL; ordinary plugin files use a separate local
+data directory.
 
 For Docker, mount the directory read-only and use its container path in `.env`.
 Packages run inside Piped; no shell, Node runtime or native plugin libraries are needed.
@@ -135,6 +137,146 @@ host service and fresh transactional authorization. They never expose raw SQL,
 private keys, encryption keys or another service's internals. Guest errors are generic.
 No network capability is offered yet: future provider plugins will need a separately
 reviewed connection interface. Do not assume arbitrary HTTP, SSH or shell access.
+
+## Secrets and persistent files
+
+These are opt-in backend capabilities. Approving a package also approves its declared
+capabilities and secret names; review changes before approving an update. No network
+or provider-protocol capability is added by storage or secret access.
+
+Declare the slots and grants in `manifest.json`:
+
+```json
+"secrets": ["api-token"],
+"capabilities": ["secrets:read", "storage:read", "storage:write"]
+```
+
+Secret names follow the normal lowercase ID rules and are case-sensitive. At most
+16 slots may be declared/configured per plugin, each containing 1-4096 UTF-8 bytes,
+without NUL. Use **Plugins > Secrets** to configure, replace or remove values in a
+trusted Piped dialog. Saved values are never returned by the configuration APIs.
+Blank inputs preserve configured values; removal is explicit. Retired slots can
+be removed after a package changes its declarations. Saves use optimistic versions.
+
+Piped encrypts these values using its existing deployment vault, authenticated
+against the plugin ID and secret name. Backends cannot read another plugin's
+secrets, undeclared slots, or Piped's SSH, job, notification or deployment secrets.
+The calling key must have both `plugins:invoke` and `plugins:secrets`; browser
+sessions have administrator authority. Secret configuration requires `plugins:write`,
+while metadata requires `plugins:read`.
+
+```go
+token, err := pluginapi.ReadSecret("api-token")
+if err != nil {
+    // Handle an unavailable secret without printing its value.
+    return
+}
+defer clear(token)
+// Use token in backend memory. Do not log, return or persist it.
+```
+
+Plaintext access trusts the reviewed backend with the assigned secret. Piped does
+not forward stored values directly to browser code, but a backend can deliberately
+encode them into action results or files. Sandboxing and output masking cannot
+prevent that. Clearing SDK/host buffers is best effort, not a guarantee of wiping
+all runtime copies. Package authors must keep secrets out of results and files.
+
+For ordinary persistent data, configure a separate private writable directory:
+
+```dotenv
+PIPED_PLUGIN_DATA_DIRECTORY=/var/lib/piped/plugin-data
+```
+
+The default is empty. An enabled package declaring either storage capability
+requires this setting or startup fails. Piped creates private 0700 directories
+`<data-directory>/<plugin-id>/` and 0600 files. Keep the package directory separate
+and read-only; Docker needs a separate writable persistent mount for plugin data.
+
+The SDK exposes `ListFiles()`, `ReadFile(name)`, `WriteFile(name, data)`, and
+`DeleteFile(name)`. Files contain arbitrary bytes. Storage is a flat namespace:
+ASCII filenames of 1-128 characters, starting with a letter/digit and containing
+only letters, digits, `.`, `_` and `-`. Directories, paths, links, devices and native
+WASI filesystem access are unavailable. For example:
+
+```go
+if err := pluginapi.WriteFile("state.json", []byte(`{"cursor":42}`)); err != nil {
+    return
+}
+state, err := pluginapi.ReadFile("state.json")
+```
+
+`storage:read` permits list/read; `storage:write` permits write/delete. Both require
+fresh `plugins:invoke` caller authority. Limits are **1 GiB/file and 1 GiB of
+committed contents/plugin**, with at most 256 files. One file can use the entire
+quota. One GiB is 1,073,741,824 bytes. Atomic replacements discount the replaced
+file's size, but staging can temporarily require another file's worth of disk space;
+open readers keep replaced versions alive until closed.
+
+Use `OpenFile(name)` for an `io.ReadCloser` with `Size()`, or `ReadFileTo(name,
+destination)` to stream data out. `CreateFile(name)` returns an `io.Writer` with
+`Commit()` and `Close()`; commit publishes an atomic replacement, while close
+aborts unpublished data. `WriteFileFrom(name, source)` copies with bounded buffers
+and commits only after the source completes successfully. `ReadFile`/`WriteFile`
+remain convenience functions for byte slices that fit in the guest's memory;
+use the streaming interfaces for large files. For example:
+
+```go
+writer, err := pluginapi.CreateFile("cache.bin")
+if err != nil {
+    return
+}
+defer writer.Close() // Discard unless Commit succeeds.
+// Write bounded chunks, or use WriteFileFrom with an io.Reader.
+if _, err := writer.Write(chunk); err != nil {
+    return
+}
+if err := writer.Commit(); err != nil {
+    return
+}
+```
+
+The five-second action deadline, 64 MiB guest memory, 64 KiB JSON input and
+256 KiB JSON output limits still apply. There are at most 32 JSON control calls,
+two open streams and one staged writer per action. Binary file I/O uses at most
+1 MiB/chunk, 65568 calls and 2 GiB of actual transferred bytes/action, enough for
+one full-quota read and write without loading a file into memory. Every chunk
+rechecks the package grant and caller authority. Streams are invocation-local;
+action exit, failure or cancellation closes them and aborts uncommitted files.
+The deadline still limits throughput on slower storage or expensive plugin code. Actions of storage-capable plugins
+are serialized (concurrent calls return busy). Files are atomically replaced;
+interrupted temporary replacements are cleaned at startup. Missing files and quota
+failures use the generic host-operation error; writes are never automatically retried.
+An error after replacement can mean the replacement happened; inspect before retrying.
+
+For non-Go guests, host methods are `secrets.read` (`{"name":"api-token"}`),
+`storage.list` (`{}`), `storage.read`/`storage.delete` (`{"name":"state.json"}`),
+and `storage.write` (`{"name":"state.json","data":"BASE64_BYTES"}`). Secret/read
+results are base64 JSON strings; lists contain `{name,size}` objects and mutations
+return null. These inline read/write methods are bounded to 32 KiB; large files use
+the streaming protocol below. The plugin namespace is derived from the running
+package, never input.
+
+For streams, `storage.open-read` and `storage.open-write` accept `{"name":"file"}`
+and return `{"handle":N,"size":BYTES}` (file size for readers, remaining quota for
+writers). Read controls require `storage:read`; write controls require
+`storage:write`. `storage.close-read`, `storage.abort-write` and
+`storage.commit-write` accept `{"handle":N}` and return null. Do not mix inline
+mutations with a staged writer.
+
+Import `piped_v1.file_io(i32 operation, i32 handle, i32 pointer, i32 length) -> i32`
+for raw guest-memory transfers: operation 1 reads, operation 2 writes. Return values
+are bytes transferred, zero for EOF/empty buffers, or -1 for denied/failed calls.
+Lengths are bounded to 1 MiB. Invalid memory ranges are rejected before I/O. Handles
+are accessible only in the invocation that opened them; a failed write cannot be
+committed. JSON control and binary I/O budgets are independent.
+
+Files are local, unencrypted state and must not contain secrets. Files and encrypted
+secrets persist across restarts, approved updates, disabling and archive removal.
+Plugin IDs identify this persistent state, so reusing an ID deliberately grants the
+new approved package access to its retained state and declared secrets. Back up the
+data directory alongside the database and its matching private encryption key.
+Remove secrets explicitly through the configuration API and files through the SDK;
+an operator may remove an uninstalled plugin's data directory while Piped is stopped.
 
 ## Predefined components
 
@@ -242,7 +384,8 @@ bridge exposes only declared actions and never credentials or arbitrary app rout
   not a total process-memory quota; package admission and global concurrency also bound work.
 - Guest calls are limited to 512 active function frames per action, including
   module startup. This bounds interpreter stacks outside WASM linear memory.
-- At most 32 host calls/action. Plugin grants and current session/key authority are
+- At most 32 JSON host calls/action, plus the bounded binary file-I/O budget above.
+  Plugin grants and current session/key authority are
   both checked; service mutations recheck authority inside their transactions.
   Guest request and response memory ranges are checked before dispatching operations.
 - Five runtime/protocol failures disable that package until Piped restarts. Expected

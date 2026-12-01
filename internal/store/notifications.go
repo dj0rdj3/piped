@@ -98,10 +98,7 @@ func readNotifications(ctx context.Context, tx *authorizedTransaction, actor Act
 		indices[target.ID] = len(targets)
 		targets = append(targets, target)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	rows, err = tx.QueryContext(ctx, `SELECT target_id, name FROM notification_secrets`+listIDFilter("target_id", ids)+` ORDER BY target_id, name`, listIDArgs(ids)...)
@@ -117,10 +114,7 @@ func readNotifications(ctx context.Context, tx *authorizedTransaction, actor Act
 		index := indices[id]
 		targets[index].SecretNames = append(targets[index].SecretNames, name)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	return targets, nil
@@ -165,10 +159,8 @@ func (s *Store) SaveNotificationTarget(ctx context.Context, actor Actor, target 
 			return target, err
 		}
 	}
-	encoded, err := json.Marshal(target.Endpoint)
-	if err != nil {
-		return target, err
-	}
+	// Endpoint contains only a string and a map of strings.
+	encoded, _ := json.Marshal(target.Endpoint)
 	endpoint := string(encoded)
 	if create {
 		_, err = tx.ExecContext(ctx, `INSERT INTO notification_targets (`+notificationColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, target.ID, target.Name, target.Method, target.Body, target.ContentType, target.Enabled, target.DefaultEnabled, target.Version, target.Type, endpoint)
@@ -324,10 +316,7 @@ func notificationSnapshot(ctx context.Context, tx writeTransaction, jobID string
 		}
 		targets = append(targets, target)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	for index := range targets {

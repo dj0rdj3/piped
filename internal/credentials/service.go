@@ -129,12 +129,9 @@ func (s *Service) Create(ctx context.Context, actor store.Actor, input CreateInp
 			return store.Credential{}, invalid("invalid or unsupported private key, or incorrect passphrase")
 		}
 	}
-	if err := validateKey(raw); err != nil {
+	signer, signerErr := ssh.NewSignerFromKey(raw)
+	if err := errors.Join(validateKey(raw), signerErr); err != nil {
 		return store.Credential{}, err
-	}
-	signer, err := ssh.NewSignerFromKey(raw)
-	if err != nil {
-		return store.Credential{}, invalid("unsupported private key")
 	}
 	// Verify a signature to reject inconsistent private/public components in
 	// otherwise parseable key formats (notably OpenSSH Ed25519 key files).
@@ -158,13 +155,11 @@ func (s *Service) Create(ctx context.Context, actor store.Actor, input CreateInp
 		Algorithm:     signer.PublicKey().Type(),
 		HasPassphrase: input.Passphrase != "",
 	}
-	secret, err := json.Marshal(struct {
+	// This fixed string-only structure has no fallible JSON marshal methods.
+	secret, _ := json.Marshal(struct {
 		PrivateKey string `json:"private_key"`
 		Passphrase string `json:"passphrase"`
 	}{string(private), input.Passphrase})
-	if err != nil {
-		return store.Credential{}, err
-	}
 	defer clear(secret)
 	return s.store.CreateCredential(ctx, actor, c, s.vault.Seal("credential:"+c.ID+":secret", secret))
 }

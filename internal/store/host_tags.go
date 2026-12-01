@@ -42,13 +42,8 @@ func (s *Store) initializeHostTags(ctx context.Context) error {
 		}
 		hosts = append(hosts, host)
 	}
-	err = rows.Err()
-	closeErr := rows.Close()
-	if err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
-	}
-	if closeErr != nil {
-		return closeErr
 	}
 	for _, host := range hosts {
 		if err := saveHostTags(ctx, tx, host.ID, host.Tags); err != nil {

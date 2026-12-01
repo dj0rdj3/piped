@@ -12,9 +12,9 @@ import (
 func notificationFailure(err error) error {
 	switch {
 	case errors.Is(err, notifications.ErrInput), errors.Is(err, store.ErrNotificationType), errors.Is(err, store.ErrNotificationSecret):
-		return response.Fail(400, err.Error())
+		return response.PublicError(err)
 	case errors.Is(err, store.ErrNotificationChanged), errors.Is(err, store.ErrNotificationInUse):
-		return response.Fail(409, err.Error())
+		return response.PublicError(err)
 	case errors.Is(err, store.ErrNotFound):
 		return response.Fail(404, "notification target not found")
 	default:
@@ -27,12 +27,9 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request, actor
 }
 
 func (s *Server) saveNotification(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
-	var input *notifications.Input
+	var input notifications.Input
 	if err := response.DecodeLimit(w, r, &input, 1024*1024); err != nil {
 		return err
-	}
-	if input == nil {
-		return response.Fail(400, "provide a notification target object")
 	}
 	defer func() {
 		input.Endpoint = nil
@@ -40,7 +37,7 @@ func (s *Server) saveNotification(w http.ResponseWriter, r *http.Request, actor 
 			input.Secrets[index].Value = nil
 		}
 	}()
-	target, err := s.config.Notifications.Save(r.Context(), actor, r.PathValue("id"), *input)
+	target, err := s.config.Notifications.Save(r.Context(), actor, r.PathValue("id"), input)
 	if err != nil {
 		return notificationFailure(err)
 	}

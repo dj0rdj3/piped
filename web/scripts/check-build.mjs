@@ -12,11 +12,8 @@ assert.ok(scripts.length > 0, 'JavaScript assets are missing.');
 let hasWebMCP = false;
 for (const entry of scripts) {
   const source = await readFile(new URL(entry, assets), 'utf8');
-  for (const marker of ['/development/keys', 'Development API key']) {
-    assert.ok(
-      !source.includes(marker),
-      `${entry} contains an internal API user interface: ${marker}`,
-    );
+  for (const marker of ['/development/keys', 'Development API key', '__vitest', '__coverage__']) {
+    assert.ok(!source.includes(marker), `${entry} contains a forbidden build marker: ${marker}`);
   }
   hasWebMCP ||= source.includes('piped_list_users');
   if (!development) {

@@ -45,6 +45,7 @@ type Config struct {
 
 type Server struct {
 	auth       *auth.Service
+	executions executionTransport
 	config     Config
 	secure     bool
 	cookieName string
@@ -93,6 +94,7 @@ func New(a *auth.Service, c Config) (http.Handler, error) {
 	}
 	s := &Server{
 		auth:       a,
+		executions: c.Executions,
 		config:     c,
 		secure:     origin.Scheme == "https",
 		cookieName: "piped_session",

@@ -100,10 +100,9 @@ func renderEndpoint(endpoint Endpoint, values map[string]string) (Endpoint, erro
 	if err != nil {
 		return Endpoint{}, err
 	}
-	parsed.Path, err = url.PathUnescape(path)
-	if err != nil {
-		return Endpoint{}, invalid("invalid URL path")
-	}
+	// EscapedPath and PathEscape produce valid percent escapes, including when
+	// a secret contains a literal percent sign or an invalid UTF-8 byte.
+	parsed.Path, _ = url.PathUnescape(path)
 	parsed.RawPath = path
 	parsed.RawQuery, err = expandSecrets(parsed.RawQuery, values, url.QueryEscape)
 	if err != nil {

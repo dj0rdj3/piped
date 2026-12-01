@@ -212,10 +212,7 @@ func readRunHosts(rows runHostRows) ([]RunHost, error) {
 		}
 		hosts = append(hosts, host)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	return hosts, nil

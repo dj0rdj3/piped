@@ -213,3 +213,19 @@ Shutdown dependency order: stop admission and maintenance, cancel SSH sessions,
 join remote cleanup and final masking/output, drain result persistence within its
 budget, join notifications and background workers, release execution ownership,
 then close storage. Result retries never invoke the SSH session factory.
+
+### Plugin data and secrets
+
+Back up `PIPED_PLUGIN_DATA_DIRECTORY` when configured, alongside the database and
+its matching private `.env` encryption key. Restore all three for complete plugin
+state. Use a separate writable persistent Docker mount; retain the read-only
+package mount. The data directory and per-plugin directories must be private
+(0700), with private regular files (0600), within the documented quotas. Links and
+special files are rejected. Empty configuration grants no file access.
+
+Disabling a package or removing its archive preserves state. Delete saved secret
+slots through Plugins > Secrets (or its scoped API); remove file state through the
+plugin's SDK actions. To remove an uninstalled package's retained files, stop Piped
+and remove only its `<data-directory>/<plugin-id>` directory after checking backups.
+Approved replacements with the same plugin ID inherit retained state. Treat backend
+secret access as a grant of trust; plugin files are not encrypted secret storage.

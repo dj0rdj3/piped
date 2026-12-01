@@ -7,6 +7,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strconv"
 	"strings"
@@ -74,6 +75,10 @@ type migrationConnection interface {
 // History validation and execution are shared; schema files and lock/transaction
 // lifetimes remain specific to each database family.
 func (s *Store) applyMigrations(ctx context.Context, conn migrationConnection) error {
+	return s.applyMigrationFiles(ctx, conn, migrations)
+}
+
+func (s *Store) applyMigrationFiles(ctx context.Context, conn migrationConnection, files fs.FS) error {
 	directory := "migrations/" + s.db.dialect
 	history := "CREATE TABLE IF NOT EXISTS schema_migrations (version BIGINT PRIMARY KEY, checksum VARCHAR(64) NOT NULL)"
 	switch s.db.dialect {
@@ -90,7 +95,7 @@ func (s *Store) applyMigrations(ctx context.Context, conn migrationConnection) e
 	if err := exec(history); err != nil {
 		return errors.New("create database migration history failed")
 	}
-	entries, err := migrations.ReadDir(directory)
+	entries, err := fs.ReadDir(files, directory)
 	if err != nil {
 		return err
 	}
@@ -101,7 +106,7 @@ func (s *Store) applyMigrations(ctx context.Context, conn migrationConnection) e
 		if err != nil || version != index+1 {
 			return errors.New("invalid database migration sequence")
 		}
-		bodies[index], err = migrations.ReadFile(directory + "/" + entry.Name())
+		bodies[index], err = fs.ReadFile(files, directory+"/"+entry.Name())
 		if err != nil {
 			return err
 		}
@@ -124,10 +129,7 @@ func (s *Store) applyMigrations(ctx context.Context, conn migrationConnection) e
 		}
 		applied = append(applied, checksum)
 	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	// Validate the entire existing history before applying any new DDL.

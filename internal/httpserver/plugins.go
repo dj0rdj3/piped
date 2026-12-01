@@ -127,3 +127,28 @@ func PluginHostDispatcher(service *hosts.Service) func(context.Context, store.Ac
 //
 //go:embed plugin-bridge.js
 var pluginBridge string
+
+func (s *Server) pluginSecrets(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
+	result, err := s.config.Plugins.SecretMetadata(r.Context(), actor, r.PathValue("plugin"))
+	if err != nil {
+		return err
+	}
+	response.JSON(w, http.StatusOK, result)
+	return nil
+}
+
+func (s *Server) savePluginSecrets(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
+	var input struct {
+		Version int64                  `json:"version"`
+		Secrets []plugins.SecretChange `json:"secrets"`
+	}
+	if err := response.DecodeLimit(w, r, &input, 512*1024); err != nil {
+		return err
+	}
+	result, err := s.config.Plugins.SaveSecrets(r.Context(), actor, r.PathValue("plugin"), input.Version, input.Secrets)
+	if err != nil {
+		return err
+	}
+	response.JSON(w, http.StatusOK, result)
+	return nil
+}

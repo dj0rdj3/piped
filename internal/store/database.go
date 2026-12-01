@@ -46,28 +46,38 @@ func OpenDatabase(ctx context.Context, config Config) (*Store, error) {
 	db.SetMaxIdleConns(4)
 	db.SetConnMaxLifetime(5 * time.Minute)
 	s := &Store{db: &database{DB: db, dialect: config.Driver}}
-	if err := db.PingContext(ctx); err != nil {
-		db.Close()
-		// Driver errors can include passwords, connection strings, or server messages.
-		return nil, errors.New("database connection failed; check PIPED_DATABASE_DSN and server availability")
-	}
-	if err := s.verifyDurability(ctx); err != nil {
+	if err := s.initialize(ctx); err != nil {
 		db.Close()
 		return nil, err
-	}
-	if err := s.migrateServer(ctx); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := s.initializeHostTags(ctx); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("initialize host membership: %w", err)
-	}
-	if err := s.initializeLists(ctx); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("initialize list metadata: %w", err)
 	}
 	return s, nil
+}
+
+// All database families complete the same initialization sequence before a
+// usable store is returned. The caller closes its pool on every failed stage.
+func (s *Store) initialize(ctx context.Context) error {
+	if err := s.db.PingContext(ctx); err != nil {
+		if s.db.dialect == "sqlite" {
+			return err
+		}
+		// Driver errors can include connection credentials and server messages.
+		return errors.New("database connection failed; check PIPED_DATABASE_DSN and server availability")
+	}
+	if s.db.dialect != "sqlite" {
+		if err := s.verifyDurability(ctx); err != nil {
+			return err
+		}
+	}
+	if err := s.migrate(ctx); err != nil {
+		return fmt.Errorf("migrate database: %w", err)
+	}
+	if err := s.initializeHostTags(ctx); err != nil {
+		return fmt.Errorf("initialize host membership: %w", err)
+	}
+	if err := s.initializeLists(ctx); err != nil {
+		return fmt.Errorf("initialize list metadata: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) verifyDurability(ctx context.Context) error {

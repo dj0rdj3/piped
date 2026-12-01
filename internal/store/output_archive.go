@@ -116,32 +116,36 @@ func (s *Store) CompressCompletedOutput(ctx context.Context) error {
 // Preserve original IDs and byte boundaries inside each independently readable
 // block. Framing and decompression limits bound corrupt or oversized archives.
 func encodeOutputBlock(chunks []OutputChunk) ([]byte, error) {
-	if len(chunks) == 0 || len(chunks) > archiveChunkLimit {
-		return nil, errors.New("invalid output archive chunk count")
-	}
 	var buffer bytes.Buffer
-	writer := gzip.NewWriter(&buffer)
+	if err := writeOutputBlock(&buffer, chunks); err != nil {
+		return nil, err
+	}
+	return buffer.Bytes(), nil
+}
+
+func writeOutputBlock(destination io.Writer, chunks []OutputChunk) error {
+	if len(chunks) == 0 || len(chunks) > archiveChunkLimit {
+		return errors.New("invalid output archive chunk count")
+	}
+	writer := gzip.NewWriter(destination)
 	defer writer.Close()
 	var previous int64
 	for _, chunk := range chunks {
 		if chunk.ID <= previous || len(chunk.Data) == 0 || len(chunk.Data) > 4096 {
-			return nil, errors.New("invalid output archive chunk")
+			return errors.New("invalid output archive chunk")
 		}
 		var header [12]byte
 		binary.BigEndian.PutUint64(header[:8], uint64(chunk.ID))
 		binary.BigEndian.PutUint32(header[8:], uint32(len(chunk.Data)))
 		if _, err := writer.Write(header[:]); err != nil {
-			return nil, err
+			return err
 		}
 		if _, err := writer.Write(chunk.Data); err != nil {
-			return nil, err
+			return err
 		}
 		previous = chunk.ID
 	}
-	if err := writer.Close(); err != nil {
-		return nil, err
-	}
-	return buffer.Bytes(), nil
+	return writer.Close()
 }
 
 func decodeOutputBlock(data []byte, first, last int64) ([]OutputChunk, error) {

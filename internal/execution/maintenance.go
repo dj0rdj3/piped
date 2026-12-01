@@ -10,8 +10,14 @@ import (
 	"piped/internal/store"
 )
 
+type maintenanceStorage interface {
+	SupportsServerReclamation() bool
+	ScheduledJobs(context.Context) ([]store.ScheduledJob, error)
+	ReclaimServerOutput(context.Context, context.Context) error
+}
+
 func (e *Engine) reclaimServerOutput() {
-	if !e.db.SupportsServerReclamation() || !e.mu.TryLock() {
+	if !e.maintenance.SupportsServerReclamation() || !e.mu.TryLock() {
 		return
 	}
 	defer e.mu.Unlock()
@@ -39,7 +45,7 @@ func (e *Engine) reclaimServerOutput() {
 		return
 	}
 	started := time.Now()
-	err = e.db.ReclaimServerOutput(e.ctx, maintenance)
+	err = e.maintenance.ReclaimServerOutput(e.ctx, maintenance)
 	if elapsed := time.Since(started); elapsed > e.maintenanceEstimate {
 		e.maintenanceEstimate = elapsed
 	}
@@ -56,7 +62,7 @@ func (e *Engine) maintenanceWindow(ctx context.Context) (bool, error) {
 	if e.schedulePending != 0 {
 		return false, nil
 	}
-	jobs, err := e.db.ScheduledJobs(ctx)
+	jobs, err := e.maintenance.ScheduledJobs(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -95,29 +101,7 @@ type maintenanceWorker struct {
 
 func (m *maintenanceWorker) start(ctx context.Context, logger *slog.Logger, reclaimer *store.SQLiteReclaimer, workers *sync.WaitGroup) {
 	if reclaimer != nil {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			defer reclaimer.Close()
-			timer := time.NewTimer(0)
-			defer timer.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-timer.C:
-				}
-				more, err := reclaimer.Step(ctx)
-				delay := time.Second
-				if err != nil && ctx.Err() == nil {
-					logger.Error("SQLite space reclamation failed", "error", err)
-					delay = time.Minute
-				} else if more {
-					delay = 50 * time.Millisecond
-				}
-				timer.Reset(delay)
-			}
-		}()
+		startSQLiteReclamation(ctx, logger, reclaimer, workers)
 	}
 	workers.Add(2)
 	go func() {
@@ -163,6 +147,39 @@ func (m *maintenanceWorker) start(ctx context.Context, logger *slog.Logger, recl
 				return
 			case <-ticker.C:
 			}
+		}
+	}()
+}
+
+// The maintenance coordinator owns this connection and joins its worker before
+// database shutdown; foreground SQL never shares the reclamation connection.
+type sqliteReclamation interface {
+	Step(context.Context) (bool, error)
+	Close() error
+}
+
+func startSQLiteReclamation(ctx context.Context, logger *slog.Logger, reclaimer sqliteReclamation, workers *sync.WaitGroup) {
+	workers.Add(1)
+	go func() {
+		defer workers.Done()
+		defer reclaimer.Close()
+		timer := time.NewTimer(0)
+		defer timer.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-timer.C:
+			}
+			more, err := reclaimer.Step(ctx)
+			delay := time.Second
+			if err != nil && ctx.Err() == nil {
+				logger.Error("SQLite space reclamation failed", "error", err)
+				delay = time.Minute
+			} else if more {
+				delay = 50 * time.Millisecond
+			}
+			timer.Reset(delay)
 		}
 	}()
 }

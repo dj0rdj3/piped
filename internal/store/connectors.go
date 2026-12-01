@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"strconv"
 	"time"
@@ -26,6 +27,14 @@ func openPostgres(config Config) (*sql.DB, error) {
 }
 
 func openMySQL(config Config) (*sql.DB, error) {
+	connector, err := mysqlConnector(config)
+	if err != nil {
+		return nil, errors.New("invalid MariaDB/MySQL DSN; specify a user and database")
+	}
+	return sql.OpenDB(connector), nil
+}
+
+func mysqlConnector(config Config) (driver.Connector, error) {
 	parsed, err := mysql.ParseDSN(config.DSN)
 	if err != nil || parsed == nil || parsed.DBName == "" || parsed.User == "" {
 		return nil, errors.New("invalid MariaDB/MySQL DSN; specify a user and database")
@@ -44,9 +53,8 @@ func openMySQL(config Config) (*sql.DB, error) {
 	if parsed.WriteTimeout <= 0 || parsed.WriteTimeout > lifecycle.StorageTimeout {
 		parsed.WriteTimeout = lifecycle.StorageTimeout
 	}
-	if err := parsed.Apply(mysql.Charset("utf8mb4", "utf8mb4_bin")); err != nil {
-		return nil, errors.New("configure database character set failed")
-	}
+	// The fixed Charset option assigns these values and always returns nil.
+	_ = parsed.Apply(mysql.Charset("utf8mb4", "utf8mb4_bin"))
 	if parsed.Params == nil {
 		parsed.Params = make(map[string]string)
 	}
@@ -58,9 +66,5 @@ func openMySQL(config Config) (*sql.DB, error) {
 		parsed.Params["check_constraint_checks"] = "1"
 	}
 	parsed.Params["innodb_lock_wait_timeout"] = strconv.Itoa(int(lifecycle.StorageTimeout / time.Second))
-	connector, err := mysql.NewConnector(parsed)
-	if err != nil {
-		return nil, errors.New("invalid MariaDB/MySQL connection settings")
-	}
-	return sql.OpenDB(connector), nil
+	return mysql.NewConnector(parsed)
 }

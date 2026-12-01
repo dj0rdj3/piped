@@ -232,7 +232,7 @@ export function useExecutionSession(props, emit, api, window) {
       signal,
       () => displayOutput(buffer),
     );
-    if (signal.aborted) {
+    if (signal.aborted || !mounted || identity !== `${runID.value}/${hostID.value}`) {
       return;
     }
     catchingUp = more;
@@ -341,12 +341,9 @@ export function useExecutionSession(props, emit, api, window) {
     }
   }
   async function loadOlderOutput() {
-    if (historyLoading.value || !hasEarlierOutput.value) {
-      return;
-    }
     const identity = `${runID.value}/${hostID.value}`;
     const buffer = buffers.get(identity);
-    if (!buffer?.loaded) {
+    if (historyLoading.value || !buffer?.loaded || !hasEarlierOutput.value) {
       return;
     }
     if (!stream?.connected) {

@@ -13,12 +13,9 @@ var ErrDecrypt = errors.New("cannot decrypt stored secret: wrong key or damaged 
 type Vault struct{ aead cipher.AEAD }
 
 func New(key []byte) (*Vault, error) {
-	if len(key) != 32 {
-		return nil, errors.New("encryption key must contain exactly 32 random bytes")
-	}
 	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
+	if err != nil || len(key) != 32 {
+		return nil, errors.New("encryption key must contain exactly 32 random bytes")
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {

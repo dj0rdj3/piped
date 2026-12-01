@@ -18,16 +18,17 @@ import (
 const envKey = "PIPED_ENCRYPTION_KEY"
 
 type Configuration struct {
-	PluginDirectory  string
-	PluginApprovals  map[string]string
-	Vault            *Vault
-	DatabaseDriver   string
-	DatabaseDSN      string
-	DatabasePath     string
-	ListenAddress    string
-	PublicURL        string
-	LogRetentionDays int
-	TrustedProxies   []netip.Prefix
+	PluginDataDirectory string
+	PluginDirectory     string
+	PluginApprovals     map[string]string
+	Vault               *Vault
+	DatabaseDriver      string
+	DatabaseDSN         string
+	DatabasePath        string
+	ListenAddress       string
+	PublicURL           string
+	LogRetentionDays    int
+	TrustedProxies      []netip.Prefix
 }
 
 // LoadConfiguration requires a deployment key before the server can start.
@@ -45,6 +46,10 @@ func LoadConfiguration(path string) (*Configuration, error) {
 // LoadSettings lets setup commands select the configured database before a key exists.
 // An existing file must still satisfy all format and permission checks.
 func LoadSettings(path string) (*Configuration, error) {
+	return loadSettings(path, configurationOS{})
+}
+
+func loadSettings(path string, files configurationFiles) (*Configuration, error) {
 	configuration := &Configuration{
 		PluginApprovals:  map[string]string{},
 		DatabaseDriver:   "sqlite",
@@ -54,7 +59,7 @@ func LoadSettings(path string) (*Configuration, error) {
 		LogRetentionDays: 7,
 		TrustedProxies:   []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
 	}
-	info, err := os.Lstat(path)
+	info, err := files.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return configuration, nil
 	}
@@ -64,7 +69,7 @@ func LoadSettings(path string) (*Configuration, error) {
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
 		return nil, errors.New(".env must be a regular, private file (chmod 600); symlinks are not allowed")
 	}
-	f, err := os.Open(path)
+	f, err := files.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -150,6 +155,8 @@ func LoadSettings(path string) (*Configuration, error) {
 				}
 				configuration.LogRetentionDays = parsed
 			}
+		case "PIPED_PLUGIN_DATA_DIRECTORY":
+			configuration.PluginDataDirectory = string(value)
 		case "PIPED_PLUGIN_DIRECTORY":
 			configuration.PluginDirectory = string(value)
 		case "PIPED_PLUGIN_APPROVALS":
@@ -205,6 +212,10 @@ func parseTrustedProxies(value string) ([]netip.Prefix, error) {
 
 // GenerateEnv creates a new key file exclusively; existing files are never replaced.
 func GenerateEnv(path string) error {
+	return generateEnv(path, configurationOS{})
+}
+
+func generateEnv(path string, files configurationFiles) error {
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
 	defer clear(key)
@@ -216,10 +227,11 @@ func GenerateEnv(path string) error {
 		"PIPED_PUBLIC_URL=http://127.0.0.1:8080\n" +
 		"PIPED_TRUSTED_PROXIES=127.0.0.0/8\n" +
 		"PIPED_LOG_RETENTION_DAYS=7\n" +
+		"PIPED_PLUGIN_DATA_DIRECTORY=\n" +
 		"PIPED_PLUGIN_DIRECTORY=\n" +
 		"PIPED_PLUGIN_APPROVALS=\n")
 	defer clear(data)
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, err := files.CreatePrivate(path)
 	if err != nil {
 		return fmt.Errorf("create encryption .env: %w", err)
 	}
@@ -228,7 +240,7 @@ func GenerateEnv(path string) error {
 	defer func() {
 		f.Close()
 		if !ok {
-			_ = os.Remove(path)
+			_ = files.Remove(path)
 		}
 	}()
 	if _, err := f.Write(data); err != nil {

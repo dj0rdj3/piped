@@ -35,7 +35,7 @@ func NewUserAPIKey(user store.User, name string, scopes []string, lifetime time.
 
 func APIKeyScopes() []string {
 	return []string{
-		store.ScopePluginsRead, store.ScopePluginsInvoke,
+		store.ScopePluginsRead, store.ScopePluginsInvoke, store.ScopePluginsWrite, store.ScopePluginsSecrets,
 		store.ScopeUsersRead, store.ScopeUsersWrite,
 		store.ScopeCredentialsRead, store.ScopeCredentialsWrite,
 		store.ScopeHostsRead, store.ScopeHostsWrite,

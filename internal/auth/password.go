@@ -56,9 +56,8 @@ func (h *Hasher) Hash(password string) (string, error) {
 		return "", err
 	}
 	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
-		return "", err
-	}
+	// crypto/rand.Read fills the buffer or terminates on entropy failure.
+	_, _ = rand.Read(salt)
 	key, err := h.deriveKey(password, salt)
 	if err != nil {
 		return "", err

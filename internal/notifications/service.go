@@ -45,8 +45,13 @@ type Input struct {
 	Endpoint       *Endpoint     `json:"endpoint,omitempty"`
 }
 
+type notificationOutput interface {
+	NotificationOutput(context.Context, string, string) (string, error)
+}
+
 type Service struct {
 	db     *store.Store
+	output notificationOutput
 	vault  *secrets.Vault
 	client *http.Client
 	slots  chan struct{}
@@ -73,7 +78,7 @@ func New(ctx context.Context, db *store.Store, vault *secrets.Vault) (*Service, 
 		Transport:     transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return &Service{db: db, vault: vault, client: client, slots: make(chan struct{}, 4)}, nil
+	return &Service{db: db, output: db, vault: vault, client: client, slots: make(chan struct{}, 4)}, nil
 }
 
 func validID(id string) bool {
@@ -207,7 +212,7 @@ func (s *Service) NotifyHost(ctx context.Context, logger *slog.Logger, runID, jo
 		return
 	}
 	lookup, cancel := context.WithTimeout(ctx, lifecycle.StorageTimeout)
-	output, err := s.db.NotificationOutput(lookup, runID, connection.Host.ID)
+	output, err := s.output.NotificationOutput(lookup, runID, connection.Host.ID)
 	cancel()
 	if err != nil {
 		logger.Error("notification output read failed", "run", runID, "host", connection.Host.ID)

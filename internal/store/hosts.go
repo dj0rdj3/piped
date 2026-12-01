@@ -82,10 +82,7 @@ func readHosts(ctx context.Context, tx *authorizedTransaction, actor Actor, ids 
 		}
 		items = append(items, host)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	return items, readHostTags(ctx, tx, items)

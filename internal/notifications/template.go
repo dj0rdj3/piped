@@ -20,8 +20,8 @@ func Render(body, contentType string, event Event) (string, error) {
 	// A valid JSON template can contain dollar placeholders only inside strings.
 	// Validate before expansion so empty/numeric values cannot hide a misplaced
 	// placeholder or complete a partial JSON escape sequence.
-	if contentType == "application/json" && !json.Valid([]byte(body)) {
-		return "", invalid("provide valid JSON with template variables inside strings")
+	if _, err := checkedBody(body, contentType); err != nil {
+		return "", err
 	}
 	var result strings.Builder
 	for index := 0; index < len(body); {
@@ -81,14 +81,17 @@ func Render(body, contentType string, event Event) (string, error) {
 	if result.Len() > 1024*1024 {
 		return "", invalid("rendered notification exceeds 1 MiB")
 	}
-	rendered := result.String()
-	if !utf8.ValidString(rendered) {
+	return checkedBody(result.String(), contentType)
+}
+
+func checkedBody(body, contentType string) (string, error) {
+	if !utf8.ValidString(body) {
 		return "", invalid("body must be valid UTF-8")
 	}
-	if contentType == "application/json" && !json.Valid([]byte(rendered)) {
+	if contentType == "application/json" && !json.Valid([]byte(body)) {
 		return "", invalid("provide valid JSON with template variables inside strings")
 	}
-	return rendered, nil
+	return body, nil
 }
 
 func tailLines(output string, count int) string {

@@ -33,4 +33,21 @@ export default [
       'vue/no-unused-properties': ['error', { groups: ['props'] }],
     },
   },
+  {
+    files: ['tests/**/*.js'],
+    languageOptions: {
+      globals: {
+        Event: 'readonly',
+        FocusEvent: 'readonly',
+        HTMLCanvasElement: 'readonly',
+        HTMLDialogElement: 'readonly',
+        HTMLElement: 'readonly',
+        KeyboardEvent: 'readonly',
+        MouseEvent: 'readonly',
+        WheelEvent: 'readonly',
+        btoa: 'readonly',
+        location: 'readonly',
+      },
+    },
+  },
 ];

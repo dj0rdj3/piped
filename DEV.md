@@ -87,6 +87,8 @@ Run Make commands from the repository root.
 | `make lint`                 | Run ShellCheck, gofmt checks, go vet, ESLint, and Prettier checks.     |
 | `make format`               | Apply Go and frontend formatting.                                      |
 | `make test`                 | Run Go tests and race tests in both profiles, plus frontend tests.     |
+| `make coverage`             | Report backend statement and all frontend JS/Vue source coverage.      |
+| `make coverage-all`         | Include coverage from disposable PostgreSQL, MariaDB and MySQL fixtures. |
 | `make check-vuln`           | Scan Go source and tests in both profiles with pinned govulncheck.     |
 | `make docker-binary`        | Export a standalone Linux binary to `bin/piped` using Docker.          |
 | `make docker-image`         | Build and load the production scratch image as `piped:local`.          |
@@ -94,8 +96,56 @@ Run Make commands from the repository root.
 | `make check-setup`          | Test setup and production builds in six Linux distribution containers. |
 | `make check-databases`      | Test both backend profiles against the Docker database matrix.         |
 | `make check-plugin-browser` | Test native plugin network isolation in a disposable Docker browser.   |
+| `make check-test-contracts` | Prove selected contract tests reject deliberate faults in temporary overlays. |
 | `make clean`                | Remove `bin` and `web/dist`.                                           |
 | `make clean-cache`          | Remove `.cache`; run only when builds and checks are stopped.          |
+
+Go tests mirror source paths in `tests/_go/`; frontend tests mirror `web/src/` in
+`web/tests/src/`. Shared helpers and fixtures live in the test trees. The underscore
+keeps Go's ordinary package discovery from treating private test sources as separate
+packages. The Go wrapper uses a temporary standard build overlay for unit tests;
+packages containing only tests run directly from their test directories.
+Use `go run ./scripts/test-go test -run TestName ./internal/store` for a focused
+unit test, or `go run ./scripts/test-go test ./tests/_go/internal/httpserver/integration`
+for HTTP regressions. Run these commands from the repository root. Ordinary
+`go test ./...` does not load the separated unit tests; use `make test` for the full suite.
+
+Source vulnerability scans use a temporary copy of allowlisted source/build inputs
+with the tests placed beside their packages, because the scanner opens source files
+outside Go's overlay. The copy excludes deployment data and caches and is removed
+after the scan.
+
+Aim for 100% executable line coverage with meaningful assertions. `make coverage`
+writes profiles and function summaries for both Go profiles under
+`test-results/coverage/`. Vitest/V8 reports all frontend JavaScript and Vue source,
+including unimported files, under `test-results/coverage/web/` (HTML, JSON and LCOV).
+Production and development tests share one report; an independent inventory check
+rejects missing application files. DOM fixtures use jsdom, while native browser
+security checks remain separate. Review uncovered behavior and browser regressions;
+do not weaken security checks or exclude application code to raise coverage.
+
+Frontend line coverage must remain at 100%. `make coverage-all` requires 100%
+combined Go statement coverage and rejects mismatched source instrumentation.
+It also runs both Go
+profiles against PostgreSQL 18, MariaDB 11.8 and MySQL 8.4 in disposable Docker
+containers, then unions those profiles with SQLite coverage in `go-all.out` and
+`go-all.txt`. Uncovered blocks remain in the merged denominator. CLI subprocesses
+share Go's coverage directory so startup, shutdown and real process exits count.
+The database pass uses `--database-packages`: every database-dependent package and
+all HTTP integrations run on each family. Pure runtime, SDK, crypto and parser
+unit tests run in the full native suite, avoiding redundant heavy guest transfers.
+The SDK also runs as an instrumented WASI test binary. Its protocol fixture has a
+temporary filesystem solely for coverage output; the production Manager sandbox
+and its isolation tests remain unchanged. `sdk-wasi-*.out` includes WASI-only code
+that native Linux profiles cannot measure and is included in the combined report.
+
+Derive expected behavior from requirements and API/security contracts. Keep failure
+fixtures valid in every respect except the property under test, include successful
+boundary controls, and check observable postconditions. Component fixtures preserve
+assertion failures even when application error handlers catch them. `make check`
+also runs curated fault checks with unchanged tests against baseline and faulty
+implementations. They use temporary Go overlays and Vite transforms, never edit
+live application source, and write evidence to `test-results/test-contracts.json`.
 
 Docker commands require Docker Engine with Buildx/BuildKit. Container checks clean up
 their disposable resources. Setup reports go to `test-results/setup-containers.json`;

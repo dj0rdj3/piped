@@ -7,7 +7,8 @@
     "node": "^22.18.0 || >=24.12.0"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage && node scripts/check-coverage.mjs",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix --max-warnings 0",
     "format": "prettier --write .",
@@ -28,10 +29,13 @@
     "@eslint/js": "10.0.1",
     "@tailwindcss/vite": "4.3.5",
     "@vitejs/plugin-vue": "6.0.11",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.15.0",
     "eslint-plugin-vue": "10.12.1",
+    "jsdom": "29.1.1",
     "prettier": "3.10.1",
     "tailwindcss": "4.3.5",
-    "vite": "8.3.8"
+    "vite": "8.3.8",
+    "vitest": "5.1.2"
   }
 }

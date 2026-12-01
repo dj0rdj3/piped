@@ -24,6 +24,31 @@ remediation within the project scope defined in `REQUIREMENTS.md`.
 
 ## Code quality
 
+- Keep tests separate from implementation, mirroring source folders under
+  `tests/_go/` for Go and `web/tests/src/` for frontend code. Keep test helpers and
+  fixtures in the test trees. Run Go test tooling through `scripts/test-go` so
+  package-private regressions remain covered without exporting implementation details.
+- Every code change must include meaningful automated tests covering every
+  executable line introduced or changed, including implementation and tooling code.
+  Add or update the tests in the same change. Cover successful behavior, boundaries,
+  failures and security properties, and preserve coverage of existing behavior.
+  Maintain 100% frontend executable line coverage and 100% combined backend
+  statement coverage across both build profiles, all supported databases and the
+  native/WASI SDK. Do not remove useful defenses, exclude application code, weaken
+  assertions or lower thresholds to raise coverage. Report any gaps honestly.
+- Design tests from requirements, security boundaries and observable outcomes,
+  independently of the implementation. Existing behavior is evidence to examine,
+  not the expected result. Do not copy implementation logic into test oracles,
+  derive expected limits from the constants being tested, or shape mocks to make
+  faulty code pass. Use realistic fixtures and failure scenarios; verify meaningful
+  postconditions. When practical, demonstrate bug detection by showing that a
+  regression test rejects the faulty behavior or a controlled mutation. Coverage
+  identifies missing scenarios; it is not the test specification or proof of quality.
+  Keep fixture assertion failures visible even when application error handling
+  catches the mocked failure; verify that the intended scenario was actually reached.
+- Make every line simple, purposeful and readable. Optimize for code quality and
+  security without sacrificing correctness or established behavior.
+
 - Reassess the design before each change: choose the simplest approach that fully
   meets the requirements using current standards and established best practices.
   Verify changeable technical guidance against authoritative sources. Do not copy
@@ -64,9 +89,15 @@ remediation within the project scope defined in `REQUIREMENTS.md`.
   explanations above tables; introduce a different pattern only when the task needs it.
 - Use Tailwind utility classes for frontend styling. Custom CSS is a last resort
   for styling Tailwind cannot express; shared design tokens belong in its theme.
-- Run checks appropriate to the change. `make check` runs the existing project
-  checks, including `make lint`. Use `make format` to apply formatting. Do not
-  introduce new dependencies without the required approval.
+- Run extensive regression checks for every code change: `make check` and
+  `make coverage-all`, including production/development suites, race checks,
+  linting, security scans and all supported database families. Also verify affected
+  browser interactions/security, HTTP/MCP/WebMCP behavior, and build/artifact
+  isolation when the change touches them. Defect regressions must reject the faulty
+  behavior and pass with the correction. Do not declare completion while required
+  tests or checks fail or remain unrun; report blockers explicitly. Documentation-only
+  changes require formatting, link and consistency checks. Use `make format` to
+  apply formatting. Do not introduce dependencies without the required approval.
 - Remove temporary verification scripts, copied source trees, binaries, screenshots,
   and logs when a task finishes. Keep reusable checks in `scripts` and only needed
   final reports in `test-results`; do not accumulate task leftovers in `.cache`.

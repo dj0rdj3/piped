@@ -5,6 +5,7 @@ import AppButton from '../../components/ui/AppButton.vue';
 import PageHeading from '../../components/ui/PageHeading.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
 import PluginView from './PluginView.vue';
+import PluginSecretsDialog from './PluginSecretsDialog.vue';
 import { api } from '../../lib/api.js';
 import { confirmDiscardChanges } from '../../lib/unsaved-changes.js';
 
@@ -15,6 +16,7 @@ const loading = ref(false);
 const error = ref('');
 const selected = ref(null);
 const viewID = ref('');
+const secretsTarget = ref(null);
 let request;
 let mounted = true;
 const filtered = computed(() => {
@@ -209,6 +211,14 @@ onBeforeUnmount(() => {
               <td class="px-4 py-2.5 text-right">
                 <AppButton
                   variant="secondary"
+                  class="mr-2"
+                  :disabled="!plugin.enabled"
+                  @click="secretsTarget = plugin"
+                >
+                  Secrets
+                </AppButton>
+                <AppButton
+                  variant="secondary"
                   :disabled="!plugin.enabled"
                   @click="open(plugin)"
                 >
@@ -236,5 +246,13 @@ onBeforeUnmount(() => {
         </table>
       </div>
     </section>
+    <PluginSecretsDialog
+      v-if="secretsTarget"
+      :key="secretsTarget.sha256"
+      :plugin="secretsTarget"
+      @close="secretsTarget = null"
+      @saved="secretsTarget = null"
+      @signed-out="emit('signed-out')"
+    />
   </main>
 </template>

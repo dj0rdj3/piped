@@ -18,13 +18,17 @@ func (s *Service) PreviewSchedule(ctx context.Context, actor store.Actor, expres
 	if err := s.store.Authorize(ctx, actor, store.ScopeJobsRead); err != nil {
 		return SchedulePreview{}, err
 	}
+	return previewSchedule(ctx, expression, time.Now().In(time.Local))
+}
+
+func previewSchedule(ctx context.Context, expression string, after time.Time) (SchedulePreview, error) {
 	schedule, err := cron.Parse(expression)
 	if err != nil {
 		return SchedulePreview{}, invalid(err.Error())
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	occurrences, err := schedule.Next(ctx, time.Now().In(time.Local), 3)
+	occurrences, err := schedule.Next(ctx, after, 3)
 	if err != nil {
 		return SchedulePreview{}, invalid("could not calculate schedule preview; try a more frequent schedule")
 	}

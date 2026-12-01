@@ -30,9 +30,9 @@ func newTerminalPrompter(ctx context.Context, input io.Reader, output io.Writer)
 func (p *terminalPrompter) ReadLine(prompt string, secret bool) (value string, err error) {
 	fd := int(p.file.Fd())
 	if secret {
-		original, err := unix.IoctlGetTermios(fd, unix.TCGETS)
-		if err != nil {
-			return "", fmt.Errorf("read terminal settings: %w", err)
+		original, readErr := unix.IoctlGetTermios(fd, unix.TCGETS)
+		if readErr != nil {
+			return "", fmt.Errorf("read terminal settings: %w", readErr)
 		}
 		hidden := *original
 		hidden.Lflag &^= unix.ECHO | unix.ECHONL
