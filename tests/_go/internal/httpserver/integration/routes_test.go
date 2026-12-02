@@ -78,8 +78,11 @@ func TestRoutingAndAuthenticationFailuresKeepSecurityHeaders(t *testing.T) {
 			if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Header().Get("X-Frame-Options") != "DENY" {
 				t.Fatal("routing or authentication failure bypassed security headers")
 			}
-			if !strings.Contains(w.Header().Get("Content-Security-Policy"), "connect-src 'self' wss://piped.example;") || w.Header().Get("Strict-Transport-Security") == "" {
+			if !strings.Contains(w.Header().Get("Content-Security-Policy"), "connect-src 'self' wss://piped.example;") {
 				t.Fatal("routing changed the configured TLS/WebSocket security policy")
+			}
+			if _, present := w.Header()["Strict-Transport-Security"]; present {
+				t.Fatal("response sent an HSTS header")
 			}
 			if w.Header().Get("Access-Control-Allow-Origin") != "" {
 				t.Fatal("routing granted cross-origin access")

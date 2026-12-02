@@ -87,8 +87,9 @@ Build artifacts stay in the repository's `bin` directory.
 
 ## Project website
 
-The separate landing page and docs use static HTML, Tailwind, and optional clipboard
-JavaScript in `web/site/`, sharing the locked frontend dependencies. Run
+The separate landing page and docs use static HTML, Tailwind, and optional
+JavaScript for clipboard controls and the table of contents in `web/site/`,
+sharing the locked frontend dependencies. Run
 `npm --prefix web run site:dev` for live updates at
 [http://127.0.0.1:5174/piped/](http://127.0.0.1:5174/piped/). It needs no backend,
 database, or application credentials. The loopback development server permits Vite's

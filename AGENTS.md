@@ -85,6 +85,8 @@ remediation within the project scope defined in `REQUIREMENTS.md`.
 - Question every extraction: keep fixed values and styling inline when a separate
   constant, helper, or component adds indirection without improving understanding.
   Do not extract unconditional class strings solely to apply them unchanged.
+- Proofread documentation, UI copy, and messages for correct grammar, spelling,
+  and punctuation.
 - Keep source text ASCII where practical. Use HTML entities for special characters
   in markup (for example, `&ndash;`, `&mdash;`, and `&hellip;`), plain ASCII punctuation
   in terminal/API messages, and Unicode escapes when a non-ASCII value is needed
@@ -97,14 +99,17 @@ remediation within the project scope defined in `REQUIREMENTS.md`.
   explanations above tables; introduce a different pattern only when the task needs it.
 - Use Tailwind utility classes for frontend styling. Custom CSS is a last resort
   for styling Tailwind cannot express; shared design tokens belong in its theme.
-- Run extensive regression checks for every code change: `make check` and
-  `make coverage-all`, including production/development suites, race checks,
+- Scope verification to the affected code. For frontend-only or documentation-site
+  changes, run the relevant frontend tests and coverage, ESLint, Prettier, site
+  builds, link checks, and affected browser interactions; do not run backend tests
+  or database matrices. Documentation-only prose changes require formatting, link,
+  and consistency checks. For backend or cross-cutting code changes, run
+  `make check` and `make coverage-all`, including production/development suites, race checks,
   linting, security scans and all supported database families. Also verify affected
   browser interactions/security, HTTP/MCP/WebMCP behavior, and build/artifact
   isolation when the change touches them. Defect regressions must reject the faulty
   behavior and pass with the correction. Do not declare completion while required
-  tests or checks fail or remain unrun; report blockers explicitly. Documentation-only
-  changes require formatting, link and consistency checks. Use `make format` to
+  tests or checks fail or remain unrun; report blockers explicitly. Use `make format` to
   apply formatting. Do not introduce dependencies without the required approval.
 - Remove temporary verification scripts, copied source trees, binaries, screenshots,
   and logs when a task finishes. Keep reusable checks in `scripts` and only needed

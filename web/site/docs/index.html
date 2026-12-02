@@ -109,6 +109,10 @@
       type="module"
       src="/setup.js"
     ></script>
+    <script
+      type="module"
+      src="/contents.js"
+    ></script>
   </head>
   <body
     class="bg-page font-sans text-[#eef1e9] antialiased selection:bg-accent/25 selection:text-white"
@@ -261,12 +265,6 @@
                 Plugins
               </a>
             </div>
-            <a
-              href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md"
-              class="mt-7 block px-4 text-sm rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent text-muted"
-            >
-              View source
-            </a>
           </nav>
         </details>
         <nav
@@ -316,12 +314,6 @@
               Plugins
             </a>
           </div>
-          <a
-            href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md"
-            class="mt-7 block px-4 text-sm rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent text-muted"
-          >
-            View source
-          </a>
         </nav>
       </aside>
       <article
@@ -418,7 +410,7 @@
                 class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
                 tabindex="0"
                 aria-label="bash example"
-              ><code id="download">sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta3/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"</code></pre>
+              ><code id="download">sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta4/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"</code></pre>
             </div>
             <p class="my-4 text-base leading-8 text-muted">
               Piped keeps its configuration and database in
@@ -457,7 +449,7 @@
                 class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
                 tabindex="0"
                 aria-label="bash example"
-              ><code id="initialize-command">curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta3/SHA256SUMS |
+              ><code id="initialize-command">curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta4/SHA256SUMS |
   sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
   sha256sum -c - &amp;&amp;
 sudo chmod 755 /usr/local/bin/piped &amp;&amp;
@@ -795,6 +787,290 @@ docker run -d --name piped --restart unless-stopped \
             >. In Docker, Piped listens on 0.0.0.0:8080 inside the container, with the port
             published only on the host's loopback address.
           </p>
+          <div
+            id="nginx-with-a-self-signed-certificate"
+            class="mt-8 scroll-mt-8"
+          >
+            <h3 class="text-xl font-medium tracking-tight text-white">
+              Nginx with a self-signed certificate
+            </h3>
+            <p class="my-4 text-base leading-8 text-muted">
+              This example runs Nginx on the same Linux host as Piped and serves
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >https://piped.example.com</code
+              >. Install Nginx and OpenSSL 3 using your distribution&#x27;s packages. Point that
+              hostname at the server using local DNS or each client&#x27;s hosts file. Replace
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >piped.example.com</code
+              >
+              throughout with your hostname.
+            </p>
+            <h4 class="mt-8 text-lg font-medium text-white">Configure Piped</h4>
+            <p class="my-4 text-base leading-8 text-muted">
+              Edit
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >/var/lib/piped/.env</code
+              >, keeping its generated encryption key:
+            </p>
+            <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+              <div
+                class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+              >
+                <span>dotenv</span>
+                <button
+                  hidden
+                  data-copy="nginx-example-1"
+                  type="button"
+                  aria-live="polite"
+                  class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre
+                class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+                tabindex="0"
+                aria-label="dotenv example"
+              ><code id="nginx-example-1">PIPED_LISTEN=127.0.0.1:8080
+PIPED_PUBLIC_URL=https://piped.example.com
+PIPED_TRUSTED_PROXIES=</code></pre>
+            </div>
+            <p class="my-4 text-base leading-8 text-muted">
+              For Docker, keep
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >PIPED_LISTEN=0.0.0.0:8080</code
+              >
+              inside the container and publish only
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >-p 127.0.0.1:8080:8080</code
+              >. Leave trusted proxies empty unless you need forwarded client IPs for rate limiting.
+              For a host binary, trust only
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >127.0.0.1/32</code
+              >; for Docker, trust only the actual proxy peer address seen by Piped, which may be
+              the bridge gateway. Never trust all addresses. Restart Piped after editing the file:
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >sudo systemctl restart piped</code
+              >
+              for the system service or
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >docker restart piped</code
+              >
+              for Docker.
+            </p>
+            <h4 class="mt-8 text-lg font-medium text-white">Create the certificate</h4>
+            <p class="my-4 text-base leading-8 text-muted">
+              Run this single command on the Nginx host, replacing
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >piped.example.com</code
+              >
+              with your hostname. It creates a self-signed certificate and a private key without
+              interactive prompts:
+            </p>
+            <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+              <div
+                class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+              >
+                <span>bash</span>
+                <button
+                  hidden
+                  data-copy="nginx-example-2"
+                  type="button"
+                  aria-live="polite"
+                  class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre
+                class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+                tabindex="0"
+                aria-label="bash example"
+              ><code id="nginx-example-2">sudo openssl req -x509 -newkey rsa:2048 -noenc -days 365 \
+  -subj &quot;/CN=piped.example.com&quot; \
+  -addext &quot;subjectAltName=DNS:piped.example.com&quot; \
+  -addext &quot;basicConstraints=critical,CA:FALSE&quot; \
+  -keyout /etc/ssl/private/piped.key -out /etc/ssl/certs/piped.crt</code></pre>
+            </div>
+            <p class="my-4 text-base leading-8 text-muted">
+              The subject alternative name must match the browser hostname. To use an IP address
+              instead, use
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >IP:192.0.2.10</code
+              >
+              in that extension and the same address in
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >PIPED_PUBLIC_URL</code
+              >
+              and Nginx&#x27;s
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >server_name</code
+              >
+              and redirect. OpenSSL creates the key with private permissions. Keep it on the server;
+              distribute only the certificate. Use fresh filenames if either output file already
+              exists.
+            </p>
+            <h4 class="mt-8 text-lg font-medium text-white">Configure Nginx</h4>
+            <p class="my-4 text-base leading-8 text-muted">
+              Create
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >/etc/nginx/conf.d/piped.conf</code
+              >
+              with the following content. It must be included inside Nginx&#x27;s existing
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >http</code
+              >
+              block; the
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >map</code
+              >
+              belongs outside the
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >server</code
+              >
+              blocks. This example uses the standard root master process to read the private key.
+              Allow inbound TCP ports 80 and 443 from your intended clients; keep port 8080 private.
+            </p>
+            <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+              <div
+                class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+              >
+                <span>nginx</span>
+                <button
+                  hidden
+                  data-copy="nginx-example-3"
+                  type="button"
+                  aria-live="polite"
+                  class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre
+                class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+                tabindex="0"
+                aria-label="nginx example"
+              ><code id="nginx-example-3">map $http_upgrade $piped_connection_upgrade {
+    default upgrade;
+    &#x27;&#x27; close;
+}
+
+server {
+    listen 80;
+    server_name piped.example.com;
+    return 301 https://piped.example.com$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name piped.example.com;
+
+    ssl_certificate /etc/ssl/certs/piped.crt;
+    ssl_certificate_key /etc/ssl/private/piped.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $piped_connection_upgrade;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 300s;
+        proxy_buffering off;
+    }
+}</code></pre>
+            </div>
+            <p class="my-4 text-base leading-8 text-muted">
+              The proxy preserves the original Host and WebSocket upgrades for interactive
+              terminals. It replaces incoming client-IP headers because Nginx is the only
+              public-facing proxy in this example. For a non-default HTTPS port, update the
+              listener, redirect and
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >PIPED_PUBLIC_URL</code
+              >
+              to include that port.
+            </p>
+            <p class="my-4 text-base leading-8 text-muted">
+              Disable Nginx&#x27;s packaged default site before reloading. On Debian/Ubuntu, use
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >sudo unlink /etc/nginx/sites-enabled/default</code
+              >
+              if that symlink exists.
+            </p>
+            <p class="my-4 text-base leading-8 text-muted">
+              Validate the configuration before reloading:
+            </p>
+            <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+              <div
+                class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+              >
+                <span>bash</span>
+                <button
+                  hidden
+                  data-copy="nginx-example-4"
+                  type="button"
+                  aria-live="polite"
+                  class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre
+                class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+                tabindex="0"
+                aria-label="bash example"
+              ><code id="nginx-example-4">sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code></pre>
+            </div>
+            <h4 class="mt-8 text-lg font-medium text-white">Trust and verify</h4>
+            <p class="my-4 text-base leading-8 text-muted">
+              Verify the certificate&#x27;s SHA-256 fingerprint through a trusted channel before
+              importing
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >piped.crt</code
+              >
+              into each client&#x27;s OS/browser certificate store as a trusted server certificate.
+              Browser trust procedures vary; use a private CA or a publicly trusted certificate if
+              your browser cannot trust an individual server certificate. Trust the certificate
+              before signing in. Piped does not send HSTS. Never distribute
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >piped.key</code
+              >
+              or disable TLS verification.
+            </p>
+            <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+              <div
+                class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+              >
+                <span>bash</span>
+                <button
+                  hidden
+                  data-copy="nginx-example-5"
+                  type="button"
+                  aria-live="polite"
+                  class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre
+                class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+                tabindex="0"
+                aria-label="bash example"
+              ><code id="nginx-example-5">openssl x509 -in /etc/ssl/certs/piped.crt -noout -sha256 -fingerprint
+curl --fail --cacert /etc/ssl/certs/piped.crt https://piped.example.com/api/health</code></pre>
+            </div>
+            <p class="my-4 text-base leading-8 text-muted">
+              Open
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >https://piped.example.com</code
+              >, sign in, and verify live terminal output and input with a harmless job on a test
+              host. Renew before the 365-day expiry, update Nginx&#x27;s certificate paths, validate
+              and reload, and install the replacement certificate on clients.
+            </p>
+          </div>
         </section>
         <section
           id="first-job"
@@ -906,29 +1182,7 @@ docker run -d --name piped --restart unless-stopped \
               failed operation.
             </li>
           </ul>
-          <p class="my-4 text-base leading-8 text-muted">
-            The
-            <a
-              href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md"
-              class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
-              >operations reference</a
-            >
-            covers recovery, shutdown, and storage troubleshooting.
-          </p>
         </section>
-        <div class="mt-14 border-t border-border pt-6 text-sm text-muted">
-          <a
-            href="/piped/docs/"
-            class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
-            >Documentation</a
-          >
-          &#183;
-          <a
-            href="https://github.com/dj0rdj3/piped"
-            class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
-            >GitHub</a
-          >
-        </div>
       </article>
       <aside class="hidden xl:block">
         <nav
@@ -938,44 +1192,48 @@ docker run -d --name piped --restart unless-stopped \
           <p class="mb-3 font-mono text-xs tracking-widest text-muted uppercase">On this page</p>
 
           <a
-            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
             data-setup-for="binary"
             href="#before-you-start"
             >Requirements</a
           ><a
-            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
             data-setup-for="binary"
             href="#install"
             >Download Piped</a
           ><a
-            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
             data-setup-for="binary"
             href="#initialize"
             >Create an account and start Piped</a
           ><a
-            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
             data-setup-for="binary"
             href="#binary"
             >Run as a system service</a
           ><a
-            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
             data-setup-for="docker"
             href="#docker"
             >Docker</a
           ><a
-            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
             href="#https"
             >HTTPS and reverse proxies</a
           ><a
-            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            class="block py-2 pl-3 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#nginx-with-a-self-signed-certificate"
+            >Nginx with a self-signed certificate</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
             href="#first-job"
             >Run your first job</a
           ><a
-            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
             href="#backups"
             >Backups and restores</a
           ><a
-            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
             href="#upgrades"
             >Upgrades and troubleshooting</a
           >

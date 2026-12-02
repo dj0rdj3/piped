@@ -63,8 +63,8 @@ func TestOriginSchemeCasingKeepsCookieAndHeaderSecurity(t *testing.T) {
 				if !strings.Contains(response.Header().Get("Content-Security-Policy"), "connect-src 'self' "+fixture.socket+";") {
 					t.Fatal("CSP used the wrong WebSocket origin")
 				}
-				if (response.Header().Get("Strict-Transport-Security") != "") != fixture.secure {
-					t.Fatal("HSTS did not follow the parsed URL scheme")
+				if _, present := response.Header()["Strict-Transport-Security"]; present {
+					t.Fatal("response sent an HSTS header")
 				}
 			}
 		})

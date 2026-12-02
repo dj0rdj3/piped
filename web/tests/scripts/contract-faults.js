@@ -40,6 +40,16 @@ export const faultCases = [
     oracle: 'REQUIREMENTS.md: setup tabs show only the selected installation method',
   },
   {
+    name: 'website-contents-hidden-sections',
+    source: 'web/site/contents.js',
+    before: "({ link, section }) => !link.hidden && !section.closest('[hidden]'),",
+    after: '() => true,',
+    file: 'tests/src/site/contents.test.js',
+    test: 'hidden links and hidden content cannot stay current, and visibility changes are observed',
+    oracle:
+      'REQUIREMENTS.md: table-of-contents highlighting must ignore hidden installation panels',
+  },
+  {
     name: 'website-preview-file-isolation',
     source: 'web/site.vite.config.js',
     before: "fs: { allow: [resolve(webDirectory, 'site')] }",

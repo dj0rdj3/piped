@@ -255,6 +255,17 @@ test('every public page is crawlable HTML with unique metadata, structured data,
     }
     if (page.startsWith('docs/')) {
       expect(document.querySelector('article > p.font-mono')).toBeNull();
+      expect(document.querySelector('article a[href="/piped/docs/"]'), page).toBeNull();
+      expect(
+        document.querySelector('article a[href="https://github.com/dj0rdj3/piped"]'),
+        page,
+      ).toBeNull();
+      expect(normalizedText(document.querySelector('aside')), page).not.toContain('View source');
+      expect(document.querySelector('footer a[href="/piped/docs/"]'), page).not.toBeNull();
+      expect(
+        document.querySelector('footer a[href="https://github.com/dj0rdj3/piped"]'),
+        page,
+      ).not.toBeNull();
       expect(
         document.querySelectorAll('nav[aria-label="Documentation"] a[href^="/piped/docs/"]'),
       ).toHaveLength(6);
@@ -262,6 +273,10 @@ test('every public page is crawlable HTML with unique metadata, structured data,
         document.querySelectorAll('nav[aria-label="Documentation"] a[aria-current="page"]'),
       ).toHaveLength(1);
       expect(document.querySelectorAll('article section h2').length).toBeGreaterThanOrEqual(4);
+      for (const link of document.querySelectorAll('nav[aria-label="On this page"] a')) {
+        expect(link.classList.contains('aria-[current=location]:text-accent'), page).toBe(true);
+        expect(link.hasAttribute('aria-current'), page).toBe(false);
+      }
       const mobileNavigation = document.querySelector('nav[aria-label="Mobile documentation"]');
       const disclosure = mobileNavigation.closest('details');
       expect(disclosure.open, page).toBe(false);
@@ -308,18 +323,18 @@ test('the landing page shows captured app features instead of a fabricated inter
 });
 
 test('underlined link labels exclude surrounding whitespace', async () => {
-  let checked = 0;
   for (const page of pages) {
     const document = await readDocument(path.join(siteRoot, page));
     const links = [...document.querySelectorAll('a')].filter((link) =>
       [...link.classList].some((className) => className.split(':').at(-1) === 'underline'),
     );
+    if (page !== '404.html') {
+      expect(links.length, `${page}: no underlined content links were checked`).toBeGreaterThan(0);
+    }
     for (const link of links) {
       expect(link.textContent, `${page}: ${link.href}`).toBe(link.textContent.trim());
-      checked += 1;
     }
   }
-  expect(checked).toBeGreaterThan(20);
 });
 
 test('inline technical references have a subtle background and include sudo', async () => {
@@ -421,7 +436,13 @@ test('setup tabs preserve crawlable instructions, shared sections and ordered co
   expect(binary.querySelector('#systemd-unit')).not.toBeNull();
   expect(docker.querySelector('#download')).toBeNull();
   expect(docker.querySelector('#docker-run')).not.toBeNull();
-  for (const id of ['https', 'first-job', 'backups', 'upgrades']) {
+  for (const id of [
+    'https',
+    'nginx-with-a-self-signed-certificate',
+    'first-job',
+    'backups',
+    'upgrades',
+  ]) {
     expect(document.getElementById(id).closest('[data-setup-panel]')).toBeNull();
   }
   const contents = document.querySelector('nav[aria-label="On this page"]');
@@ -433,6 +454,7 @@ test('setup tabs preserve crawlable instructions, shared sections and ordered co
     '#binary',
     '#docker',
     '#https',
+    '#nginx-with-a-self-signed-certificate',
     '#first-job',
     '#backups',
     '#upgrades',
@@ -462,7 +484,7 @@ test('documentation matches supported defaults and preserves installation and tr
   const download = quickstart.getElementById('download').textContent;
   expect(download.split('\n')).toHaveLength(1);
   expect(download).toContain('curl -fL -o /usr/local/bin/piped');
-  expect(download).toContain('releases/download/v1.0.0-beta3/piped-$(uname -m');
+  expect(download).toContain('releases/download/v1.0.0-beta4/piped-$(uname -m');
   const initialize = quickstart.getElementById('initialize-command').textContent;
   expect(initialize).toContain('sha256sum -c - &&');
   expect(initialize.indexOf('sha256sum')).toBeLessThan(initialize.indexOf('chmod'));
@@ -580,7 +602,7 @@ test.each([
     if (expected) {
       await execution;
       expect(await readFile(env.PIPED_TEST_DOWNLOAD_URL, 'utf8')).toBe(
-        `https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta3/piped-${expected}\n`,
+        `https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta4/piped-${expected}\n`,
       );
       expect(await readFile(env.PIPED_TEST_CALLS, 'utf8')).toBe('keygen\nregister\nserve\n');
       expect((await stat(path.join(installBin, 'piped'))).mode & 0o777).toBe(0o755);
@@ -619,10 +641,17 @@ test('the site refuses active third-party content and keeps all executable asset
       ).toBe(false);
     }
     const scripts = [...document.querySelectorAll('script:not([type="application/ld+json"])')];
+    const expectedScripts = ['/copy.js'];
+    if (page === 'docs/index.html') {
+      expectedScripts.push('/setup.js');
+    }
+    if (page.startsWith('docs/')) {
+      expectedScripts.push('/contents.js');
+    }
     expect(
       scripts.map((script) => script.getAttribute('src')),
       page,
-    ).toEqual(page === 'docs/index.html' ? ['/copy.js', '/setup.js'] : ['/copy.js']);
+    ).toEqual(expectedScripts);
     for (const script of scripts) {
       expect(script.type, page).toBe('module');
       expect(script.textContent, page).toBe('');

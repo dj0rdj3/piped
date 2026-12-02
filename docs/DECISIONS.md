@@ -2147,3 +2147,29 @@ retain the manual workflow for optional deployment and build-only checks. This i
 standing Pages deployment approval. Release and website deployments may run in
 parallel, as explicitly requested. Update installation links for each release.
 Other GitHub publishing actions still require the user's authorization.
+
+R218 (2026-12-02): Do not send the `Strict-Transport-Security` (HSTS) header from
+Piped, including when its public origin uses HTTPS. The user explicitly requested
+this policy while configuring a self-signed certificate. Keep HTTPS deployment,
+secure cookies and the other response security headers in place. Update the
+requirements, regression tests and installation guide to match.
+
+R219 (2026-12-02): Highlight the current section in the docs table of contents as
+users scroll. Use the site's lime accent and `aria-current="location"`, ignore
+hidden installation panels, and update after tab changes and viewport resizing.
+Keep native anchors, keyboard focus and browser history intact. Remove redundant
+article navigation rows and sidebar View source links; keep the main navigation
+and site footer.
+
+R220 (2026-12-02): Scope checks to the affected code. Frontend-only changes and
+documentation-site changes do not require backend tests or database matrices.
+Use the relevant frontend tests, coverage, linting, formatting, site builds, link
+checks and browser verification. Prose-only documentation changes need formatting,
+link and consistency checks. Keep the full regression and database coverage checks
+for backend and cross-cutting changes.
+
+R221 (2026-12-02): Stop the documentation development server and publish the
+current changes as `v1.0.0-beta4`, using the exact commit message
+"proxy configuration example". Update current installation links and their
+consistency tests to beta4. Publish the matching website through the Pages
+workflow accompanying the push to `main`.

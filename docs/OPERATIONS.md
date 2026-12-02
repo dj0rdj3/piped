@@ -27,13 +27,13 @@ for builds/Docker commands and [API.md](../API.md) for integration contracts.
 Download the latest Linux beta release (x86_64 or ARM64):
 
 ```bash
-sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta3/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
+sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta4/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
 ```
 
 Verify the download, then prepare the data directory and start Piped:
 
 ```bash
-curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta3/SHA256SUMS |
+curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta4/SHA256SUMS |
   sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
   sha256sum -c - &&
 sudo chmod 755 /usr/local/bin/piped &&
@@ -46,7 +46,7 @@ piped
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in. Piped uses
 `/var/lib/piped/.env` and `/var/lib/piped/piped.db`, regardless of the working
 directory. For an existing installation, skip `keygen` and `register`.
-The binary and checksum links use the same beta release tag, `v1.0.0-beta3`.
+The binary and checksum links use the same beta release tag, `v1.0.0-beta4`.
 
 To use another configuration file, set `PIPED_ENV_FILE` before running any command:
 
@@ -63,6 +63,8 @@ working directory; use absolute paths for services.
 For network access, set `PIPED_PUBLIC_URL` in `.env` to your exact HTTPS origin.
 Use a reverse proxy that preserves the Host header and forwards WebSocket
 connections to `http://127.0.0.1:8080`. Keep the backend listener private.
+[Nginx with a self-signed certificate](#nginx-with-a-self-signed-certificate) provides
+a complete example for binary and Docker installations.
 [.env.example](../.env.example) lists supported settings.
 
 ## Docker installation
@@ -93,6 +95,8 @@ Replace `piped.example.com` with your HTTPS hostname. Configure a reverse proxy
 to `http://127.0.0.1:8080` that preserves the Host header and forwards WebSocket
 connections. Leave trusted proxies empty unless forwarded client IPs are needed;
 then trust only the actual proxy peer IP or a narrow CIDR.
+The [Nginx example](#nginx-with-a-self-signed-certificate) works with the loopback
+port published below.
 
 ### Start Docker
 
@@ -116,6 +120,127 @@ cron; without it the image uses UTC. Skip registration for an existing account.
 
 `:beta` follows the latest beta release; `:latest` follows stable releases.
 Use `docker logs -f piped` for logs and `docker stop piped` to stop the service.
+
+## Nginx with a self-signed certificate
+
+This example runs Nginx on the same Linux host as Piped and serves
+`https://piped.example.com`. Install Nginx and OpenSSL 3 using your distribution's
+packages. Point that hostname at the server using local DNS or each client's hosts
+file. Replace `piped.example.com` throughout with your hostname.
+
+### Configure Piped
+
+Edit `/var/lib/piped/.env`, keeping its generated encryption key:
+
+```dotenv
+PIPED_LISTEN=127.0.0.1:8080
+PIPED_PUBLIC_URL=https://piped.example.com
+PIPED_TRUSTED_PROXIES=
+```
+
+For Docker, keep `PIPED_LISTEN=0.0.0.0:8080` inside the container and publish only
+`-p 127.0.0.1:8080:8080`. Leave trusted proxies empty unless you need forwarded
+client IPs for rate limiting. For a host binary, trust only `127.0.0.1/32`; for
+Docker, trust only the actual proxy peer address seen by Piped, which may be the
+bridge gateway. Never trust all addresses. Restart Piped after editing the file:
+`sudo systemctl restart piped` for the system service or `docker restart piped`
+for Docker.
+
+### Create the certificate
+
+Run this single command on the Nginx host, replacing `piped.example.com` with
+your hostname. It creates a self-signed certificate and a private key without
+interactive prompts:
+
+```bash
+sudo openssl req -x509 -newkey rsa:2048 -noenc -days 365 \
+  -subj "/CN=piped.example.com" \
+  -addext "subjectAltName=DNS:piped.example.com" \
+  -addext "basicConstraints=critical,CA:FALSE" \
+  -keyout /etc/ssl/private/piped.key -out /etc/ssl/certs/piped.crt
+```
+
+The subject alternative name must match the browser hostname. To use an IP address
+instead, use `IP:192.0.2.10` in that extension and the same address in
+`PIPED_PUBLIC_URL` and Nginx's `server_name` and redirect. OpenSSL creates the key
+with private permissions. Keep it on the server; distribute only the certificate.
+Use fresh filenames if either output file already exists.
+
+### Configure Nginx
+
+Create `/etc/nginx/conf.d/piped.conf` with the following content. It must be
+included inside Nginx's existing `http` block; the `map` belongs outside the
+`server` blocks. This example uses the standard root master process to read the
+private key. Allow inbound TCP ports 80 and 443 from your intended clients; keep
+port 8080 private.
+
+```nginx
+map $http_upgrade $piped_connection_upgrade {
+    default upgrade;
+    '' close;
+}
+
+server {
+    listen 80;
+    server_name piped.example.com;
+    return 301 https://piped.example.com$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name piped.example.com;
+
+    ssl_certificate /etc/ssl/certs/piped.crt;
+    ssl_certificate_key /etc/ssl/private/piped.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $piped_connection_upgrade;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 300s;
+        proxy_buffering off;
+    }
+}
+```
+
+The proxy preserves the original Host and WebSocket upgrades for interactive
+terminals. It replaces incoming client-IP headers because Nginx is the only
+public-facing proxy in this example. For a non-default HTTPS port, update the
+listener, redirect and `PIPED_PUBLIC_URL` to include that port.
+
+Disable Nginx's packaged default site before reloading. On Debian/Ubuntu, use
+`sudo unlink /etc/nginx/sites-enabled/default` if that symlink exists.
+
+Validate the configuration before reloading:
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+### Trust and verify
+
+Verify the certificate's SHA-256 fingerprint through a trusted channel before
+importing `piped.crt` into each client's OS/browser certificate store as a trusted
+server certificate. Browser trust procedures vary; use a private CA or a publicly
+trusted certificate if your browser cannot trust an individual server certificate.
+Trust the certificate before signing in. Piped does not send HSTS. Never
+distribute `piped.key` or disable TLS verification.
+
+```bash
+openssl x509 -in /etc/ssl/certs/piped.crt -noout -sha256 -fingerprint
+curl --fail --cacert /etc/ssl/certs/piped.crt https://piped.example.com/api/health
+```
+
+Open `https://piped.example.com`, sign in, and verify live terminal output and
+input with a harmless job on a test host. Renew before the 365-day expiry, update
+Nginx's certificate paths, validate and reload, and install the replacement
+certificate on clients.
 
 ## Move an existing installation
 

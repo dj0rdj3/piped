@@ -252,10 +252,13 @@ func TestCSRFAndSecurityHeaders(t *testing.T) {
 	}
 	w := h.request("GET", "/", nil, nil)
 	expect(t, w, 200)
-	for _, header := range []string{"Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options", "Strict-Transport-Security", "Cache-Control", "Referrer-Policy"} {
+	for _, header := range []string{"Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options", "Cache-Control", "Referrer-Policy"} {
 		if w.Header().Get(header) == "" {
 			t.Errorf("missing %s", header)
 		}
+	}
+	if _, present := w.Header()["Strict-Transport-Security"]; present {
+		t.Fatal("response sent an HSTS header")
 	}
 	expect(t, h.request("GET", "/assets/", nil, nil), 404)
 	expect(t, h.request("GET", "/missing-file", nil, nil), 404)

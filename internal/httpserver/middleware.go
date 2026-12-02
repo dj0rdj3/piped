@@ -29,9 +29,6 @@ func (s *Server) protect(next http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", policy)
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		if s.secure {
-			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
-		}
 		w.Header().Set("Cache-Control", "no-store")
 		// Enforce the same host boundary for browser routes, assets and bearer
 		// transports. Forwarded headers cannot authorize another request host.

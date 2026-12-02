@@ -84,7 +84,8 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
 - Recheck session/key ownership, expiry, scopes and password version inside every
   privileged transaction. Keys cannot create other keys. Never trust a client actor.
 - Require same-origin browser mutations and the custom request header. Keep CSP,
-  anti-framing, nosniff, no-store and HTTPS/HSTS protections. HTTP is loopback-only;
+  anti-framing, nosniff, no-store and HTTPS protections. Do not send the
+  `Strict-Transport-Security` (HSTS) header. HTTP is loopback-only;
   network deployment requires an HTTPS reverse proxy and a private backend listener.
 - All routes accept only the configured public-origin or listener Host, including
   its port. Forwarded host headers cannot change this check.
@@ -332,9 +333,12 @@ Keep installation and deployment in one guide, with Binary and Docker tabs below
 the introduction. Show only the chosen method and its table-of-contents links;
 keep HTTPS, first-job, backup and upgrade guidance shared. Support keyboard tab
 navigation and direct section links, with both methods readable without JavaScript.
+Highlight the current table-of-contents section as users scroll, respecting hidden
+installation panels and preserving native links, keyboard focus and browser history.
 Include a complete systemd system
 service unit, dedicated piped account setup, and enable, log and stop commands. Omit the repeated
-Documentation label above article titles.
+Documentation label above article titles. Do not add View source links to docs
+sidebars or repeat the site navigation links below documentation articles.
 
 ## Installation paths
 
@@ -350,7 +354,7 @@ variables override runtime settings. Source build artifacts remain in `bin`;
 `make install` uses `/usr/local/bin/piped`, configurable with `PIPED_BIN_PATH`.
 Use a single direct curl download command with architecture detection and the final
 binary destination. Point binary and checksum download links to the current latest
-published beta tag (`v1.0.0-beta3`), keeping both on the same release. Use the `:beta`
+published beta tag (`v1.0.0-beta4`), keeping both on the same release. Use the `:beta`
 image tag in installation examples. Keep installation
 instructions brief and approachable, with automatic checksum verification before
 execution. Use `/var/lib/piped` for documented Docker bind mounts as well.
@@ -398,15 +402,18 @@ on explicit request after a verified backup and exact schema/history checks;
 other old initialized schemas still require separate coordination.
 
 Use gofmt/go vet, ESLint/Prettier and ShellCheck; builds/tests do not replace linting.
-Run extensive regression checks for every code change with `make check` and
-`make coverage-all`: both production/development suites, race checks, linting,
+Scope verification to the affected code. Frontend-only and documentation-site
+changes require relevant frontend tests and coverage, ESLint, Prettier, site
+builds, link checks and affected browser interactions, without backend tests or
+database matrices. Documentation-only prose changes require formatting, link and
+consistency checks. Backend and cross-cutting code changes require `make check`
+and `make coverage-all`: both production/development suites, race checks, linting,
 security scans and all supported database families. Verify affected browser
 interactions/security, HTTP/MCP/WebMCP behavior, and build/artifact isolation as well.
 Exercise real protocol faults, concurrency, shutdown, authentication, masking, sudo,
 compression, pagination and UI races. Defect regressions must reject the faulty
 behavior and pass with the correction. Do not declare completion while required
-tests or checks fail or remain unrun; report blockers explicitly. Documentation-only
-changes require formatting, link and consistency checks.
+tests or checks fail or remain unrun; report blockers explicitly.
 Use authenticated development interfaces for temporary live records and revoke keys in
 finally blocks; destructive checks use isolated fixtures. Monitor RAM/disk and adapt
 bounded Docker/build/test concurrency to use available resources with reserve headroom.
