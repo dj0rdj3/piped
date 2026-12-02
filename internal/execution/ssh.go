@@ -365,7 +365,7 @@ func (e *Engine) connectSSH(ctx context.Context, c store.Connection, auth ssh.Au
 		stop := context.AfterFunc(ctx, func() { _ = connection.Close() })
 		if err := connection.SetDeadline(time.Now().Add(lifecycle.SSHHandshakeTimeout)); err != nil {
 			stop()
-			connection.Close()
+			_ = connection.Close()
 			return nil, nil, nil, err
 		}
 		var presented ssh.PublicKey
@@ -381,7 +381,7 @@ func (e *Engine) connectSSH(ctx context.Context, c store.Connection, auth ssh.Au
 			return ssh.NewClient(transport, channels, requests), connection, stop, nil
 		}
 		stop()
-		connection.Close()
+		_ = connection.Close()
 		if presented == nil {
 			return nil, nil, nil, err
 		}

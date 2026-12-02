@@ -2016,3 +2016,134 @@ browser, HTTP/MCP/WebMCP and build/artifact checks. Defect regressions must reje
 the faulty behavior and pass after correction. Required failures or unrun checks
 prevent declaring completion and must be reported explicitly. Documentation-only
 changes receive formatting, link and consistency checks.
+
+R201 (2026-12-01): Add a standalone GitHub Pages landing page and user documentation
+using plain HTML, Tailwind, and a small optional clipboard enhancement. Adapt
+Nightwatch's dark, spacious presentation to Piped's existing lime accent. Keep
+content rendered in HTML for search engines and visitors without JavaScript; use
+local assets, canonical/social metadata, structured data, and a sitemap.
+
+Reuse the approved Vite/Tailwind toolchain without new libraries. Build to
+`web/dist-site`, separate from the embedded application, and exclude website inputs
+from application Docker builds. Keep the static content policy strict; only the
+loopback development server permits Vite's inline styles and live-update socket.
+Include website behavior in the existing frontend coverage inventory and check
+links, documented defaults, trust boundaries, and the generated artifact.
+
+The user explicitly requires approval before any GitHub deployment. Prepare a
+manual-only workflow whose publishing input defaults to false; grant Pages/OIDC
+writes only to its gated deployment job. Do not push source, dispatch publishing,
+or change repository settings during local website development. Keep the requested
+live preview open in the built-in browser while working.
+
+The user refined the design to use real application views, with new focused
+screenshots permitted. Capture the actual UI with temporary fake hosts/jobs in an
+isolated development fixture, seed through authenticated interfaces, revoke its key,
+and remove fixture data after capture. Do not recreate application controls as
+decorative website HTML or expose private deployment records in site assets.
+
+Restrict the website development server's file allowlist to its own source directory.
+A controlled dummy database outside that directory was initially reachable through
+Vite's filesystem route with the broader repository allowlist; it must return 403.
+The regression checks both ordinary website/CSS/JavaScript access and denial of the
+dummy private file. Never request actual private deployment files for this check.
+
+R202 (2026-12-02): Rewrite the website copy in a direct product/documentation voice.
+Replace slogans and puns with descriptions of what Piped does. Apply the same style
+to the landing page, guides, navigation, error page, and search/social metadata.
+Preserve technical terms, commands, security requirements, and the existing design.
+Keep the requested local live preview open; publishing still requires approval.
+
+R203 (2026-12-02): Standardize installation and storage paths. Install the binary at
+/usr/local/bin/piped and use /var/lib/piped/.env and /var/lib/piped/piped.db by
+default. PIPED_ENV_FILE selects another private configuration file; database/plugin
+paths remain configurable in it. Source builds keep isolated bin artifacts, with a
+configurable make install destination. Simplify all setup guides around one curl
+command that detects architecture and writes the final binary path, always using
+GitHub's latest-release URL. Retain checksum verification before execution and
+private file/directory permissions. Existing data and keys must survive relocation;
+startup must never silently migrate databases or fall back to the working directory.
+
+R204 (2026-12-02): Keep this development installation's files in their existing
+locations. Add PIPED_DATA_DIRECTORY to the private configuration and set its local
+override to the checkout's existing data directory. An empty PIPED_DATABASE_PATH
+uses piped.db under that directory; an explicit file path takes precedence.
+make dev explicitly selects the checkout .env, while installed runtime defaults
+remain /var/lib/piped/.env and /var/lib/piped/piped.db. Preserve the existing key,
+accounts, credentials and other records. No system-directory relocation is needed.
+
+R205 (2026-12-02): Default plugin packages to /var/lib/piped/plugins and plugin
+storage to /var/lib/piped/plugin-data. Omitted paths follow a custom data root;
+explicit paths take precedence, and empty settings still disable loading/storage.
+An absent package directory is empty only when there are no approvals. Missing
+approved packages and filesystem failures still fail startup. Keep package approval,
+capability, caller authorization and private storage protections unchanged. This
+checkout uses explicit plugin paths under its existing local data directory.
+
+R206 (2026-12-02): Remove whitespace inside underlined website links. Keep spacing
+outside each anchor and configure HTML formatting to preserve inline boundaries,
+so link underlines end at the final character instead of extending into a space.
+
+R207 (2026-12-02): Combine installation and deployment into one website guide.
+Include the full systemd user unit and directory, enable, linger, log and stop
+commands directly beside the binary installation steps. Keep the operations
+reference consistent. Use Type=exec so service startup reports execution failures.
+Remove the separate deployment navigation entry, update links and search metadata,
+and redirect the former deployment URL to the combined guide without JavaScript.
+
+R208 (2026-12-02): Remove the redundant Documentation label above website article
+titles throughout the guides. Retain the sidebar heading and navigation labels.
+
+R209 (2026-12-02): Use a system service, not a user service, in the merged guide.
+Store the unit at /etc/systemd/system/piped.service and use a dedicated non-login
+piped user/group with ownership of /var/lib/piped. Enable multi-user.target through
+sudo systemctl; use system journal and stop commands. Remove user-manager and
+linger instructions. Keep the existing private modes and NoNewPrivileges setting.
+
+R210 (2026-12-02): Always format paths, commands, and environment variable names in
+prose as inline code: backticks in Markdown/chat and code elements in HTML. Apply
+the convention throughout the website, including filenames, command invocations,
+configuration assignments and endpoint references. Preserve wording and fenced
+examples, and keep punctuation and link spacing outside code markers.
+
+R211 (2026-12-02): Give website inline code a subtle background, rounded corners
+and padding. Keep command prefixes such as `sudo` inside the code formatting,
+without adding privilege requirements to commands. Correct the missed `sudo`
+reference in the jobs guide and retain the existing block example styling.
+
+R212 (2026-12-02): Put Binary and Docker installation choices in tabs at the top
+of the combined setup guide. Use accessible buttons with keyboard navigation,
+matching panels and method-specific contents links. Keep the shared operational
+sections below both methods. Preserve direct section links and render all guide
+content in static HTML so it remains readable without JavaScript and crawlable.
+
+R213 (2026-12-02): Point installation downloads to the latest published beta,
+`v1.0.0-beta2`, using the same explicit release tag for the binaries and
+`SHA256SUMS`. Use `:beta` for container installation examples. Retain the single
+architecture-selecting download command and checksum verification before startup.
+
+R214 (2026-12-02): Review the whole project for quality and security, keeping the
+development server stopped. Explicitly approve pinned gosec as a development tool,
+run its default rules across both build profiles, local tooling and the WASI SDK,
+and gate normal checks and release container builds on successful scans. Keep
+analysis local, fail on scanner errors and findings, and explain reviewed false
+positives at their exact source lines rather than excluding rules or source trees.
+
+R215 (2026-12-02): Test observable feature contracts across HTTP, storage, execution,
+frontend and native browsers. Successful browser mutations require readable JSON;
+aborted response reads preserve cancellation. An incomplete execution acknowledgement
+retains the admission identity so a retry retrieves the same run. Share dialog
+clipboard feedback and simplify bounded WASM parsing without weakening limits.
+Add regressions and deliberate-fault checks for the corrected response handling.
+
+R216 (2026-12-02): Explicitly approve publishing the current reviewed changes as
+v1.0.0-beta3 and deploying the public website through the manual GitHub Pages
+workflow. Use the exact commit message "public site". Update current installation
+links and their consistency tests to beta3; preserve historical release records.
+
+R217 (2026-12-02): Keep GitHub Pages synchronized with other published project
+updates. Every push to main automatically deploys the matching static website;
+retain the manual workflow for optional deployment and build-only checks. This is
+standing Pages deployment approval. Release and website deployments may run in
+parallel, as explicitly requested. Update installation links for each release.
+Other GitHub publishing actions still require the user's authorization.

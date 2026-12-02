@@ -119,7 +119,7 @@ func TestSetupContainers(t *testing.T) {
 // Copy a public source allowlist without prebuilt assets, toolchains, or caches.
 func snapshotBuildInputs(root, destination string) (string, error) {
 	hash := sha256.New()
-	for _, name := range []string{"Makefile", "go.mod", "go.sum", "scripts/setup.sh", "scripts/govulncheck.version", "cmd", "internal", "pluginapi", "web"} {
+	for _, name := range []string{"Makefile", "go.mod", "go.sum", "scripts/setup.sh", "scripts/govulncheck.version", "scripts/gosec.version", "scripts/check-gosec.sh", "cmd", "internal", "pluginapi", "web"} {
 		err := filepath.WalkDir(filepath.Join(root, name), func(path string, entry fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
@@ -176,6 +176,8 @@ func TestBuildSnapshotCopiesOnlyCleanSource(t *testing.T) {
 	inputs := map[string]string{
 		"Makefile": "build:\n", "go.mod": "module test\n", "go.sum": "checksums\n",
 		"scripts/govulncheck.version": "v1.10.0\n",
+		"scripts/gosec.version":       "v2.30.0\n",
+		"scripts/check-gosec.sh":      "#!/bin/sh\n",
 		"scripts/setup.sh":            "#!/bin/sh\n", "cmd/piped/main.go": "package main\n",
 		"internal/store/migrations/sqlite/001.sql": "CREATE TABLE example (id INTEGER);\n",
 		"web/src/App.vue":                          "<template><main>Example</main></template>\n",

@@ -1,0 +1,657 @@
+<!doctype html>
+<html
+  lang="en"
+  class="scheme-dark scroll-pt-8 motion-safe:scroll-smooth"
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta
+      name="referrer"
+      content="strict-origin-when-cross-origin"
+    />
+    <meta
+      name="theme-color"
+      content="#0b0d0a"
+    />
+    <title>Piped - Self-hosted SSH job runner</title>
+    <meta
+      name="description"
+      content="Piped is a self-hosted SSH job runner. Schedule scripts, watch live output, and manage your Linux servers from a web interface."
+    />
+    <meta
+      name="robots"
+      content="index, follow"
+    />
+    <link
+      rel="canonical"
+      href="https://dj0rdj3.github.io/piped/"
+    />
+    <meta
+      property="og:type"
+      content="website"
+    />
+    <meta
+      property="og:site_name"
+      content="Piped"
+    />
+    <meta
+      property="og:title"
+      content="Piped - Self-hosted SSH job runner"
+    />
+    <meta
+      property="og:description"
+      content="Piped is a self-hosted SSH job runner. Schedule scripts, watch live output, and manage your Linux servers from a web interface."
+    />
+    <meta
+      property="og:url"
+      content="https://dj0rdj3.github.io/piped/"
+    />
+    <meta
+      property="og:image"
+      content="https://dj0rdj3.github.io/piped/social.jpg"
+    />
+    <meta
+      property="og:image:alt"
+      content="Piped's Jobs page with SSH jobs, host targets, and schedules"
+    />
+    <meta
+      name="twitter:card"
+      content="summary_large_image"
+    />
+    <meta
+      name="twitter:title"
+      content="Piped - Self-hosted SSH job runner"
+    />
+    <meta
+      name="twitter:description"
+      content="Piped is a self-hosted SSH job runner. Schedule scripts, watch live output, and manage your Linux servers from a web interface."
+    />
+    <meta
+      name="twitter:image"
+      content="https://dj0rdj3.github.io/piped/social.jpg"
+    />
+    <link
+      rel="icon"
+      href="/favicon.svg"
+      type="image/svg+xml"
+    />
+    <link
+      rel="stylesheet"
+      href="/style.css"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Piped - Self-hosted SSH job runner",
+        "description": "Piped is a self-hosted SSH job runner. Schedule scripts, watch live output, and manage your Linux servers from a web interface.",
+        "url": "https://dj0rdj3.github.io/piped/",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "Piped",
+          "url": "https://dj0rdj3.github.io/piped/"
+        },
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Linux",
+        "downloadUrl": "https://github.com/dj0rdj3/piped/releases"
+      }
+    </script>
+    <script
+      type="module"
+      src="/copy.js"
+    ></script>
+  </head>
+  <body
+    class="bg-page font-sans text-[#eef1e9] antialiased selection:bg-accent/25 selection:text-white"
+  >
+    <a
+      href="#main"
+      class="sr-only z-50 rounded bg-accent p-3 text-page focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+    >
+      Skip to content
+    </a>
+    <header class="relative z-20 border-b border-border bg-page/95">
+      <div class="mx-auto flex min-h-22 max-w-7xl items-center justify-between gap-6 px-6 lg:px-10">
+        <a
+          href="/piped/"
+          class="flex items-center gap-3 rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          aria-label="Piped home"
+        >
+          <span
+            class="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-page"
+            aria-hidden="true"
+          >
+            <svg
+              class="size-6"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="m5 6 6 6-6 6m9 0h6"></path>
+            </svg>
+          </span>
+          <span class="text-2xl font-semibold tracking-tight">piped</span>
+        </a>
+        <nav
+          aria-label="Main navigation"
+          class="hidden items-center gap-8 text-sm font-medium text-muted md:flex"
+        >
+          <a
+            href="/piped/#features"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            Features
+          </a>
+          <a
+            href="/piped/docs/"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            Documentation
+          </a>
+          <a
+            href="https://github.com/dj0rdj3/piped"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            GitHub
+          </a>
+        </nav>
+        <a
+          href="/piped/docs/"
+          class="hidden rounded-lg border border-border px-5 py-2.5 text-sm font-semibold transition-colors hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-accent md:inline-flex"
+        >
+          Get started
+        </a>
+        <details class="group relative md:hidden">
+          <summary
+            class="cursor-pointer rounded border border-border px-4 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            Menu
+          </summary>
+          <nav
+            aria-label="Mobile navigation"
+            class="absolute right-0 top-12 grid w-64 gap-5 rounded-xl border border-border bg-panel p-6 shadow-2xl"
+          >
+            <a
+              href="/piped/#features"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Features
+            </a>
+            <a
+              href="/piped/docs/"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Documentation
+            </a>
+            <a
+              href="https://github.com/dj0rdj3/piped"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              GitHub
+            </a>
+          </nav>
+        </details>
+      </div>
+    </header>
+    <main id="main">
+      <section class="relative isolate overflow-hidden border-b border-border">
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_65%,#b5e54312,transparent_60%)]"
+        ></div>
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-96 bg-[linear-gradient(#b5e54306_1px,transparent_1px),linear-gradient(90deg,#b5e54306_1px,transparent_1px)] bg-size-[64px_64px] mask-[linear-gradient(transparent,black)]"
+        ></div>
+        <div class="mx-auto max-w-7xl px-6 pt-16 text-center sm:pt-24 lg:px-10">
+          <a
+            href="https://github.com/dj0rdj3/piped/releases"
+            class="inline-flex items-center gap-3 rounded-full border border-accent/25 bg-accent/5 px-4 py-2 text-sm text-muted hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <span class="font-mono text-accent">SELF-HOSTED</span>
+            <span
+              class="h-4 border-l border-accent/25"
+              aria-hidden="true"
+            ></span>
+            View releases
+          </a>
+          <h1
+            class="mx-auto mt-8 max-w-4xl text-5xl leading-[1.04] font-medium tracking-[-0.055em] sm:text-7xl lg:text-[6.5rem]"
+          >
+            Run scripts across
+            <br />
+            <span class="text-accent">your servers.</span>
+          </h1>
+          <p class="mx-auto mt-7 max-w-xl text-lg leading-8 text-muted sm:text-xl">
+            Piped is a self-hosted job runner for Linux servers. Schedule scripts, run them over
+            SSH, and follow the output in your browser.
+          </p>
+          <div class="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
+            <a
+              href="/piped/docs/"
+              class="inline-flex min-h-12 items-center justify-center rounded-lg bg-accent px-6 py-3 font-semibold text-page transition-colors hover:bg-[#c5ee64] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Get started
+            </a>
+            <a
+              href="https://github.com/dj0rdj3/piped"
+              class="inline-flex min-h-12 items-center justify-center rounded-lg border border-border bg-white/3 px-6 py-3 font-medium text-white transition-colors hover:border-accent/50 hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              View on GitHub
+            </a>
+          </div>
+          <figure
+            class="mx-auto mt-14 max-w-6xl overflow-hidden rounded-t-2xl border border-b-0 border-border bg-panel text-left shadow-[0_0_100px_-30px_#b5e54325] sm:mt-20"
+          >
+            <div class="max-h-[30rem] overflow-hidden">
+              <img
+                src="./images/jobs.jpg"
+                alt="Piped Jobs page with host targets, execution modes, schedules, and run controls"
+                width="1440"
+                height="510"
+                fetchpriority="high"
+                decoding="async"
+                class="block h-auto w-full"
+              />
+            </div>
+          </figure>
+        </div>
+      </section>
+      <div class="border-b border-border">
+        <div
+          class="mx-auto flex max-w-7xl flex-wrap justify-center gap-x-10 gap-y-3 px-6 py-6 font-mono text-xs tracking-wider text-muted uppercase sm:gap-x-16"
+        >
+          <span>Plugin system</span>
+          <span>Live terminals</span>
+          <span>Cron scheduling</span>
+          <span>Notifications</span>
+        </div>
+      </div>
+      <section
+        id="features"
+        class="mx-auto max-w-7xl scroll-mt-8 px-6 py-20 lg:px-10 lg:py-28"
+      >
+        <div class="grid gap-8 md:grid-cols-2 md:items-end">
+          <div>
+            <p class="font-mono text-sm text-accent">FEATURES</p>
+            <h2 class="mt-5 max-w-xl text-4xl leading-tight font-medium tracking-tight sm:text-5xl">
+              Manage jobs across your servers
+            </h2>
+          </div>
+          <p class="max-w-md text-lg leading-8 text-muted md:justify-self-end">
+            Save scripts as jobs, choose the hosts to run them on, and keep a record of each run.
+          </p>
+        </div>
+        <div class="mt-12 grid overflow-hidden rounded-2xl border border-border md:grid-cols-3">
+          <article class="border-b border-border bg-panel/60 p-8 md:border-r md:border-b-0">
+            <svg
+              class="mb-8 size-8 text-accent"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <rect
+                x="3"
+                y="3"
+                width="18"
+                height="7"
+                rx="2"
+              ></rect>
+              <rect
+                x="3"
+                y="14"
+                width="18"
+                height="7"
+                rx="2"
+              ></rect>
+              <path d="M7 6.5h.01M7 17.5h.01M11 6.5h6M11 17.5h6"></path>
+            </svg>
+            <h3 class="text-xl font-medium">Host targeting</h3>
+            <p class="mt-4 leading-7 text-muted">
+              Choose hosts individually or by tag. Add exclusions when a job needs to skip specific
+              machines.
+            </p>
+            <a
+              href="/piped/docs/hosts/"
+              class="mt-6 inline-block text-sm text-accent rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Hosts and tags
+            </a>
+          </article>
+          <article class="border-b border-border bg-panel/60 p-8 md:border-r md:border-b-0">
+            <svg
+              class="mb-8 size-8 text-accent"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <circle
+                cx="12"
+                cy="12"
+                r="9"
+              ></circle>
+              <path d="M12 7v5l3 2"></path>
+            </svg>
+            <h3 class="text-xl font-medium">Job scheduling</h3>
+            <p class="mt-4 leading-7 text-muted">
+              Run jobs manually or on a cron schedule, sequentially or in parallel. Choose whether a
+              failed host should stop the others.
+            </p>
+            <a
+              href="/piped/docs/jobs/"
+              class="mt-6 inline-block text-sm text-accent rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Jobs and schedules
+            </a>
+          </article>
+          <article class="bg-panel/60 p-8">
+            <svg
+              class="mb-8 size-8 text-accent"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <rect
+                x="3"
+                y="4"
+                width="18"
+                height="16"
+                rx="2"
+              ></rect>
+              <path d="m7 9 3 3-3 3m6 0h4"></path>
+            </svg>
+            <h3 class="text-xl font-medium">Live output</h3>
+            <p class="mt-4 leading-7 text-muted">
+              Follow output for each host, respond to prompts, or cancel a running script. Open past
+              runs to review their output.
+            </p>
+            <a
+              href="/piped/docs/jobs/#output"
+              class="mt-6 inline-block text-sm text-accent rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Execution and history
+            </a>
+          </article>
+        </div>
+      </section>
+      <section class="border-y border-border bg-panel/40">
+        <div class="mx-auto max-w-7xl px-6 py-20 lg:px-10 lg:py-24">
+          <p class="font-mono text-sm text-accent">JOBS</p>
+          <h2 class="mt-5 max-w-3xl text-4xl font-medium tracking-tight sm:text-5xl">
+            Scripts, schedules, and host selection
+          </h2>
+          <div class="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-20">
+            <article>
+              <h3 class="text-2xl font-medium tracking-tight">Write and schedule scripts</h3>
+              <p class="mt-4 text-lg leading-8 text-muted">
+                Add a shell script to a job and set its schedule. Piped shows the next three run
+                times before you enable it.
+              </p>
+              <a
+                href="/piped/docs/jobs/#schedules"
+                class="mt-5 inline-block text-sm text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+                >Scheduling guide</a
+              >
+              <figure class="mt-8 overflow-hidden rounded-2xl border border-border bg-[#181818]">
+                <img
+                  src="./images/job-editor.jpg"
+                  alt="Piped job editor with a shell script, cron expression, and scheduling controls"
+                  width="624"
+                  height="760"
+                  loading="lazy"
+                  decoding="async"
+                  class="block h-auto w-full"
+                />
+              </figure>
+            </article>
+            <article>
+              <h3 class="text-2xl font-medium tracking-tight">Select hosts and tags</h3>
+              <p class="mt-4 text-lg leading-8 text-muted">
+                Search your inventory, select individual hosts or tags, and exclude hosts from a
+                job.
+              </p>
+              <a
+                href="/piped/docs/hosts/#tags"
+                class="mt-5 inline-block text-sm text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+                >Host selection guide</a
+              >
+              <figure class="mt-8 overflow-hidden rounded-2xl border border-border bg-[#181818]">
+                <img
+                  src="./images/host-selection.jpg"
+                  alt="Host picker filtered to web, showing web-01 and web-02 included through the production tag"
+                  width="624"
+                  height="760"
+                  loading="lazy"
+                  decoding="async"
+                  class="block h-auto w-full"
+                />
+              </figure>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section class="border-b border-border">
+        <div class="mx-auto max-w-7xl px-6 py-20 lg:px-10 lg:py-24">
+          <div class="grid gap-6 md:grid-cols-2 md:items-end">
+            <div>
+              <p class="font-mono text-sm text-accent">HOSTS</p>
+              <h2 class="mt-5 text-4xl font-medium tracking-tight sm:text-5xl">
+                Keep track of your servers
+              </h2>
+            </div>
+            <p class="max-w-md text-lg leading-8 text-muted md:justify-self-end">
+              Save connection details, reuse SSH credentials, and organize hosts with tags. Filter
+              the list by name or tag.
+            </p>
+          </div>
+          <figure class="mt-10 overflow-hidden rounded-xl border border-border bg-[#101010]">
+            <img
+              src="./images/hosts.jpg"
+              alt="Piped Hosts page with SSH credentials, tags, and per-host controls"
+              width="1440"
+              height="640"
+              loading="lazy"
+              decoding="async"
+              class="block h-auto w-full"
+            />
+          </figure>
+        </div>
+      </section>
+      <section
+        class="mx-auto grid max-w-7xl gap-12 px-6 py-20 lg:grid-cols-2 lg:gap-24 lg:px-10 lg:py-28"
+      >
+        <div>
+          <p class="font-mono text-sm text-accent">DEPLOYMENT</p>
+          <h2 class="mt-5 text-4xl leading-tight font-medium tracking-tight sm:text-5xl">
+            Run Piped on your own infrastructure
+          </h2>
+          <p class="mt-6 text-lg leading-8 text-muted">
+            Install the Linux binary or use the Docker image. SQLite is included, with PostgreSQL,
+            MariaDB, and MySQL also supported.
+          </p>
+          <a
+            href="/piped/docs/"
+            class="mt-8 inline-flex min-h-12 items-center justify-center rounded-lg border border-border bg-white/3 px-6 py-3 font-medium text-white transition-colors hover:border-accent/50 hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >Installation guide</a
+          >
+        </div>
+        <dl class="divide-y divide-border">
+          <div class="pb-7">
+            <dt class="text-lg font-medium">SSH host verification</dt>
+            <dd class="mt-3 leading-7 text-muted">
+              Approve unknown or changed host keys before Piped authenticates to a server.
+            </dd>
+          </div>
+          <div class="py-7">
+            <dt class="text-lg font-medium">Encrypted credentials</dt>
+            <dd class="mt-3 leading-7 text-muted">
+              SSH keys, passwords, and named secrets are encrypted in the database. Piped masks
+              exact secret values in saved terminal output.
+            </dd>
+          </div>
+          <div class="pt-7">
+            <dt class="text-lg font-medium">API, webhooks, and plugins</dt>
+            <dd class="mt-3 leading-7 text-muted">
+              Use scoped API keys, send webhook notifications after runs, or add features with
+              reviewed local WASI plugins.
+            </dd>
+          </div>
+        </dl>
+      </section>
+      <section class="border-t border-border">
+        <div class="mx-auto grid max-w-7xl gap-10 px-6 py-20 md:grid-cols-[1fr_1.3fr] lg:px-10">
+          <div>
+            <p class="font-mono text-sm text-accent">FAQ</p>
+            <h2 class="mt-5 text-4xl font-medium tracking-tight">Frequently asked questions</h2>
+          </div>
+          <div class="divide-y divide-border border-y border-border">
+            <details class="group py-6">
+              <summary
+                class="cursor-pointer text-lg font-medium focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                Does Piped need an agent?
+              </summary>
+              <p class="mt-4 leading-8 text-muted">
+                No. Piped connects over SSH. See the
+                <a
+                  href="/piped/docs/hosts/#requirements"
+                  class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
+                  >host requirements</a
+                >
+                for required tools and SSH settings.
+              </p>
+            </details>
+            <details class="group py-6">
+              <summary
+                class="cursor-pointer text-lg font-medium focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                How do I install Piped?
+              </summary>
+              <p class="mt-4 leading-8 text-muted">
+                Download a Linux binary or run the Docker image. For network access, use an HTTPS
+                reverse proxy and keep the backend listener private.
+              </p>
+            </details>
+            <details class="group py-6">
+              <summary
+                class="cursor-pointer text-lg font-medium focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                Will jobs keep running if I close the browser?
+              </summary>
+              <p class="mt-4 leading-8 text-muted">
+                Yes. Runs continue on the server, and their output is saved. Reopen a run to follow
+                its progress or view its history. Restarting Piped preserves history but does not
+                replay scripts.
+              </p>
+            </details>
+            <details class="group py-6">
+              <summary
+                class="cursor-pointer text-lg font-medium focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                Is there a hosted version?
+              </summary>
+              <p class="mt-4 leading-8 text-muted">
+                Piped is self-hosted. Install it on your own server and access it through the web
+                interface.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+      <section class="relative isolate overflow-hidden border-t border-border">
+        <div
+          aria-hidden="true"
+          class="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_100%,#b5e54315,transparent_65%)]"
+        ></div>
+        <div class="mx-auto max-w-4xl px-6 py-20 text-center lg:py-28">
+          <p class="font-mono text-sm text-accent">GET STARTED</p>
+          <h2 class="mt-5 text-4xl font-medium tracking-tight sm:text-6xl">Install Piped</h2>
+          <p class="mx-auto mt-6 max-w-lg text-lg leading-8 text-muted">
+            Follow the installation guide to set up Piped and run your first job.
+          </p>
+          <div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            <a
+              href="/piped/docs/"
+              class="inline-flex min-h-12 items-center justify-center rounded-lg bg-accent px-6 py-3 font-semibold text-page transition-colors hover:bg-[#c5ee64] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Installation guide
+            </a>
+            <a
+              href="https://github.com/dj0rdj3/piped/releases"
+              class="inline-flex min-h-12 items-center justify-center rounded-lg border border-border bg-white/3 px-6 py-3 font-medium text-white transition-colors hover:border-accent/50 hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Download Piped
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="border-t border-border">
+      <div
+        class="mx-auto flex max-w-7xl flex-col justify-between gap-8 px-6 py-10 sm:flex-row lg:px-10"
+      >
+        <div>
+          <a
+            href="/piped/"
+            aria-label="Piped home"
+            class="inline-flex items-center gap-3 rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            <span
+              class="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-page"
+              aria-hidden="true"
+            >
+              <svg
+                class="size-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="m5 6 6 6-6 6m9 0h6"></path>
+              </svg>
+            </span>
+            <span class="text-2xl font-semibold tracking-tight">piped</span>
+          </a>
+        </div>
+        <nav
+          aria-label="Footer navigation"
+          class="flex flex-wrap items-start gap-x-8 gap-y-4 text-sm text-muted"
+        >
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="/piped/docs/"
+          >
+            Documentation
+          </a>
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="https://github.com/dj0rdj3/piped/releases"
+          >
+            Releases
+          </a>
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="https://github.com/dj0rdj3/piped"
+          >
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

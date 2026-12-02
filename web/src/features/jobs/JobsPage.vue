@@ -191,7 +191,11 @@ async function start(job) {
     if (controller.signal.aborted) {
       return;
     }
-    startRequests.delete(key);
+    if (typeof result?.run?.id !== 'string' || !result.run.id || !Array.isArray(result.run.hosts)) {
+      throw new Error(
+        'The server returned an incomplete execution response. Retry to retrieve the existing run.',
+      );
+    }
     execution.value = { job, run: result.run };
     job.latest_run = {
       id: result.run.id,
@@ -199,6 +203,7 @@ async function start(job) {
       started_at: result.run.started_at,
     };
     rememberExecution({ runID: result.run.id, hostID: result.run.hosts[0]?.host_id });
+    startRequests.delete(key);
   } catch (err) {
     if (controller.signal.aborted) {
       return;

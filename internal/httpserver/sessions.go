@@ -38,7 +38,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, _ store.Actor) er
 	if err != nil {
 		return err
 	}
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure follows the validated HTTPS origin; plain HTTP is restricted to loopback.
 		Name:     s.cookieName,
 		Value:    token,
 		Path:     "/",
@@ -53,7 +53,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, _ store.Actor) er
 }
 
 func (s *Server) clearCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure follows the validated HTTPS origin; plain HTTP is restricted to loopback.
 		Name:     s.cookieName,
 		Path:     "/",
 		HttpOnly: true,

@@ -29,7 +29,7 @@ func (s *Store) beginAuthorized(ctx context.Context, actor Actor, scope string) 
 		return nil, err
 	}
 	if err := authorize(ctx, tx, actor, scope); err != nil {
-		tx.Rollback()
+		_ = tx.Rollback()
 		return nil, err
 	}
 	return &authorizedTransaction{transaction: tx}, nil

@@ -14,6 +14,54 @@ const job = {
   schedule: { cron: '0 2 * * *', enabled: true },
 };
 
+for (const response of [null, {}, { run: { id: 7, hosts: [] } }, { run: { id: 'run-one' } }]) {
+  test(`an incomplete run acknowledgement preserves the admission identity: ${JSON.stringify(response)}`, async (t) => {
+    const writes = [];
+    let acknowledge = false;
+    const target = { ...job };
+    const fixture = await mountComponent('features/jobs/JobsPage.vue', {
+      props: { currentUserId: 1 },
+      browser: { setInterval: () => 1, clearInterval() {} },
+      request(path, options = {}) {
+        if (options.method === 'POST') {
+          assert.equal(path, '/jobs/job-one/run');
+          assert.equal(options.body.version, 2);
+          writes.push(options.body.request_id);
+          return Promise.resolve(
+            acknowledge
+              ? {
+                  run: {
+                    id: 'already-admitted',
+                    status: 'running',
+                    started_at: 1,
+                    hosts: [{ host_id: host.id }],
+                  },
+                }
+              : response,
+          );
+        }
+        return Promise.resolve(path === '/hosts' ? { hosts: [host] } : { jobs: [target] });
+      },
+    });
+    t.onTestFinished(fixture.unmount);
+    await settle();
+    await fixture.state.start(target);
+    assert.equal(fixture.state.execution, null);
+    assert.match(fixture.state.actionError, /response/i);
+    acknowledge = true;
+    await fixture.state.start(target);
+    assert.equal(writes.length, 2);
+    assert.equal(typeof writes[0], 'string');
+    assert.ok(writes[0]);
+    assert.equal(
+      writes[1],
+      writes[0],
+      'retry must retrieve the same admission, never launch another',
+    );
+    assert.equal(fixture.state.execution.run.id, 'already-admitted');
+  });
+}
+
 test('job start retries retain one identity and successful starts clear it', async (t) => {
   const writes = [];
   let fail = true;

@@ -410,5 +410,5 @@ func (m *Manager) hostCall(ctx context.Context, module api.Module, requestPtr, r
 	if !memory.Write(responsePtr, encoded) {
 		return 0
 	}
-	return uint32(len(encoded))
+	return uint32(len(encoded)) // #nosec G115 -- The preceding checks bound responses to 256 KiB and guest capacity.
 }

@@ -62,6 +62,35 @@ func TestEnvExampleMatchesGeneratedAndRuntimeDefaults(t *testing.T) {
 	}
 }
 
+func TestDataDirectoryAndDatabaseOverrides(t *testing.T) {
+	for _, fixture := range []struct {
+		name, settings, directory, database string
+	}{
+		{"default", "", "/var/lib/piped", "/var/lib/piped/piped.db"},
+		{"empty directory", "PIPED_DATA_DIRECTORY=\n", "/var/lib/piped", "/var/lib/piped/piped.db"},
+		{"custom directory", "PIPED_DATA_DIRECTORY=/srv/piped\n", "/srv/piped", "/srv/piped/piped.db"},
+		{"empty file override", "PIPED_DATA_DIRECTORY=/srv/piped\nPIPED_DATABASE_PATH=\n", "/srv/piped", "/srv/piped/piped.db"},
+		{"file override first", "PIPED_DATABASE_PATH=/private/other.db\nPIPED_DATA_DIRECTORY=/srv/piped\n", "/srv/piped", "/private/other.db"},
+		{"directory first", "PIPED_DATA_DIRECTORY=/srv/piped\nPIPED_DATABASE_PATH=/private/other.db\n", "/srv/piped", "/private/other.db"},
+		{"relative file override", "PIPED_DATABASE_PATH=data/existing.db\n", "/var/lib/piped", "data/existing.db"},
+		{"relative directory", "PIPED_DATA_DIRECTORY=private/data\n", "private/data", "private/data/piped.db"},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), ".env")
+			if err := os.WriteFile(path, []byte(fixture.settings), 0600); err != nil {
+				t.Fatal(err)
+			}
+			configuration, err := LoadSettings(path)
+			if err != nil || configuration.DataDirectory != fixture.directory || configuration.DatabasePath != fixture.database {
+				t.Fatalf("incorrect path selection: %+v, %v", configuration, err)
+			}
+			if configuration.PluginDataDirectory != filepath.Join(fixture.directory, "plugin-data") || configuration.PluginDirectory != filepath.Join(fixture.directory, "plugins") || len(configuration.PluginApprovals) != 0 {
+				t.Fatal("plugin paths did not follow the data directory or gained automatic approvals")
+			}
+		})
+	}
+}
+
 func TestPluginSettingsRequireExplicitValidApprovals(t *testing.T) {
 	directory := t.TempDir()
 	path := filepath.Join(directory, ".env")
@@ -86,6 +115,27 @@ func TestPluginSettingsRequireExplicitValidApprovals(t *testing.T) {
 	}
 }
 
+func TestPluginPathsCanOverrideDefaultsOrBeDisabled(t *testing.T) {
+	for _, fixture := range []struct {
+		name, settings, packages, data string
+	}{
+		{"override", "PIPED_PLUGIN_DIRECTORY=/srv/packages\nPIPED_PLUGIN_DATA_DIRECTORY=/private/files\n", "/srv/packages", "/private/files"},
+		{"disabled", "PIPED_PLUGIN_DIRECTORY=\nPIPED_PLUGIN_DATA_DIRECTORY=\n", "", ""},
+		{"relative override", "PIPED_PLUGIN_DIRECTORY=packages\nPIPED_PLUGIN_DATA_DIRECTORY=files\n", "packages", "files"},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), ".env")
+			if err := os.WriteFile(path, []byte("PIPED_DATA_DIRECTORY=/srv/piped\n"+fixture.settings), 0600); err != nil {
+				t.Fatal(err)
+			}
+			configuration, err := LoadSettings(path)
+			if err != nil || configuration.PluginDirectory != fixture.packages || configuration.PluginDataDirectory != fixture.data || len(configuration.PluginApprovals) != 0 {
+				t.Fatalf("incorrect plugin path override or automatic approval: %+v, %v", configuration, err)
+			}
+		})
+	}
+}
+
 func TestSettingsDefaultsAndOptionalSetupKey(t *testing.T) {
 	t.Setenv("PIPED_LISTEN", "0.0.0.0:9999")
 	t.Setenv("PIPED_PUBLIC_URL", "http://untrusted.example")
@@ -96,7 +146,7 @@ func TestSettingsDefaultsAndOptionalSetupKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if configuration.DatabasePath != "data/piped.db" || configuration.ListenAddress != "127.0.0.1:8080" ||
+	if configuration.DatabasePath != "/var/lib/piped/piped.db" || configuration.ListenAddress != "127.0.0.1:8080" ||
 		configuration.PublicURL != "http://127.0.0.1:8080" || configuration.LogRetentionDays != 7 || configuration.Vault != nil {
 		t.Fatal("unexpected settings defaults or process-environment override")
 	}
@@ -129,7 +179,8 @@ func TestGeneratedConfigurationIncludesRuntimeDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, setting := range []string{
-		"PIPED_DATABASE_PATH=" + configuration.DatabasePath,
+		"PIPED_DATA_DIRECTORY=/var/lib/piped",
+		"PIPED_DATABASE_PATH=",
 		"PIPED_LISTEN=" + configuration.ListenAddress,
 		"PIPED_PUBLIC_URL=" + configuration.PublicURL,
 		"PIPED_TRUSTED_PROXIES=127.0.0.0/8",

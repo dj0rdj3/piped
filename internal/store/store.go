@@ -57,12 +57,12 @@ func Open(ctx context.Context, filename string) (*Store, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	f, err := os.OpenFile(abs, os.O_CREATE|os.O_RDWR, 0600)
+	f, err := os.OpenFile(abs, os.O_CREATE|os.O_RDWR, 0600) // #nosec G304 -- Operator-configured database in a verified private directory; existing non-regular files are rejected.
 	if err != nil {
 		return nil, err
 	}
 	if err := f.Chmod(0600); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	if err := f.Close(); err != nil {
@@ -88,7 +88,7 @@ func Open(ctx context.Context, filename string) (*Store, error) {
 	}
 	if err != nil {
 		if db != nil {
-			db.Close()
+			_ = db.Close()
 		}
 		return nil, err
 	}

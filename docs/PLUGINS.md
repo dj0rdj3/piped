@@ -16,8 +16,10 @@ PIPED_PLUGIN_DIRECTORY=/var/lib/piped/plugins
 PIPED_PLUGIN_APPROVALS=inventory@REPLACE_WITH_ARCHIVE_SHA256
 ```
 
-Both settings default to empty: no packages are loaded or executed. Set only the
-directory to inspect installed metadata on **Plugins** without executing code.
+The directory defaults to `/var/lib/piped/plugins`. Approvals default to empty, so
+packages do not execute until approved. A missing directory is treated as empty
+when no packages are approved. Installed metadata is visible on **Plugins** without
+executing package code. An empty directory setting disables loading.
 Approve an exact archive using `id@sha256`, with comma-separated entries for multiple
 plugins. `sha256sum inventory.piped-plugin` computes its fingerprint. The fingerprint
 pins code, capabilities, manifest and UI together; it is not an author signature.
@@ -187,8 +189,8 @@ For ordinary persistent data, configure a separate private writable directory:
 PIPED_PLUGIN_DATA_DIRECTORY=/var/lib/piped/plugin-data
 ```
 
-The default is empty. An enabled package declaring either storage capability
-requires this setting or startup fails. Piped creates private 0700 directories
+The default is `/var/lib/piped/plugin-data`. An empty value disables storage;
+an approved package declaring storage capabilities then prevents startup. Piped creates private 0700 directories
 `<data-directory>/<plugin-id>/` and 0600 files. Keep the package directory separate
 and read-only; Docker needs a separate writable persistent mount for plugin data.
 

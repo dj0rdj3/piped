@@ -1,6 +1,54 @@
 // Contract oracles stay independent; before/after strings only locate injected faults.
 export const faultCases = [
   {
+    name: 'sqlite-checkpoint-failure',
+    source: 'internal/store/sqlite_reclamation.go',
+    before:
+      'if err := r.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &frames, &checkpointed); err != nil {\n\t\treturn false, err',
+    after:
+      'if err := r.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &frames, &checkpointed); err != nil {\n\t\treturn false, nil',
+    package: './internal/store',
+    test: 'TestSQLiteCheckpointFailuresStopMaintenance',
+    oracle: 'REQUIREMENTS.md: storage failures cannot be reported as successful maintenance',
+  },
+  {
+    name: 'unreadable-success-response',
+    source: 'web/src/lib/api.js',
+    before: 'if (response.ok) {',
+    after: 'if (false) {',
+    file: 'tests/src/lib/api.test.js',
+    test: 'a successful 200 write with unreadable JSON cannot report a save',
+    oracle: 'API.md: a successful mutation must return its promised JSON acknowledgement',
+  },
+  {
+    name: 'incomplete-admission-identity',
+    source: 'web/src/features/jobs/JobsPage.vue',
+    before: "throw new Error(\n        'The server returned an incomplete execution response.",
+    after:
+      "startRequests.delete(key);\n      throw new Error(\n        'The server returned an incomplete execution response.",
+    file: 'tests/src/features/jobs/jobs.test.js',
+    test: 'an incomplete run acknowledgement preserves the admission identity',
+    oracle: 'REQUIREMENTS.md: an unknown admission outcome must retain its retry identity',
+  },
+  {
+    name: 'website-setup-method-isolation',
+    source: 'web/site/setup.js',
+    before: 'panels[tabIndex].hidden = !selected;',
+    after: 'panels[tabIndex].hidden = false;',
+    file: 'tests/src/site/setup.test.js',
+    test: 'setup defaults to Binary and clicking either tab changes the visible guide and bookmark',
+    oracle: 'REQUIREMENTS.md: setup tabs show only the selected installation method',
+  },
+  {
+    name: 'website-preview-file-isolation',
+    source: 'web/site.vite.config.js',
+    before: "fs: { allow: [resolve(webDirectory, 'site')] }",
+    after: "fs: { allow: [resolve(webDirectory, '..')] }",
+    file: 'tests/site/site.test.js',
+    test: 'the live server serves website assets and rejects private files outside the site',
+    oracle: 'REQUIREMENTS.md: website previews cannot serve private project files outside the site',
+  },
+  {
     name: 'notification-wrapper-disclosure',
     source: 'internal/httpserver/notifications.go',
     before: `case errors.Is(err, notifications.ErrInput), errors.Is(err, store.ErrNotificationType), errors.Is(err, store.ErrNotificationSecret):

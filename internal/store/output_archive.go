@@ -56,7 +56,7 @@ func (s *Store) compressOutputBlock(ctx context.Context, runID, hostID string) (
 	for rows.Next() {
 		var chunk OutputChunk
 		if err := rows.Scan(&chunk.ID, &chunk.Data); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return false, err
 		}
 		chunks = append(chunks, chunk)
@@ -135,8 +135,8 @@ func writeOutputBlock(destination io.Writer, chunks []OutputChunk) error {
 			return errors.New("invalid output archive chunk")
 		}
 		var header [12]byte
-		binary.BigEndian.PutUint64(header[:8], uint64(chunk.ID))
-		binary.BigEndian.PutUint32(header[8:], uint32(len(chunk.Data)))
+		binary.BigEndian.PutUint64(header[:8], uint64(chunk.ID))        // #nosec G115 -- The preceding monotonicity check requires a positive signed 64-bit ID.
+		binary.BigEndian.PutUint32(header[8:], uint32(len(chunk.Data))) // #nosec G115 -- The preceding framing check bounds chunk data to 1-4096 bytes.
 		if _, err := writer.Write(header[:]); err != nil {
 			return err
 		}
@@ -172,7 +172,7 @@ func decodeOutputBlock(data []byte, first, last int64) ([]OutputChunk, error) {
 		if err != nil {
 			return nil, err
 		}
-		id := int64(binary.BigEndian.Uint64(header[:8]))
+		id := int64(binary.BigEndian.Uint64(header[:8])) // #nosec G115 -- Values above MaxInt64 become negative and are rejected by the following positive monotonicity check before use.
 		size := binary.BigEndian.Uint32(header[8:])
 		if len(chunks) == archiveChunkLimit || id <= previous || id < first || id > last || size == 0 || size > 4096 {
 			return nil, errors.New("invalid output archive framing")

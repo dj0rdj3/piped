@@ -19,7 +19,7 @@ var (
 	usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,63}$`)
 )
 
-const passwordHashPrefix = "$argon2id$v=19$m=65536,t=3,p=1$"
+const passwordHashPrefix = "$argon2id$v=19$m=65536,t=3,p=1$" // #nosec G101 -- Public Argon2 format and fixed work parameters, not a credential.
 
 func NormalizeUsername(username string) (string, error) {
 	username = strings.ToLower(strings.TrimSpace(username))

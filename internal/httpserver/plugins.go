@@ -64,7 +64,7 @@ func (s *Server) pluginDocument(w http.ResponseWriter, r *http.Request, actor st
 	// The bridge is supplied by Piped, never loaded from a remote package URL.
 	configuration, _ := json.Marshal(map[string]string{"origin": s.config.Origin, "document": r.URL.EscapedPath()})
 	prefix := "<!doctype html><html><head><meta charset=\"utf-8\"><script data-piped=\"" + html.EscapeString(string(configuration)) + "\">" + pluginBridge + "</script></head><body>"
-	_, err = io.WriteString(w, prefix+string(document)+"</body></html>")
+	_, err = io.WriteString(w, prefix+string(document)+"</body></html>") // #nosec G705 -- Approved HTML runs only in a sandboxed opaque-origin frame with native network isolation.
 	return err
 }
 

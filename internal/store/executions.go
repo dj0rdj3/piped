@@ -86,7 +86,7 @@ func snapshotRun(ctx context.Context, tx writeTransaction, id string, job Job, t
 	for rows.Next() {
 		var c Connection
 		if err := rows.Scan(&c.Host.ID, &c.Host.Name, &c.Host.Address, &c.Host.Port, &c.Host.Username, &c.Host.CredentialID, &c.Host.RunAsSudo, &c.Password, &c.SudoPassword, &c.Credential); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return Run{}, nil, err
 		}
 		c.RunAsSudo = job.RunAsSudo && c.Host.RunAsSudo && c.Host.Username != "root"
@@ -94,7 +94,7 @@ func snapshotRun(ctx context.Context, tx writeTransaction, id string, job Job, t
 		count++
 	}
 	err = rows.Err()
-	rows.Close()
+	_ = rows.Close()
 	if err != nil {
 		return Run{}, nil, err
 	}
@@ -329,13 +329,13 @@ func (s *Store) beginRunOutput(ctx context.Context, actor Actor, runID, hostID s
 		return nil, err
 	}
 	if !validLookupID(runID) || !validLookupID(hostID) {
-		tx.Rollback()
+		_ = tx.Rollback()
 		return nil, ErrNotFound
 	}
 	var found int
 	err = tx.QueryRowContext(ctx, `SELECT 1 FROM run_hosts WHERE run_id = ? AND host_id = ?`, runID, hostID).Scan(&found)
 	if err != nil {
-		tx.Rollback()
+		_ = tx.Rollback()
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}

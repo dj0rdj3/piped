@@ -28,6 +28,37 @@ test('204 responses do not require a JSON body', async () => {
   assert.equal(await api('/auth/logout', { method: 'POST' }), null);
 });
 
+for (const status of [200, 201]) {
+  test(`a successful ${status} write with unreadable JSON cannot report a save`, async () => {
+    globalThis.fetch = async () =>
+      new Response('<html>private upstream details</html>', { status });
+    await assert.rejects(
+      api('/settings', { method: 'PUT', body: { terminal_font_size: 16 } }),
+      (error) =>
+        error instanceof ApiError &&
+        error.status === status &&
+        /response/i.test(error.message) &&
+        !error.message.includes('private upstream details'),
+    );
+  });
+}
+
+for (const status of [200, 401, 503]) {
+  test(`cancelling a ${status} response body preserves cancellation`, async () => {
+    const controller = new AbortController();
+    const stream = new globalThis.ReadableStream({
+      start(body) {
+        controller.signal.addEventListener('abort', () => body.error(controller.signal.reason));
+      },
+    });
+    globalThis.fetch = async () => new Response(stream, { status });
+    const pending = api('/users', { signal: controller.signal });
+    await Promise.resolve();
+    controller.abort();
+    await assert.rejects(pending, (error) => error.name === 'AbortError');
+  });
+}
+
 test('request cancellation keeps its abort error and signal', async () => {
   const controller = new AbortController();
   globalThis.fetch = async (_path, { signal }) => {

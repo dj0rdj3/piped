@@ -77,7 +77,7 @@ func New(ctx context.Context, db *store.Store, vault *secrets.Vault, logger *slo
 	initialized := false
 	defer func() {
 		if !initialized {
-			owner.Close()
+			_ = owner.Close()
 		}
 	}()
 	setup, stopSetup := context.WithTimeout(ctx, persistenceTimeout)
@@ -96,7 +96,7 @@ func New(ctx context.Context, db *store.Store, vault *secrets.Vault, logger *slo
 	}
 	if err != nil {
 		if reclaimer != nil {
-			reclaimer.Close()
+			_ = reclaimer.Close()
 		}
 		return nil, err
 	}
@@ -105,7 +105,7 @@ func New(ctx context.Context, db *store.Store, vault *secrets.Vault, logger *slo
 	stopRecovery()
 	if err != nil {
 		if reclaimer != nil {
-			reclaimer.Close()
+			_ = reclaimer.Close()
 		}
 		return nil, err
 	}

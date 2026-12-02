@@ -1,0 +1,1038 @@
+<!doctype html>
+<html
+  lang="en"
+  class="scheme-dark scroll-pt-8 motion-safe:scroll-smooth"
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta
+      name="referrer"
+      content="strict-origin-when-cross-origin"
+    />
+    <meta
+      name="theme-color"
+      content="#0b0d0a"
+    />
+    <title>Installation and deployment | Piped Docs</title>
+    <meta
+      name="description"
+      content="Install Piped on Linux or with Docker, run it as a systemd service, and configure HTTPS, backups, and upgrades."
+    />
+    <meta
+      name="robots"
+      content="index, follow"
+    />
+    <link
+      rel="canonical"
+      href="https://dj0rdj3.github.io/piped/docs/"
+    />
+    <meta
+      property="og:type"
+      content="website"
+    />
+    <meta
+      property="og:site_name"
+      content="Piped"
+    />
+    <meta
+      property="og:title"
+      content="Installation and deployment | Piped Docs"
+    />
+    <meta
+      property="og:description"
+      content="Install Piped on Linux or with Docker, run it as a systemd service, and configure HTTPS, backups, and upgrades."
+    />
+    <meta
+      property="og:url"
+      content="https://dj0rdj3.github.io/piped/docs/"
+    />
+    <meta
+      property="og:image"
+      content="https://dj0rdj3.github.io/piped/social.jpg"
+    />
+    <meta
+      property="og:image:alt"
+      content="Piped's Jobs page with SSH jobs, host targets, and schedules"
+    />
+    <meta
+      name="twitter:card"
+      content="summary_large_image"
+    />
+    <meta
+      name="twitter:title"
+      content="Installation and deployment | Piped Docs"
+    />
+    <meta
+      name="twitter:description"
+      content="Install Piped on Linux or with Docker, run it as a systemd service, and configure HTTPS, backups, and upgrades."
+    />
+    <meta
+      name="twitter:image"
+      content="https://dj0rdj3.github.io/piped/social.jpg"
+    />
+    <link
+      rel="icon"
+      href="/favicon.svg"
+      type="image/svg+xml"
+    />
+    <link
+      rel="stylesheet"
+      href="/style.css"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Installation and deployment | Piped Docs",
+        "description": "Install Piped on Linux or with Docker, run it as a systemd service, and configure HTTPS, backups, and upgrades.",
+        "url": "https://dj0rdj3.github.io/piped/docs/",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "Piped",
+          "url": "https://dj0rdj3.github.io/piped/"
+        }
+      }
+    </script>
+    <script
+      type="module"
+      src="/copy.js"
+    ></script>
+    <script
+      type="module"
+      src="/setup.js"
+    ></script>
+  </head>
+  <body
+    class="bg-page font-sans text-[#eef1e9] antialiased selection:bg-accent/25 selection:text-white"
+  >
+    <a
+      href="#main"
+      class="sr-only z-50 rounded bg-accent p-3 text-page focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+    >
+      Skip to content
+    </a>
+    <header class="relative z-20 border-b border-border bg-page/95">
+      <div class="mx-auto flex min-h-22 max-w-7xl items-center justify-between gap-6 px-6 lg:px-10">
+        <a
+          href="/piped/"
+          class="flex items-center gap-3 rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          aria-label="Piped home"
+        >
+          <span
+            class="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-page"
+            aria-hidden="true"
+          >
+            <svg
+              class="size-6"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="m5 6 6 6-6 6m9 0h6"></path>
+            </svg>
+          </span>
+          <span class="text-2xl font-semibold tracking-tight">piped</span>
+        </a>
+        <nav
+          aria-label="Main navigation"
+          class="hidden items-center gap-8 text-sm font-medium text-muted md:flex"
+        >
+          <a
+            href="/piped/#features"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            Features
+          </a>
+          <a
+            href="/piped/docs/"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            Documentation
+          </a>
+          <a
+            href="https://github.com/dj0rdj3/piped"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            GitHub
+          </a>
+        </nav>
+        <a
+          href="/piped/docs/"
+          class="hidden rounded-lg border border-border px-5 py-2.5 text-sm font-semibold transition-colors hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-accent md:inline-flex"
+        >
+          Get started
+        </a>
+        <details class="group relative md:hidden">
+          <summary
+            class="cursor-pointer rounded border border-border px-4 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            Menu
+          </summary>
+          <nav
+            aria-label="Mobile navigation"
+            class="absolute right-0 top-12 grid w-64 gap-5 rounded-xl border border-border bg-panel p-6 shadow-2xl"
+          >
+            <a
+              href="/piped/#features"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Features
+            </a>
+            <a
+              href="/piped/docs/"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Documentation
+            </a>
+            <a
+              href="https://github.com/dj0rdj3/piped"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              GitHub
+            </a>
+          </nav>
+        </details>
+      </div>
+    </header>
+    <main
+      id="main"
+      class="mx-auto grid max-w-7xl gap-12 px-6 py-10 lg:grid-cols-[13rem_minmax(0,1fr)] lg:px-10 lg:py-14 xl:grid-cols-[13rem_minmax(0,1fr)_10rem]"
+    >
+      <aside class="min-w-0">
+        <details class="rounded-xl border border-border p-4 lg:hidden">
+          <summary
+            class="cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            Browse documentation
+          </summary>
+          <nav
+            aria-label="Mobile documentation"
+            class="mt-5"
+          >
+            <p class="mb-4 px-4 font-mono text-xs tracking-widest text-muted uppercase">
+              Documentation
+            </p>
+            <div class="grid gap-1 sm:grid-cols-2 lg:grid-cols-1">
+              <a
+                href="/piped/docs/"
+                aria-current="page"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent bg-accent/10 text-accent"
+              >
+                Installation
+              </a>
+              <a
+                href="/piped/docs/hosts/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Hosts and credentials
+              </a>
+              <a
+                href="/piped/docs/jobs/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Jobs and schedules
+              </a>
+
+              <a
+                href="/piped/docs/configuration/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Configuration
+              </a>
+              <a
+                href="/piped/docs/api/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                API
+              </a>
+              <a
+                href="/piped/docs/plugins/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Plugins
+              </a>
+            </div>
+            <a
+              href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md"
+              class="mt-7 block px-4 text-sm rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent text-muted"
+            >
+              View source
+            </a>
+          </nav>
+        </details>
+        <nav
+          aria-label="Documentation"
+          class="hidden lg:sticky lg:top-8 lg:block"
+        >
+          <p class="mb-4 px-4 font-mono text-xs tracking-widest text-muted uppercase">
+            Documentation
+          </p>
+          <div class="grid gap-1 sm:grid-cols-2 lg:grid-cols-1">
+            <a
+              href="/piped/docs/"
+              aria-current="page"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent bg-accent/10 text-accent"
+            >
+              Installation
+            </a>
+            <a
+              href="/piped/docs/hosts/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Hosts and credentials
+            </a>
+            <a
+              href="/piped/docs/jobs/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Jobs and schedules
+            </a>
+
+            <a
+              href="/piped/docs/configuration/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Configuration
+            </a>
+            <a
+              href="/piped/docs/api/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              API
+            </a>
+            <a
+              href="/piped/docs/plugins/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Plugins
+            </a>
+          </div>
+          <a
+            href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md"
+            class="mt-7 block px-4 text-sm rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent text-muted"
+          >
+            View source
+          </a>
+        </nav>
+      </aside>
+      <article
+        class="min-w-0 pb-12"
+        data-setup
+      >
+        <h1 class="text-4xl font-medium tracking-tight text-white sm:text-5xl">
+          Installation and deployment
+        </h1>
+        <p class="mt-6 text-lg leading-8 text-muted">
+          Install Piped on Linux or with Docker, run it as a service, and set up HTTPS and backups.
+        </p>
+        <div
+          hidden
+          data-setup-tabs
+          role="tablist"
+          aria-label="Installation method"
+          class="mt-8 flex gap-6 border-b border-border"
+        >
+          <button
+            id="setup-tab-binary"
+            type="button"
+            role="tab"
+            aria-controls="setup-binary"
+            aria-selected="true"
+            class="-mb-px border-b-2 border-transparent px-1 py-3 text-base font-medium text-muted transition-colors hover:text-white aria-selected:border-accent aria-selected:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            Binary
+          </button>
+          <button
+            id="setup-tab-docker"
+            type="button"
+            role="tab"
+            aria-controls="docker"
+            aria-selected="false"
+            tabindex="-1"
+            class="-mb-px border-b-2 border-transparent px-1 py-3 text-base font-medium text-muted transition-colors hover:text-white aria-selected:border-accent aria-selected:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            Docker
+          </button>
+        </div>
+        <div
+          id="setup-binary"
+          data-setup-panel="binary"
+          class="scroll-mt-8"
+        >
+          <section
+            id="before-you-start"
+            class="mt-12 scroll-mt-8"
+          >
+            <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Requirements</h2>
+            <p class="my-4 text-base leading-8 text-muted">
+              You need a Linux machine (x86_64 or ARM64) with
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >curl</code
+              >
+              and
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >sha256sum</code
+              >
+              installed, plus SSH access to the servers you want to manage.
+            </p>
+            <p class="my-4 text-base leading-8 text-muted">
+              These commands install the latest beta release.
+            </p>
+          </section>
+          <section
+            id="install"
+            class="mt-12 scroll-mt-8"
+          >
+            <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Download Piped</h2>
+            <p class="my-4 text-base leading-8 text-muted">
+              Download Piped to
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >/usr/local/bin/piped</code
+              >. The command selects the right build for your machine.
+            </p>
+            <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+              <div
+                class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+              >
+                <span>bash</span>
+                <button
+                  hidden=""
+                  data-copy="download"
+                  type="button"
+                  aria-live="polite"
+                  class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre
+                class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+                tabindex="0"
+                aria-label="bash example"
+              ><code id="download">sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta3/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"</code></pre>
+            </div>
+            <p class="my-4 text-base leading-8 text-muted">
+              Piped keeps its configuration and database in
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >/var/lib/piped</code
+              >. You can start it from any directory.
+            </p>
+          </section>
+          <section
+            id="initialize"
+            class="mt-12 scroll-mt-8"
+          >
+            <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">
+              Create an account and start Piped
+            </h2>
+            <p class="my-4 text-base leading-8 text-muted">
+              Verify the download, create the data directory, and choose your first username and
+              password:
+            </p>
+            <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+              <div
+                class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+              >
+                <span>bash</span>
+                <button
+                  hidden=""
+                  data-copy="initialize-command"
+                  type="button"
+                  aria-live="polite"
+                  class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre
+                class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+                tabindex="0"
+                aria-label="bash example"
+              ><code id="initialize-command">curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta3/SHA256SUMS |
+  sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
+  sha256sum -c - &amp;&amp;
+sudo chmod 755 /usr/local/bin/piped &amp;&amp;
+sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /var/lib/piped &amp;&amp;
+piped keygen &amp;&amp;
+piped register &amp;&amp;
+piped</code></pre>
+            </div>
+            <p class="my-4 text-base leading-8 text-muted">
+              Open
+              <a
+                href="http://127.0.0.1:8080"
+                class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
+                ><code
+                  class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                  >http://127.0.0.1:8080</code
+                ></a
+              >
+              on the same machine and sign in with that account. Piped has no default credentials or
+              public signup.
+            </p>
+            <aside class="my-8 rounded-r-lg border-l-2 border-accent bg-accent/5 px-6 py-5">
+              <p class="font-semibold text-white">Existing installations</p>
+              <p class="mt-2 text-base leading-8 text-muted">
+                Already using Piped? Skip
+                <code
+                  class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                  >keygen</code
+                >
+                and
+                <code
+                  class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                  >register</code
+                >. Move your existing configuration and database together; keep the same encryption
+                key.
+              </p>
+            </aside>
+          </section>
+          <section
+            id="binary"
+            class="mt-12 scroll-mt-8"
+          >
+            <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">
+              Run as a system service
+            </h2>
+            <p class="my-4 text-base leading-8 text-muted">
+              Stop the foreground instance with
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >Ctrl+C</code
+              >. The system service runs as the dedicated
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >piped</code
+              >
+              account and starts at boot.
+            </p>
+            <p class="my-4 text-base leading-8 text-muted">
+              Create the service account and give it ownership of Piped's data:
+            </p>
+            <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+              <div
+                class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+              >
+                <span>bash</span>
+                <button
+                  hidden=""
+                  data-copy="systemd-setup"
+                  type="button"
+                  aria-live="polite"
+                  class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre
+                class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+                tabindex="0"
+                aria-label="bash example"
+              ><code id="systemd-setup">id piped &gt;/dev/null 2&gt;&amp;1 || sudo useradd --system --user-group --home-dir /var/lib/piped --shell /bin/false piped
+sudo chown -R piped:piped /var/lib/piped</code></pre>
+            </div>
+            <p class="my-4 text-base leading-8 text-muted">
+              Use
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >sudoedit /etc/systemd/system/piped.service</code
+              >
+              to create the system service:
+            </p>
+            <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+              <div
+                class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+              >
+                <span>ini</span>
+                <button
+                  hidden=""
+                  data-copy="systemd-unit"
+                  type="button"
+                  aria-live="polite"
+                  class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre
+                class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+                tabindex="0"
+                aria-label="ini example"
+              ><code id="systemd-unit">[Unit]
+Description=Piped SSH job runner
+After=network.target
+
+[Service]
+Type=exec
+User=piped
+Group=piped
+WorkingDirectory=/var/lib/piped
+ExecStart=/usr/local/bin/piped
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+            </div>
+            <p class="my-4 text-base leading-8 text-muted">Enable the service and start Piped:</p>
+            <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+              <div
+                class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+              >
+                <span>bash</span>
+                <button
+                  hidden=""
+                  data-copy="systemd-start"
+                  type="button"
+                  aria-live="polite"
+                  class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre
+                class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+                tabindex="0"
+                aria-label="bash example"
+              ><code id="systemd-start">sudo systemctl daemon-reload
+sudo systemctl enable --now piped</code></pre>
+            </div>
+            <p class="my-4 text-base leading-8 text-muted">
+              View logs with
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >sudo journalctl -u piped -f</code
+              >. Stop the service with
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >sudo systemctl stop piped</code
+              >
+              before replacing the binary.
+            </p>
+            <p class="my-4 text-base leading-8 text-muted">
+              For custom paths, update
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >ExecStart</code
+              >
+              and
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >WorkingDirectory</code
+              >, set
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >Environment=PIPED_ENV_FILE=/path/to/.env</code
+              >, and give the
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >piped</code
+              >
+              account access to the configuration and data.
+            </p>
+          </section>
+        </div>
+        <section
+          id="docker"
+          data-setup-panel="docker"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Docker</h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            You need a Linux machine (x86_64 or ARM64) with Docker Engine and SSH access to the
+            servers you want to manage. Create the data directory and generate the configuration.
+            The beta image follows the latest beta release. Skip
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >keygen</code
+            >
+            and
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >register</code
+            >
+            for an existing installation.
+          </p>
+          <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+            <div
+              class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+            >
+              <span>bash</span>
+              <button
+                hidden=""
+                data-copy="docker-init"
+                type="button"
+                aria-live="polite"
+                class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+              >
+                Copy
+              </button>
+            </div>
+            <pre
+              class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+              tabindex="0"
+              aria-label="bash example"
+            ><code id="docker-init">piped_image=ghcr.io/dj0rdj3/piped:beta
+docker pull "$piped_image"
+sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /var/lib/piped
+docker run --rm --user "$(id -u):$(id -g)" \
+  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
+  "$piped_image" keygen</code></pre>
+          </div>
+          <p class="my-4 text-base leading-8 text-muted">
+            Set your HTTPS address in
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >/var/lib/piped/.env</code
+            >, keeping the generated encryption key:
+          </p>
+          <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+            <div
+              class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+            >
+              <span>dotenv</span>
+              <button
+                hidden=""
+                data-copy="docker-env"
+                type="button"
+                aria-live="polite"
+                class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+              >
+                Copy
+              </button>
+            </div>
+            <pre
+              class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+              tabindex="0"
+              aria-label="dotenv example"
+            ><code id="docker-env">PIPED_LISTEN=0.0.0.0:8080
+PIPED_PUBLIC_URL=https://piped.example.com
+PIPED_TRUSTED_PROXIES=</code></pre>
+          </div>
+          <p class="my-4 text-base leading-8 text-muted">
+            Point your HTTPS reverse proxy at
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >http://127.0.0.1:8080</code
+            >. Forward the Host header and WebSocket upgrades. Leave
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_TRUSTED_PROXIES</code
+            >
+            empty unless you need forwarded client IPs; then list only your proxy peers.
+          </p>
+          <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+            <div
+              class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+            >
+              <span>bash</span>
+              <button
+                hidden=""
+                data-copy="docker-run"
+                type="button"
+                aria-live="polite"
+                class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+              >
+                Copy
+              </button>
+            </div>
+            <pre
+              class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+              tabindex="0"
+              aria-label="bash example"
+            ><code id="docker-run">docker run --rm -it --user "$(id -u):$(id -g)" \
+  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
+  "$piped_image" register
+
+docker run -d --name piped --restart unless-stopped \
+  --user "$(id -u):$(id -g)" \
+  --cap-drop ALL --security-opt no-new-privileges=true \
+  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
+  --mount type=bind,src=/etc/localtime,dst=/etc/localtime,readonly \
+  -p 127.0.0.1:8080:8080 "$piped_image"</code></pre>
+          </div>
+          <p class="my-4 text-base leading-8 text-muted">
+            Open your HTTPS address after starting the container. Configuration is read from
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >/var/lib/piped/.env</code
+            >. To mount a different file, select it with
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_ENV_FILE</code
+            >. The
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >/etc/localtime</code
+            >
+            mount uses the host timezone for cron; otherwise the image uses UTC.
+          </p>
+        </section>
+        <section
+          id="https"
+          class="mt-12 scroll-mt-8"
+        >
+          <span id="network"></span>
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">
+            HTTPS and reverse proxies
+          </h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            Use an HTTPS reverse proxy for network access and keep the backend listener private. Set
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_PUBLIC_URL</code
+            >
+            to the exact origin you use in the browser, without a path or trailing slash.
+          </p>
+          <ul
+            class="my-5 list-disc space-y-3 pl-5 text-base leading-8 text-muted marker:text-accent"
+          >
+            <li>Forward the original Host header, including its port.</li>
+            <li>Enable WebSocket upgrades so interactive terminals work.</li>
+            <li>Bind or publish the backend on loopback or a private network.</li>
+            <li>
+              If you use forwarded client IPs, trust only the reverse proxy's actual IP address or a
+              narrow CIDR.
+            </li>
+          </ul>
+          <p class="my-4 text-base leading-8 text-muted">
+            For the Linux binary, use
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_LISTEN=127.0.0.1:8080</code
+            >. In Docker, Piped listens on 0.0.0.0:8080 inside the container, with the port
+            published only on the host's loopback address.
+          </p>
+        </section>
+        <section
+          id="first-job"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Run your first job</h2>
+          <ul
+            class="my-5 list-disc space-y-3 pl-5 text-base leading-8 text-muted marker:text-accent"
+          >
+            <li>
+              Open
+              <strong class="text-white">Credentials</strong>
+              and generate or import an SSH key. Install its public key on the server using your
+              usual administration tools. You can also use a password for an individual host.
+            </li>
+            <li>
+              Open
+              <strong class="text-white">Hosts</strong>
+              and add the server address, SSH port, username, and authentication method.
+            </li>
+            <li>
+              Open
+              <strong class="text-white">Jobs</strong>
+              and create a job for that host. Start with a simple script such as
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone text-white"
+                >hostname; uptime</code
+              >
+              and leave the schedule paused.
+            </li>
+            <li>
+              Start the job. Check the SSH host-key fingerprint through a trusted channel before
+              approving it, then review the output.
+            </li>
+          </ul>
+          <p class="my-4 text-base leading-8 text-muted">
+            See
+            <a
+              href="/piped/docs/hosts/"
+              class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >hosts and credentials</a
+            >
+            and
+            <a
+              href="/piped/docs/jobs/"
+              class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >jobs and schedules</a
+            >
+            for more configuration options.
+          </p>
+        </section>
+
+        <section
+          id="backups"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Backups and restores</h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            Back up the database and its matching
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >.env</code
+            >
+            encryption key. Keep the key backup separately secured. If plugin file storage is
+            enabled, back up that directory as well. Encrypted values cannot be recovered without
+            the key.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            For SQLite, stop Piped and make sure no process is using the database. Then copy the
+            data directory, including any remaining WAL files. Do not copy only the main database
+            file while Piped is running. For other databases, use the vendor's consistent backup or
+            snapshot procedure.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Restore the database, its matching configuration and key, and the matching application
+            version. Check ownership and file permissions, then verify login and a simple SSH job.
+            Never generate a new encryption key over restored data.
+          </p>
+        </section>
+        <section
+          id="upgrades"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">
+            Upgrades and troubleshooting
+          </h2>
+          <ul
+            class="my-5 list-disc space-y-3 pl-5 text-base leading-8 text-muted marker:text-accent"
+          >
+            <li>
+              Take a verified backup and stop Piped before replacing the binary or container. Only
+              one instance can run jobs for a database.
+            </li>
+            <li>
+              Keep migration history and checksums unchanged. To restore an older binary, also
+              restore its matching database backup.
+            </li>
+            <li>
+              Use
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >/api/health</code
+              >
+              to check HTTP availability and
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >/api/ready</code
+              >
+              to check whether Piped is ready to run jobs.
+            </li>
+            <li>
+              Check disk space, memory, database connectivity, and service logs before retrying a
+              failed operation.
+            </li>
+          </ul>
+          <p class="my-4 text-base leading-8 text-muted">
+            The
+            <a
+              href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md"
+              class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >operations reference</a
+            >
+            covers recovery, shutdown, and storage troubleshooting.
+          </p>
+        </section>
+        <div class="mt-14 border-t border-border pt-6 text-sm text-muted">
+          <a
+            href="/piped/docs/"
+            class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
+            >Documentation</a
+          >
+          &#183;
+          <a
+            href="https://github.com/dj0rdj3/piped"
+            class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
+            >GitHub</a
+          >
+        </div>
+      </article>
+      <aside class="hidden xl:block">
+        <nav
+          aria-label="On this page"
+          class="sticky top-8"
+        >
+          <p class="mb-3 font-mono text-xs tracking-widest text-muted uppercase">On this page</p>
+
+          <a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            data-setup-for="binary"
+            href="#before-you-start"
+            >Requirements</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            data-setup-for="binary"
+            href="#install"
+            >Download Piped</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            data-setup-for="binary"
+            href="#initialize"
+            >Create an account and start Piped</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            data-setup-for="binary"
+            href="#binary"
+            >Run as a system service</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            data-setup-for="docker"
+            href="#docker"
+            >Docker</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            href="#https"
+            >HTTPS and reverse proxies</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            href="#first-job"
+            >Run your first job</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            href="#backups"
+            >Backups and restores</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            href="#upgrades"
+            >Upgrades and troubleshooting</a
+          >
+        </nav>
+      </aside>
+    </main>
+    <footer class="border-t border-border">
+      <div
+        class="mx-auto flex max-w-7xl flex-col justify-between gap-8 px-6 py-10 sm:flex-row lg:px-10"
+      >
+        <div>
+          <a
+            href="/piped/"
+            aria-label="Piped home"
+            class="inline-flex items-center gap-3 rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            <span
+              class="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-page"
+              aria-hidden="true"
+            >
+              <svg
+                class="size-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="m5 6 6 6-6 6m9 0h6"></path>
+              </svg>
+            </span>
+            <span class="text-2xl font-semibold tracking-tight">piped</span>
+          </a>
+        </div>
+        <nav
+          aria-label="Footer navigation"
+          class="flex flex-wrap items-start gap-x-8 gap-y-4 text-sm text-muted"
+        >
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="/piped/docs/"
+          >
+            Documentation
+          </a>
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="https://github.com/dj0rdj3/piped/releases"
+          >
+            Releases
+          </a>
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="https://github.com/dj0rdj3/piped"
+          >
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

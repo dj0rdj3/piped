@@ -15,6 +15,7 @@ import (
 
 func TestCLIValidationAndConfiguredRegistration(t *testing.T) {
 	t.Chdir(t.TempDir())
+	t.Setenv("PIPED_ENV_FILE", ".env")
 	for _, args := range [][]string{{"unknown"}, {"init-admin"}, {"serve", "extra"}, {"register", "extra"}} {
 		if err := run(args, strings.NewReader(""), &bytes.Buffer{}); err == nil {
 			t.Errorf("accepted %v", args)
@@ -58,6 +59,7 @@ func TestCLIValidationAndConfiguredRegistration(t *testing.T) {
 
 func TestKeygenAndRequiredDeploymentKey(t *testing.T) {
 	t.Chdir(t.TempDir())
+	t.Setenv("PIPED_ENV_FILE", ".env")
 	var output bytes.Buffer
 	if err := run(nil, strings.NewReader(""), &output); err == nil {
 		t.Fatal("server started without encryption key")

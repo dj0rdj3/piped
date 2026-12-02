@@ -16,6 +16,7 @@ WORKDIR /src
 ENV CGO_ENABLED=0
 COPY go.mod go.sum ./
 COPY scripts/govulncheck.version ./scripts/govulncheck.version
+COPY scripts/gosec.version scripts/check-gosec.sh ./scripts/
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
@@ -29,13 +30,16 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" \
     go build -buildvcs=false -trimpath -o /out/piped ./cmd/piped
-RUN mkdir -p /runtime/var/lib/piped/data /runtime/tmp \
+RUN mkdir -p /runtime/var/lib/piped /runtime/tmp \
     && chown -R 10001:10001 /runtime/var/lib/piped \
-    && chmod 0700 /runtime/var/lib/piped /runtime/var/lib/piped/data \
+    && chmod 0700 /runtime/var/lib/piped \
     && chmod 1777 /runtime/tmp
 
 # Make and the release workflow bypass this stage's cache for a fresh scan.
 FROM build AS checked
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    sh scripts/check-gosec.sh ./cmd/... ./internal/... ./pluginapi/... ./web
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     go run golang.org/x/vuln/cmd/govulncheck@$(cat scripts/govulncheck.version) -mode=binary /out/piped

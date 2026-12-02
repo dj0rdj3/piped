@@ -175,6 +175,7 @@ func TestTerminalFailuresDoNotReturnPasswordAndPreserveRestorationErrors(t *test
 func TestRegisterCommandUsesInteractiveTerminalAndConfiguredDatabase(t *testing.T) {
 	directory := t.TempDir()
 	t.Chdir(directory)
+	t.Setenv("PIPED_ENV_FILE", ".env")
 	if err := os.WriteFile(".env", []byte("PIPED_DATABASE_PATH=data/registered.db\n"), 0600); err != nil {
 		t.Fatal(err)
 	}

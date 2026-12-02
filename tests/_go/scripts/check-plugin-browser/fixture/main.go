@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"piped/internal/auth"
+	"piped/internal/credentials"
 	"piped/internal/httpserver"
 	"piped/internal/plugins"
 	"piped/internal/secrets"
@@ -139,6 +140,10 @@ func run() error {
 		return err
 	}
 	vault, _ := secrets.New(bytes.Repeat([]byte{41}, 32))
+	credentialService, err := credentials.New(ctx, db, vault)
+	if err != nil {
+		return err
+	}
 	manager, err := plugins.New(ctx, plugins.Config{Store: db, Vault: vault, DataDirectory: filepath.Join(directory, "plugin-data"), Directory: packages, Approvals: map[string]string{"browser-fixture": hex.EncodeToString(digest[:])}, Authorize: db.Authorize})
 	if err != nil {
 		return err
@@ -148,7 +153,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	app, err := httpserver.New(authentication, httpserver.Config{Listen: "127.0.0.1:9095", Origin: "http://127.0.0.1:9095", Development: true, Plugins: manager, Assets: assets})
+	app, err := httpserver.New(authentication, httpserver.Config{Listen: "127.0.0.1:9095", Origin: "http://127.0.0.1:9095", Development: true, Credentials: credentialService, Plugins: manager, Assets: assets})
 	if err != nil {
 		return err
 	}

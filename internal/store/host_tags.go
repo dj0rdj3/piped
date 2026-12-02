@@ -33,11 +33,11 @@ func (s *Store) initializeHostTags(ctx context.Context) error {
 		var host Host
 		var encoded string
 		if err := rows.Scan(&host.ID, &encoded); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
 		if err := json.Unmarshal([]byte(encoded), &host.Tags); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
 		hosts = append(hosts, host)

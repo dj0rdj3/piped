@@ -8,9 +8,9 @@ for builds/Docker commands and [API.md](../API.md) for integration contracts.
 1. Install a release binary or GHCR image using the [README](../README.md#install).
    Source builds use make build or the production Docker target with CGO disabled.
    Production artifacts must pass integration-exclusion and binary vulnerability checks.
-2. Use a persistent private working directory. Run piped keygen only for a new deployment,
+2. Use `/var/lib/piped` for persistent data and configuration. Run piped keygen only for a new deployment,
    piped register only before the first account, then piped with no runtime flags.
-3. Keep .env a regular 0600 file and SQLite's directory 0700. Retain the same working
+3. Keep .env a regular 0600 file and SQLite's directory 0700. Retain the same data
    directory and encryption key across restarts and upgrades. Do not print the key/DSN.
 4. Network access requires an HTTPS reverse proxy, its exact PIPED_PUBLIC_URL, preserved
    Host and WebSocket forwarding. Bind/publish the backend privately; trust only actual
@@ -24,30 +24,41 @@ for builds/Docker commands and [API.md](../API.md) for integration contracts.
 
 ## Binary installation
 
-For a new Linux installation with `curl` and `sha256sum` installed:
+Download the latest Linux beta release (x86_64 or ARM64):
 
 ```bash
-piped_arch=$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')
-mkdir -m 700 "$HOME/piped"
-cd "$HOME/piped"
-piped_release=https://github.com/dj0rdj3/piped/releases/latest/download
-curl -fLO "$piped_release/piped-$piped_arch"
-curl -fLO "$piped_release/SHA256SUMS"
-sha256sum --ignore-missing -c SHA256SUMS
-mv "piped-$piped_arch" piped
-chmod 700 piped
-./piped keygen
-./piped register
-./piped
+sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta3/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
 ```
 
-Always start from `$HOME/piped`. Configuration is in `.env`, and SQLite defaults
-to `data/piped.db`. Skip `keygen` and `register` for an initialized installation.
-The default URL follows GitHub's latest stable release. For beta binaries or a
-specific version, set `piped_release` to
-`https://github.com/dj0rdj3/piped/releases/download/TAG`, using the tag from
-[Releases](https://github.com/dj0rdj3/piped/releases). GitHub excludes prereleases
-from its [latest release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+Verify the download, then prepare the data directory and start Piped:
+
+```bash
+curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta3/SHA256SUMS |
+  sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
+  sha256sum -c - &&
+sudo chmod 755 /usr/local/bin/piped &&
+sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /var/lib/piped &&
+piped keygen &&
+piped register &&
+piped
+```
+
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in. Piped uses
+`/var/lib/piped/.env` and `/var/lib/piped/piped.db`, regardless of the working
+directory. For an existing installation, skip `keygen` and `register`.
+The binary and checksum links use the same beta release tag, `v1.0.0-beta3`.
+
+To use another configuration file, set `PIPED_ENV_FILE` before running any command:
+
+```bash
+PIPED_ENV_FILE=/srv/piped/.env piped
+```
+
+Set `PIPED_DATA_DIRECTORY` in that file to choose the data directory. SQLite uses
+`piped.db` in that directory unless `PIPED_DATABASE_PATH` selects another file. Plugin archive
+and storage paths remain configurable through `PIPED_PLUGIN_DIRECTORY` and
+`PIPED_PLUGIN_DATA_DIRECTORY`. Paths may be absolute or relative to the process's
+working directory; use absolute paths for services.
 
 For network access, set `PIPED_PUBLIC_URL` in `.env` to your exact HTTPS origin.
 Use a reverse proxy that preserves the Host header and forwards WebSocket
@@ -62,15 +73,15 @@ as your normal user with Docker access:
 ```bash
 piped_image=ghcr.io/dj0rdj3/piped:beta
 docker pull "$piped_image"
-mkdir -m 700 "$HOME/piped-data"
+sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /var/lib/piped
 docker run --rm --user "$(id -u):$(id -g)" \
-  --mount type=bind,src="$HOME/piped-data",dst=/var/lib/piped \
+  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
   "$piped_image" keygen
 ```
 
 ### Docker configuration
 
-Edit `$HOME/piped-data/.env`, preserving the generated encryption key:
+Edit `/var/lib/piped/.env`, preserving the generated encryption key:
 
 ```dotenv
 PIPED_LISTEN=0.0.0.0:8080
@@ -87,24 +98,33 @@ then trust only the actual proxy peer IP or a narrow CIDR.
 
 ```bash
 docker run --rm -it --user "$(id -u):$(id -g)" \
-  --mount type=bind,src="$HOME/piped-data",dst=/var/lib/piped \
+  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
   "$piped_image" register
 
 docker run -d --name piped --restart unless-stopped \
   --user "$(id -u):$(id -g)" \
   --cap-drop ALL --security-opt no-new-privileges=true \
-  --mount type=bind,src="$HOME/piped-data",dst=/var/lib/piped \
+  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
   --mount type=bind,src=/etc/localtime,dst=/etc/localtime,readonly \
   -p 127.0.0.1:8080:8080 "$piped_image"
 ```
 
-Open your HTTPS hostname. The bind mount preserves `.env` and `data/piped.db`;
-back up both. Settings are read from the mounted `.env`, not `--env-file` or
-container environment variables. The localtime mount uses the host timezone for
+Open your HTTPS hostname. The bind mount preserves `.env` and `piped.db`;
+back up both. Settings are read from `/var/lib/piped/.env`. `PIPED_ENV_FILE` can select another
+mounted file; other process environment variables do not override its settings. The localtime mount uses the host timezone for
 cron; without it the image uses UTC. Skip registration for an existing account.
 
-`:beta` follows the newest beta; use `:v1.0.0-beta1` to pin a version.
+`:beta` follows the latest beta release; `:latest` follows stable releases.
 Use `docker logs -f piped` for logs and `docker stop piped` to stop the service.
+
+## Move an existing installation
+
+Stop Piped before moving its files. Copy the existing `.env` and SQLite database,
+including any remaining `-wal` and `-shm` files, into `/var/lib/piped`. Keep the same
+encryption key and private permissions. Set `PIPED_DATABASE_PATH=/var/lib/piped/piped.db`
+in the moved configuration, then start `/usr/local/bin/piped`. Verify login and your
+saved records before removing the old copy. Piped never moves an existing database
+automatically. External databases keep their existing DSN.
 
 ## Remote host requirements
 
@@ -113,9 +133,15 @@ Remote hosts need Linux, SSH with PTY support, Bash, `stty`, `sleep`, `mktemp`,
 
 ## Run the binary on boot
 
-For the README's `$HOME/piped` installation on a Linux system with systemd,
-stop any foreground instance and run `mkdir -p ~/.config/systemd/user`.
-Save the following as `~/.config/systemd/user/piped.service`:
+After the binary installation, stop any foreground instance with Ctrl+C. Create the
+service account and give it ownership of Piped's data:
+
+```bash
+id piped >/dev/null 2>&1 || sudo useradd --system --user-group --home-dir /var/lib/piped --shell /bin/false piped
+sudo chown -R piped:piped /var/lib/piped
+```
+
+Use `sudoedit /etc/systemd/system/piped.service` to create this system service:
 
 ```ini
 [Unit]
@@ -123,28 +149,32 @@ Description=Piped SSH job runner
 After=network.target
 
 [Service]
-WorkingDirectory=%h/piped
-ExecStart=%h/piped/piped
+Type=exec
+User=piped
+Group=piped
+WorkingDirectory=/var/lib/piped
+ExecStart=/usr/local/bin/piped
 Restart=on-failure
 RestartSec=5
 UMask=0077
 NoNewPrivileges=true
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target
 ```
 
-Enable the service and allow it to run after logout and at boot:
+Enable the service and start Piped:
 
 ```bash
-systemctl --user daemon-reload
-systemctl --user enable --now piped
-sudo loginctl enable-linger "$USER"
+sudo systemctl daemon-reload
+sudo systemctl enable --now piped
 ```
 
-Use `journalctl --user -u piped -f` for logs and `systemctl --user stop piped`
-before replacing the binary. Docker's documented `--restart unless-stopped`
-handles container restarts when Docker starts.
+Use `sudo journalctl -u piped -f` for logs and `sudo systemctl stop piped` before
+replacing the binary. For custom paths, update `ExecStart` and `WorkingDirectory`,
+set `Environment=PIPED_ENV_FILE=/path/to/.env`, and give the `piped` account access
+to the configuration and data. Docker's `--restart unless-stopped` handles container
+restarts when Docker starts.
 
 ## Back up and restore
 

@@ -2,5 +2,11 @@
   "singleQuote": true,
   "printWidth": 100,
   "htmlWhitespaceSensitivity": "ignore",
-  "singleAttributePerLine": true
+  "singleAttributePerLine": true,
+  "overrides": [
+    {
+      "files": "site/**/*.html",
+      "options": { "htmlWhitespaceSensitivity": "css" }
+    }
+  ]
 }

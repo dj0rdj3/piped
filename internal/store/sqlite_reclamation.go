@@ -46,11 +46,11 @@ func (s *Store) NewSQLiteReclaimer(ctx context.Context) (*SQLiteReclaimer, error
 	}
 	if err == nil {
 		err = prepareSQLiteReclamation(ctx, conn)
-		conn.Close()
+		_ = conn.Close()
 	}
 	if err != nil {
 		if db != nil {
-			db.Close()
+			_ = db.Close()
 		}
 		return nil, err
 	}

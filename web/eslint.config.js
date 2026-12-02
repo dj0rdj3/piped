@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import vue from 'eslint-plugin-vue';
 
 export default [
-  { ignores: ['dist/**', 'node_modules/**', '.tooling-check-*/**'] },
+  { ignores: ['dist/**', 'dist-site/**', 'node_modules/**', '.tooling-check-*/**'] },
   js.configs.recommended,
   ...vue.configs['flat/recommended'],
   vue.configs['no-layout-rules'],

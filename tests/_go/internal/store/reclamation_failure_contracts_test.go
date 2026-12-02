@@ -6,9 +6,59 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
+
+func TestSQLiteCheckpointFailuresStopMaintenance(t *testing.T) {
+	for _, failed := range []string{"PASSIVE", "TRUNCATE"} {
+		t.Run(failed, func(t *testing.T) {
+			var checkpoints []string
+			reached := false
+			p := &protocolFixture{}
+			p.failure = func(query string) error {
+				for _, mode := range []string{"PASSIVE", "TRUNCATE"} {
+					if query == "PRAGMA wal_checkpoint("+mode+")" {
+						checkpoints = append(checkpoints, mode)
+						if mode == failed {
+							reached = true
+							return errInjectedStorage
+						}
+					}
+				}
+				return nil
+			}
+			p.response = func(query string) []driver.Value {
+				switch query {
+				case "PRAGMA freelist_count":
+					return []driver.Value{int64(0)}
+				case "PRAGMA wal_checkpoint(PASSIVE)":
+					return []driver.Value{int64(0), int64(7), int64(7)}
+				default:
+					t.Errorf("unexpected maintenance query: %s", query)
+					return nil
+				}
+			}
+			maintenance := sql.OpenDB(p)
+			defer maintenance.Close()
+			foreground := protocolStore(t, "sqlite", &protocolFixture{})
+			r := &SQLiteReclaimer{db: maintenance, foreground: foreground.db.DB}
+			// Test error propagation without depending on Step's short idle budget.
+			more, err := r.reclaim(context.Background())
+			if !reached || more || !errors.Is(err, errInjectedStorage) {
+				t.Fatal("checkpoint failure was skipped or reported as successful maintenance", reached, more, err)
+			}
+			want := []string{"PASSIVE"}
+			if failed == "TRUNCATE" {
+				want = append(want, "TRUNCATE")
+			}
+			if !reflect.DeepEqual(checkpoints, want) {
+				t.Fatal("maintenance continued after a checkpoint failure", checkpoints)
+			}
+		})
+	}
+}
 
 func TestSQLiteReclamationPreparationRejectsReadWriteAndModeFailures(t *testing.T) {
 	for _, phase := range []string{"read mode", "set mode", "verify mode", "mode unchanged", "success"} {

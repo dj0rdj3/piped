@@ -15,7 +15,7 @@ import (
 	"piped/internal/store"
 )
 
-const APIKeyPrefix = "piped_dev_"
+const APIKeyPrefix = "piped_dev_" // #nosec G101 -- Public token namespace; every issued token contains 256 random bits.
 const UserAPIKeyPrefix = "piped_key_"
 
 var ErrAPIKeyInput = errors.New("invalid API key settings")

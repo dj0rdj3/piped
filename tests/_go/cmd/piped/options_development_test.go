@@ -17,6 +17,7 @@ import (
 )
 
 func TestDevelopmentOverridesAreTemporary(t *testing.T) {
+	t.Setenv("PIPED_ENV_FILE", "/unused/system.env")
 	path := configurationFixture(t, "PIPED_DATABASE_PATH=private/production.db\n"+
 		"PIPED_LISTEN=0.0.0.0:9090\nPIPED_PUBLIC_URL=https://piped.example\n")
 	before, err := os.ReadFile(path)
@@ -61,6 +62,7 @@ func TestDevelopmentOverridesKeepLoopbackRestrictions(t *testing.T) {
 
 func TestDevelopmentSetupUsesEnvironmentDatabase(t *testing.T) {
 	t.Chdir(t.TempDir())
+	t.Setenv("PIPED_ENV_FILE", ".env")
 	database := filepath.Join("configured", "piped.db")
 	if err := os.WriteFile(".env", []byte("PIPED_DATABASE_PATH="+database+"\n"), 0600); err != nil {
 		t.Fatal(err)

@@ -16,6 +16,9 @@
 !web/**
 web/node_modules/
 web/dist/
+web/dist-site/
+web/site/
+web/site.vite.config.js
 **/.env
 **/.env.*
 **/*.db

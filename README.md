@@ -27,30 +27,32 @@ Run shell scripts on your servers over SSH from a web interface.
 ### Binary (Linux)
 
 ```bash
-mkdir -m 700 "$HOME/piped"
-cd "$HOME/piped"
-curl -fL -o piped "https://github.com/dj0rdj3/piped/releases/latest/download/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
-chmod 700 piped
-./piped keygen
-./piped register
-./piped
+sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta3/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
+curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta3/SHA256SUMS |
+  sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
+  sha256sum -c - &&
+sudo chmod 755 /usr/local/bin/piped &&
+sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /var/lib/piped &&
+piped keygen &&
+piped register &&
+piped
 ```
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080).
-Beta binaries: [Releases](https://github.com/dj0rdj3/piped/releases).
+Configuration: `/var/lib/piped/.env`. Database: `/var/lib/piped/piped.db`.
 
 ### Docker
 
 ```bash
-mkdir -m 700 "$HOME/piped-data"
-docker run --rm --user "$(id -u):$(id -g)" -v "$HOME/piped-data:/var/lib/piped" ghcr.io/dj0rdj3/piped:beta keygen
+sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /var/lib/piped
+docker run --rm --user "$(id -u):$(id -g)" -v "/var/lib/piped:/var/lib/piped" ghcr.io/dj0rdj3/piped:beta keygen
 ```
 
-Set the [HTTPS configuration](docs/OPERATIONS.md#docker-configuration) in `$HOME/piped-data/.env`, then run:
+Set the [HTTPS configuration](docs/OPERATIONS.md#docker-configuration) in `/var/lib/piped/.env`, then run:
 
 ```bash
-docker run --rm -it --user "$(id -u):$(id -g)" -v "$HOME/piped-data:/var/lib/piped" ghcr.io/dj0rdj3/piped:beta register
-docker run -d --name piped --restart unless-stopped --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges=true -v "$HOME/piped-data:/var/lib/piped" -v /etc/localtime:/etc/localtime:ro -p 127.0.0.1:8080:8080 ghcr.io/dj0rdj3/piped:beta
+docker run --rm -it --user "$(id -u):$(id -g)" -v "/var/lib/piped:/var/lib/piped" ghcr.io/dj0rdj3/piped:beta register
+docker run -d --name piped --restart unless-stopped --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges=true -v "/var/lib/piped:/var/lib/piped" -v /etc/localtime:/etc/localtime:ro -p 127.0.0.1:8080:8080 ghcr.io/dj0rdj3/piped:beta
 ```
 
 [Configuration, services, and upgrades](docs/OPERATIONS.md) &middot; [Build from source](DEV.md)

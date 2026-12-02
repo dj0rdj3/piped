@@ -24,7 +24,22 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
     }
     throw new ApiError('Could not reach the server. Check your connection and try again.', 0);
   }
-  const payload = response.status === 204 ? null : await response.json().catch(() => null);
+  let payload = null;
+  if (response.status !== 204) {
+    try {
+      payload = await response.json();
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
+      if (response.ok) {
+        throw new ApiError(
+          'The server returned an unreadable response. Please try again.',
+          response.status,
+        );
+      }
+    }
+  }
   if (!response.ok) {
     throw new ApiError(
       payload?.error || 'The request could not be completed. Please try again.',

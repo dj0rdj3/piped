@@ -39,6 +39,7 @@ func startupConfiguration(t *testing.T) string {
 	database := filepath.Join(t.TempDir(), "private", "piped.db")
 	path := configurationFixture(t, "PIPED_DATABASE_PATH="+database+"\nPIPED_LISTEN="+address+"\nPIPED_PUBLIC_URL=http://"+address+"\n")
 	t.Chdir(filepath.Dir(path))
+	t.Setenv("PIPED_ENV_FILE", path)
 	return address
 }
 

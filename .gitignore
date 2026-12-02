@@ -26,6 +26,7 @@ go.work.sum
 
 node_modules/
 dist/
+web/dist-site/
 .tools/
 .cache/
 bin/

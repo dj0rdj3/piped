@@ -230,20 +230,14 @@ async function testBrowser(mode) {
     }
     await fetch(`${origin}/fixture/stats?reset=1`);
     await browser.navigate('/login');
-    assert.equal(
-      await browser.evaluate(async () => {
-        const response = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Piped-Request': '1' },
-          body: JSON.stringify({
-            username: 'browser-check',
-            password: 'plugin-browser-test-password',
-          }),
-        });
-        return response.status;
-      }),
-      200,
+    await fill(browser, '#username', 'browser-check');
+    await fill(browser, '#password', 'plugin-browser-test-password');
+    await clickButton(browser, 'Sign in');
+    await until(
+      () => browser.evaluate(() => !!document.querySelector('[aria-label="User menu"]')),
+      'authenticated application',
     );
+    const credentials = await testCredentials(browser, mode);
     await browser.navigate('/plugins');
     await clickButton(browser, 'Open');
     if (enabled) {
@@ -285,6 +279,17 @@ async function testBrowser(mode) {
     assert.deepEqual(browser.errors, [], 'uncaught browser errors');
     const storage = await testPluginStorage(browser);
     assert.deepEqual(browser.errors, [], 'secret/storage controls must not throw browser errors');
+    await clickControl(browser, 'User menu');
+    await clickButton(browser, 'Logout');
+    await until(
+      () => browser.evaluate(() => !!document.querySelector('#signin-title')),
+      'logout returns to sign in',
+    );
+    assert.equal(
+      await browser.evaluate(async () => (await fetch('/api/auth/me')).status),
+      401,
+      'logout revokes the browser session',
+    );
     return {
       version,
       flags,
@@ -293,6 +298,8 @@ async function testBrowser(mode) {
       report: browser.reports[0],
       observed,
       storage,
+      credentials,
+      logoutRevoked: true,
     };
   } catch (error) {
     console.error(browser?.logs);
@@ -302,6 +309,89 @@ async function testBrowser(mode) {
     browser?.close();
     await terminate(process);
   }
+}
+
+async function fill(browser, selector, value) {
+  await until(
+    () =>
+      browser.evaluate(
+        (selector, value) => {
+          const input = document.querySelector(selector);
+          if (!input || input.disabled) {
+            return false;
+          }
+          input.value = value;
+          input.dispatchEvent(new window.Event('input', { bubbles: true }));
+          return true;
+        },
+        selector,
+        value,
+      ),
+    `input: ${selector}`,
+  );
+}
+
+async function clickControl(browser, label) {
+  await until(
+    () =>
+      browser.evaluate((label) => {
+        const control = [...document.querySelectorAll('button')].find(
+          (item) => item.getAttribute('aria-label') === label,
+        );
+        if (!control || control.disabled) {
+          return false;
+        }
+        control.click();
+        return true;
+      }, label),
+    `control: ${label}`,
+  );
+}
+
+async function testCredentials(browser, mode) {
+  const name = `Browser key ${mode}`;
+  const renamed = `${name} renamed`;
+  await browser.navigate('/credentials');
+  await clickButton(browser, 'Generate key');
+  await fill(browser, '#credential-name', name);
+  // The dialog and toolbar share this label; submit the actual form.
+  await browser.evaluate(() => document.querySelector('dialog form').requestSubmit());
+  await until(
+    () => browser.evaluate(() => !!document.querySelector('#credential-public-key')),
+    'generated public key',
+  );
+  const publicKey = await browser.evaluate(
+    () => document.querySelector('#credential-public-key').value,
+  );
+  assert.match(publicKey, /^ssh-ed25519 [A-Za-z0-9+/=]+ /);
+  assert.equal(
+    await browser.evaluate(() => document.body.textContent.includes('PRIVATE KEY')),
+    false,
+    'private material must never appear in the page',
+  );
+  await clickButton(browser, 'Close');
+  await clickControl(browser, `Rename ${name}`);
+  await fill(browser, '#credential-name', renamed);
+  await clickButton(browser, 'Save name');
+  await clickControl(browser, `Show public key for ${renamed}`);
+  assert.equal(
+    await browser.evaluate(() => document.querySelector('#credential-public-key').value),
+    publicKey,
+    'renaming preserves the SSH identity',
+  );
+  await clickButton(browser, 'Close');
+  await clickControl(browser, `Remove ${renamed}`);
+  await clickButton(browser, 'Remove credential');
+  await until(
+    () => browser.evaluate(() => !document.querySelector('dialog')),
+    'credential deletion completes',
+  );
+  await browser.navigate('/credentials');
+  await until(
+    () => browser.evaluate(() => document.body.textContent.includes('No SSH keys.')),
+    'deleted credential stays absent after reload',
+  );
+  return { generated: true, publicIdentityPreserved: true, deletedAfterReload: true };
 }
 
 async function testPluginStorage(browser) {

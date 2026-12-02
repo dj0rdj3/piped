@@ -40,7 +40,7 @@ func run(arguments []string) error {
 		return err
 	}
 	defer os.RemoveAll(directory)
-	command := exec.Command("go", arguments...)
+	command := exec.Command("go", arguments...) // #nosec G204 G702 -- Explicit operator Go arguments are passed as argv to a fixed executable, without a shell.
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if sourceTree {
 		// Source analyzers that open files themselves cannot read Go build overlays.
@@ -111,14 +111,14 @@ func scanSourceTree(root, destination string, replacements map[string]string) er
 }
 
 func copySource(source, target string) error {
-	data, err := os.ReadFile(source)
+	data, err := os.ReadFile(source) // #nosec G304 -- Source paths come from checked regular build inputs and the trusted test overlay.
 	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 		return err
 	}
-	return os.WriteFile(target, data, 0600)
+	return os.WriteFile(target, data, 0600) // #nosec G703 -- Targets are derived from root-relative build paths inside the newly created scan directory.
 }
 
 func testOverlay(root string) (map[string]string, error) {

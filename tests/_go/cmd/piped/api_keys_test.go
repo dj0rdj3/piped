@@ -19,6 +19,7 @@ import (
 )
 
 func TestAPIKeyCommandDefaultsAndValidation(t *testing.T) {
+	t.Setenv("PIPED_ENV_FILE", filepath.Join(t.TempDir(), "fixture.env"))
 	database := filepath.Join(t.TempDir(), "data", "piped.db")
 	var output bytes.Buffer
 	if err := run([]string{"init-admin", "--db", database, "--username", "admin", "--password-stdin"}, strings.NewReader("test-admin-password\n"), &output); err != nil {
@@ -54,6 +55,7 @@ func TestAPIKeyCommandDefaultsAndValidation(t *testing.T) {
 }
 
 func TestAPIKeyAutomationCanIssueAndRevokeWithoutBrowser(t *testing.T) {
+	t.Setenv("PIPED_ENV_FILE", filepath.Join(t.TempDir(), "fixture.env"))
 	database := filepath.Join(t.TempDir(), "data", "piped.db")
 	var output bytes.Buffer
 	if err := run([]string{"init-admin", "--db", database, "--username", "agent", "--password-stdin"}, strings.NewReader("test-admin-password\n"), &output); err != nil {
@@ -108,6 +110,7 @@ func (w *capturedFailedOutput) Write(data []byte) (int, error) {
 }
 
 func TestAPIKeyFailedOutputRevokesCommittedKey(t *testing.T) {
+	t.Setenv("PIPED_ENV_FILE", filepath.Join(t.TempDir(), "fixture.env"))
 	database := filepath.Join(t.TempDir(), "data", "piped.db")
 	if err := run([]string{"init-admin", "--db", database, "--password-stdin"}, strings.NewReader("fixture-password\n"), &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
@@ -136,6 +139,7 @@ func TestAPIKeyFailedOutputRevokesCommittedKey(t *testing.T) {
 }
 
 func TestInitAdminOutputFailureDoesNotHideOrUndoCreation(t *testing.T) {
+	t.Setenv("PIPED_ENV_FILE", filepath.Join(t.TempDir(), "fixture.env"))
 	database := filepath.Join(t.TempDir(), "data", "piped.db")
 	err := run([]string{"init-admin", "--db", database, "--password-stdin"}, strings.NewReader("fixture-password\n"), failedOutput{io.ErrClosedPipe})
 	if !errors.Is(err, io.ErrClosedPipe) {
@@ -153,6 +157,7 @@ func TestInitAdminOutputFailureDoesNotHideOrUndoCreation(t *testing.T) {
 }
 
 func TestAdministratorInputFailuresCreateNoAccount(t *testing.T) {
+	t.Setenv("PIPED_ENV_FILE", filepath.Join(t.TempDir(), "fixture.env"))
 	for _, scenario := range []string{"reader failure", "oversized input", "weak password"} {
 		t.Run(scenario, func(t *testing.T) {
 			database := filepath.Join(t.TempDir(), "private", "piped.db")
@@ -184,6 +189,7 @@ type failingPasswordReader struct{}
 func (failingPasswordReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
 func TestCLIKeyWriteFailureDoesNotIssueAuthorityAndPlainRevocationWorks(t *testing.T) {
+	t.Setenv("PIPED_ENV_FILE", filepath.Join(t.TempDir(), "fixture.env"))
 	database := filepath.Join(t.TempDir(), "private", "piped.db")
 	if err := run([]string{"init-admin", "--db", database, "--username", "admin", "--password-stdin"}, strings.NewReader("fixture-admin-password"), io.Discard); err != nil {
 		t.Fatal(err)

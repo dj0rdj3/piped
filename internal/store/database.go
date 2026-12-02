@@ -47,7 +47,7 @@ func OpenDatabase(ctx context.Context, config Config) (*Store, error) {
 	db.SetConnMaxLifetime(5 * time.Minute)
 	s := &Store{db: &database{DB: db, dialect: config.Driver}}
 	if err := s.initialize(ctx); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
 	return s, nil
@@ -118,13 +118,13 @@ func (d *database) BeginTx(ctx context.Context, options *sql.TxOptions) (*transa
 	if d.adapter().writerLock {
 		var id int
 		if err := tx.QueryRowContext(ctx, "SELECT id FROM store_lock WHERE id = 1 FOR UPDATE").Scan(&id); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback()
 			return nil, err
 		}
 	}
 	wrapped := &transaction{Tx: tx, database: d}
 	if err := authorizeExecutionOwner(ctx, wrapped); err != nil {
-		tx.Rollback()
+		_ = tx.Rollback()
 		return nil, err
 	}
 	return wrapped, nil

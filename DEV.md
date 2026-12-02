@@ -37,16 +37,22 @@ export PATH="$PWD/.tools/go/bin:$PWD/.tools/node/bin:$PATH"
 
 ## Run locally
 
-For a fresh checkout, initialize the configuration and first account from the
-repository root:
+For a new checkout, build and create a local configuration:
 
 ```bash
 make build
-./bin/piped keygen
-./bin/piped register
+PIPED_ENV_FILE="$PWD/.env" ./bin/piped keygen
 ```
 
-Skip `keygen` if `.env` already exists, and `register` if an account already exists.
+In `.env`, set `PIPED_DATA_DIRECTORY` to the absolute path of the checkout's `data`
+directory. Leave `PIPED_DATABASE_PATH` empty to use `piped.db` in that directory.
+Create the first account:
+
+```bash
+PIPED_ENV_FILE="$PWD/.env" ./bin/piped register
+```
+
+Skip `keygen` if the checkout `.env` already exists, and `register` if an account already exists.
 Stop any server using port 8080, then run these in separate terminals:
 
 ```bash
@@ -60,45 +66,91 @@ make web-dev
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173), using `127.0.0.1` rather than
 `localhost`. Vite proxies `/api/` requests and terminal traffic to the backend on port 8080;
 page URLs such as `/api-keys` are served by Vite.
-Development uses the existing `.env`, database, and accounts. Tests use temporary fixtures.
+`make dev` explicitly selects the checkout's `.env`, which uses a custom
+`PIPED_DATA_DIRECTORY` for existing local data and accounts. The installed defaults
+remain `/var/lib/piped/.env` and `/var/lib/piped/piped.db`. Set `PIPED_ENV_FILE` to
+choose another configuration file; an explicit `PIPED_DATABASE_PATH` takes precedence
+over the data directory. Tests always use temporary fixtures with explicit paths.
 
 For a standalone development server, run `make build-dev`, then
-`./bin/piped-dev --development`. See `./bin/piped-dev --help` for temporary listener,
+`PIPED_ENV_FILE="$PWD/.env" ./bin/piped-dev --development`. See `./bin/piped-dev --help` for temporary listener,
 public URL, database, and env-file overrides, and `init-admin --help` for fixture accounts.
 Production and development builds use `CGO_ENABLED=0`; only race tests enable CGO.
 
 For local plugin packaging, the WASI SDK and isolated UI contract, see
 [Plugin API 1](docs/PLUGINS.md). No plugins are bundled or enabled by default.
 
+To install a source build, run `make install` with permission to write to
+`/usr/local/bin` (or run `make build` followed by `sudo install -m 755 bin/piped
+/usr/local/bin/piped`). `PIPED_BIN_PATH` changes the installation destination.
+Build artifacts stay in the repository's `bin` directory.
+
+## Project website
+
+The separate landing page and docs use static HTML, Tailwind, and optional clipboard
+JavaScript in `web/site/`, sharing the locked frontend dependencies. Run
+`npm --prefix web run site:dev` for live updates at
+[http://127.0.0.1:5174/piped/](http://127.0.0.1:5174/piped/). It needs no backend,
+database, or application credentials. The loopback development server permits Vite's
+live-update styles/socket; deployable HTML retains the strict static content policy.
+Preview file access is limited to `web/site/`. Screenshot assets show the actual app
+with isolated temporary sample records; refresh them without exposing deployment data.
+
+`make site` builds only `web/dist-site/`; `make site-preview` serves that production
+output at [http://127.0.0.1:4174/piped/](http://127.0.0.1:4174/piped/).
+`npm --prefix web test -- tests/site tests/src/site` checks documentation links,
+metadata, security boundaries, clipboard behavior, and the Pages build. These tests
+also run in the normal suite; website JavaScript is included in coverage inventory.
+
+Every push to `main` builds and deploys the matching website to GitHub Pages.
+Keep the website and documentation aligned with other published project updates,
+and update installation links when publishing a new release. Release and website
+deployments may run in parallel. For a manual build-only check, run **Website**
+with its publishing input unchecked; enable that input to deploy manually.
+Use **GitHub Actions** in the repository's Pages publishing settings and allow
+`main` in the `github-pages` environment's deployment branch policy.
+The workflow uploads only `web/dist-site/` and grants Pages/OIDC write permissions
+only to its gated deployment job. No GitHub settings are changed by local commands.
+
+The canonical URL and `/piped/` base are fixed to this repository's project-site URL.
+Update the Vite base, HTML metadata/navigation, sitemap, and tests together before
+changing domains or repository paths. Submit the deployed sitemap through Search
+Console if desired; a project-site `robots.txt` is below the origin root and cannot
+control origin-wide crawler rules.
+
 ## Commands
 
 Run Make commands from the repository root.
 
-| Command                     | Purpose                                                                |
-| --------------------------- | ---------------------------------------------------------------------- |
-| `make setup`                | Install tools and project dependencies.                                |
-| `make dev`                  | Start the development Go backend for Vite.                             |
-| `make web-dev`              | Start Vite with frontend hot reload.                                   |
-| `make build`                | Build `bin/piped` with the production frontend embedded.               |
-| `make build-dev`            | Build `bin/piped-dev` with development integrations.                   |
-| `make frontend`             | Build production frontend assets.                                      |
-| `make frontend-dev`         | Build development frontend assets.                                     |
-| `make check`                | Run lint, tests, frontend/tooling checks, and Go vulnerability scans.  |
-| `make lint`                 | Run ShellCheck, gofmt checks, go vet, ESLint, and Prettier checks.     |
-| `make format`               | Apply Go and frontend formatting.                                      |
-| `make test`                 | Run Go tests and race tests in both profiles, plus frontend tests.     |
-| `make coverage`             | Report backend statement and all frontend JS/Vue source coverage.      |
-| `make coverage-all`         | Include coverage from disposable PostgreSQL, MariaDB and MySQL fixtures. |
-| `make check-vuln`           | Scan Go source and tests in both profiles with pinned govulncheck.     |
-| `make docker-binary`        | Export a standalone Linux binary to `bin/piped` using Docker.          |
-| `make docker-image`         | Build and load the production scratch image as `piped:local`.          |
-| `make lint-docker`          | Run Dockerfile build checks.                                           |
-| `make check-setup`          | Test setup and production builds in six Linux distribution containers. |
-| `make check-databases`      | Test both backend profiles against the Docker database matrix.         |
-| `make check-plugin-browser` | Test native plugin network isolation in a disposable Docker browser.   |
-| `make check-test-contracts` | Prove selected contract tests reject deliberate faults in temporary overlays. |
-| `make clean`                | Remove `bin` and `web/dist`.                                           |
-| `make clean-cache`          | Remove `.cache`; run only when builds and checks are stopped.          |
+| Command                     | Purpose                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `make setup`                | Install tools and project dependencies.                                               |
+| `make dev`                  | Start the development Go backend for Vite.                                            |
+| `make web-dev`              | Start Vite with frontend hot reload.                                                  |
+| `make site`                 | Build the separate static landing page and documentation.                             |
+| `make site-preview`         | Build and preview the static website locally.                                         |
+| `make install`              | Install the production binary at `/usr/local/bin/piped` (`PIPED_BIN_PATH` overrides). |
+| `make build`                | Build `bin/piped` with the production frontend embedded.                              |
+| `make build-dev`            | Build `bin/piped-dev` with development integrations.                                  |
+| `make frontend`             | Build production frontend assets.                                                     |
+| `make frontend-dev`         | Build development frontend assets.                                                    |
+| `make check`                | Run lint, tests, frontend/tooling checks, gosec, and vulnerability scans.             |
+| `make lint`                 | Run ShellCheck, gofmt checks, go vet, ESLint, and Prettier checks.                    |
+| `make format`               | Apply Go and frontend formatting.                                                     |
+| `make test`                 | Run Go tests and race tests in both profiles, plus frontend tests.                    |
+| `make coverage`             | Report backend statement and all frontend JS/Vue source coverage.                     |
+| `make coverage-all`         | Include coverage from disposable PostgreSQL, MariaDB and MySQL fixtures.              |
+| `make check-vuln`           | Scan Go source and tests in both profiles with pinned govulncheck.                    |
+| `make check-gosec`          | Run pinned gosec rules for production, development, and the WASI SDK.                |
+| `make docker-binary`        | Export a standalone Linux binary to `bin/piped` using Docker.                         |
+| `make docker-image`         | Build and load the production scratch image as `piped:local`.                         |
+| `make lint-docker`          | Run Dockerfile build checks.                                                          |
+| `make check-setup`          | Test setup and production builds in six Linux distribution containers.                |
+| `make check-databases`      | Test both backend profiles against the Docker database matrix.                        |
+| `make check-plugin-browser` | Test native plugin network isolation in a disposable Docker browser.                  |
+| `make check-test-contracts` | Prove selected contract tests reject deliberate faults in temporary overlays.         |
+| `make clean`                | Remove `bin`, `web/dist`, and `web/dist-site`.                                        |
+| `make clean-cache`          | Remove `.cache`; run only when builds and checks are stopped.                         |
 
 Go tests mirror source paths in `tests/_go/`; frontend tests mirror `web/src/` in
 `web/tests/src/`. Shared helpers and fixtures live in the test trees. The underscore
@@ -169,11 +221,23 @@ changing native properties, request headers or application security policies.
 No browser automation package is installed. Results go to
 `test-results/plugin-native-browser.json`; temporary containers and newly pulled
 images are removed afterward.
+Chromium also signs in through the rendered form, generates and renames an SSH
+credential, verifies its public identity, deletes it, reloads the page, and checks
+that logout revokes the session. These workflows use only a temporary database.
 
 `make check-vuln`, `make check`, and binary builds require network access to the Go
 module proxy and vulnerability database. govulncheck is pinned in
 `scripts/govulncheck.version`; scans fail on errors or findings. Builds also verify
 that development integrations are excluded from production artifacts.
+
+`make check-gosec` installs the version pinned in `scripts/gosec.version` into a
+temporary directory and runs the default rules against production, development,
+local Go tooling, and the WASI SDK. Reports are written to
+`test-results/gosec-production.json`, `test-results/gosec-development.json`, and
+`test-results/gosec-wasi.json`. Scanner errors and unsuppressed findings fail the
+check; reviewed false positives have a rule-specific explanation at the affected
+source line. Optional external AI integrations are disabled. The release container
+build runs the same runtime-source scans before exporting its binary.
 
 For frontend-only commands, use `npm --prefix web run <script>`; see
 [web/package.json](web/package.json) for lint fixes, preview, and individual checks.
@@ -207,33 +271,34 @@ and timezone data and defaults to UID/GID `10001:10001`.
 Create a private persistent directory and generate its configuration using your host UID:
 
 ```bash
-mkdir -m 700 deployment
+sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /var/lib/piped
 docker run --rm --user "$(id -u):$(id -g)" \
-  --mount type=bind,src="$(pwd)/deployment",dst=/var/lib/piped \
+  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
   piped:local keygen
 ```
 
-Edit `deployment/.env`: set `PIPED_LISTEN=0.0.0.0:8080`,
+Edit `/var/lib/piped/.env`: set `PIPED_LISTEN=0.0.0.0:8080`,
 `PIPED_PUBLIC_URL=https://piped.example.internal`, and `PIPED_TRUSTED_PROXIES=`.
 Place an HTTPS reverse proxy in front of `http://127.0.0.1:8080`, preserve the public
 Host header, and enable WebSocket upgrades. To use forwarded client IPs, set trusted
 proxies to the actual proxy peer IP or narrow CIDR seen inside the container.
-Settings come from the mounted `.env`, not `--env-file` or `PIPED_*` environment variables.
+Settings come from `/var/lib/piped/.env`; `PIPED_ENV_FILE` selects a different mounted
+file. Other process environment variables do not override settings in the file.
 
 ```bash
 docker run --rm -it --user "$(id -u):$(id -g)" \
-  --mount type=bind,src="$(pwd)/deployment",dst=/var/lib/piped \
+  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
   piped:local register
 
 docker run -d --name piped --restart unless-stopped \
   --user "$(id -u):$(id -g)" \
   --cap-drop ALL --security-opt no-new-privileges=true \
-  --mount type=bind,src="$(pwd)/deployment",dst=/var/lib/piped \
+  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
   --mount type=bind,src=/etc/localtime,dst=/etc/localtime,readonly \
   -p 127.0.0.1:8080:8080 piped:local
 ```
 
-The mount preserves `.env` and `data/piped.db`; keep `.env` private and back up both.
+The mount preserves `/var/lib/piped/.env` and `/var/lib/piped/piped.db`; keep `.env` private and back up both.
 Skip key generation or registration for an existing deployment. `/etc/localtime`
 uses the host timezone for cron; without it the image uses UTC.
 Use `docker logs piped` for output and `docker stop piped` to stop.

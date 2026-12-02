@@ -6,6 +6,7 @@ import AppDialog from '../../components/ui/AppDialog.vue';
 import FormInput from '../../components/ui/FormInput.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
 import { api } from '../../lib/api.js';
+import { useClipboard } from '../../composables/useClipboard.js';
 import { formChanges } from '../../lib/unsaved-changes.js';
 import { readKeyFile } from './key-files.js';
 
@@ -19,10 +20,12 @@ const privateKey = ref('');
 const publicKey = ref('');
 const passphrase = ref('');
 const error = ref('');
+const {
+  copy: copyPublicKey,
+  copying,
+  copied,
+} = useClipboard(() => props.target.public_key, error, 'Select and copy the public key below.');
 const busy = ref(false);
-const copied = ref(false);
-const copying = ref(false);
-let copiedTimer;
 const readingFiles = ref(0);
 const fileRequests = { public: 0, private: 0 };
 const formDialog = ref(null);
@@ -43,7 +46,6 @@ const currentMode = computed(() => modes[props.mode]);
 
 onUnmounted(() => {
   mounted = false;
-  window.clearTimeout(copiedTimer);
   privateKey.value = '';
   publicKey.value = '';
   passphrase.value = '';
@@ -73,30 +75,6 @@ async function loadKeyFile(event, kind) {
     }
   } finally {
     readingFiles.value--;
-  }
-}
-
-async function copyPublicKey() {
-  if (copying.value) {
-    return;
-  }
-  copying.value = true;
-  error.value = '';
-  try {
-    await navigator.clipboard.writeText(props.target.public_key);
-    if (mounted) {
-      window.clearTimeout(copiedTimer);
-      copied.value = true;
-      copiedTimer = window.setTimeout(() => {
-        copied.value = false;
-      }, 2000);
-    }
-  } catch {
-    if (mounted) {
-      error.value = 'Select and copy the public key below.';
-    }
-  } finally {
-    copying.value = false;
   }
 }
 

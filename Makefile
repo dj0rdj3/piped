@@ -1,4 +1,4 @@
-.PHONY: setup frontend frontend-dev web-dev build build-dev docker-binary docker-image lint-docker dev test lint format check check-vuln check-setup check-databases check-plugin-browser check-test-contracts coverage coverage-all clean clean-cache
+.PHONY: setup frontend frontend-dev web-dev site site-preview build install build-dev docker-binary docker-image lint-docker dev test lint format check check-vuln check-gosec check-setup check-databases check-plugin-browser check-test-contracts coverage coverage-all clean clean-cache
 
 export GOCACHE := $(CURDIR)/.cache/go-build
 export GOPATH := $(CURDIR)/.cache/go
@@ -12,6 +12,7 @@ GO_COVER_PACKAGES := ./cmd/...,./internal/...,./pluginapi/...,./web
 GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@$(shell cat scripts/govulncheck.version)
 DOCKER_PLATFORM ?= linux/amd64
 DOCKER_IMAGE ?= piped:local
+export PIPED_BIN_PATH ?= /usr/local/bin/piped
 
 setup:
 	sh scripts/setup.sh
@@ -24,6 +25,9 @@ build: frontend
 	CGO_ENABLED=0 go build -buildvcs=false -trimpath -o bin/piped ./cmd/piped
 	npm --prefix web run check:production -- ../bin/piped
 	$(GOVULNCHECK) -mode=binary bin/piped
+
+install: build
+	install -m 755 bin/piped "$${PIPED_BIN_PATH}"
 
 docker-binary:
 	docker buildx build --no-cache-filter checked --platform $(DOCKER_PLATFORM) --target binary --output type=local,dest=bin .
@@ -40,12 +44,19 @@ frontend-dev:
 web-dev:
 	npm --prefix web run dev
 
+site:
+	npm --prefix web run site:build
+
+site-preview: site
+	npm --prefix web run site:preview
+
 build-dev: frontend-dev
 	mkdir -p bin
 	CGO_ENABLED=0 go build -buildvcs=false -tags development -trimpath -o bin/piped-dev ./cmd/piped
 	npm --prefix web run check:development -- ../bin/piped-dev
 	$(GOVULNCHECK) -mode=binary bin/piped-dev
 
+dev: export PIPED_ENV_FILE ?= $(CURDIR)/.env
 dev: frontend-dev
 	CGO_ENABLED=0 go run -buildvcs=false -tags development ./cmd/piped --development --listen 127.0.0.1:8080 --public-url http://127.0.0.1:5173
 
@@ -95,7 +106,10 @@ check-vuln: frontend
 	$(GO_TEST) --source-tree run golang.org/x/vuln/cmd/govulncheck@$(shell cat scripts/govulncheck.version) -test $(GO_PACKAGES)
 	$(GO_TEST) --source-tree run golang.org/x/vuln/cmd/govulncheck@$(shell cat scripts/govulncheck.version) -test -tags development $(GO_PACKAGES)
 
-check: lint test check-vuln check-test-contracts
+check-gosec: frontend
+	sh scripts/check-gosec.sh
+
+check: lint test check-vuln check-gosec check-test-contracts
 	npm --prefix web run check:production
 	npm --prefix web run check:tooling
 
@@ -112,7 +126,7 @@ check-setup:
 	PIPED_SETUP_CONTAINER_TESTS=1 $(GO_TEST) test -v -parallel 2 -timeout 90m -run '^TestSetupContainers$$' ./tests/_go/scripts/setup
 
 clean:
-	rm -rf bin web/dist
+	rm -rf bin web/dist web/dist-site
 
 clean-cache:
 	@if [ -d .cache ] && [ ! -L .cache ]; then chmod -R u+w .cache; fi

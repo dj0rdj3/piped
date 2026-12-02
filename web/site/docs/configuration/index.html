@@ -1,0 +1,793 @@
+<!doctype html>
+<html
+  lang="en"
+  class="scheme-dark scroll-pt-8 motion-safe:scroll-smooth"
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta
+      name="referrer"
+      content="strict-origin-when-cross-origin"
+    />
+    <meta
+      name="theme-color"
+      content="#0b0d0a"
+    />
+    <title>Configuration | Piped Docs</title>
+    <meta
+      name="description"
+      content="Configure Piped with its .env file. See defaults for database connections, the public URL, log retention, and plugin settings."
+    />
+    <meta
+      name="robots"
+      content="index, follow"
+    />
+    <link
+      rel="canonical"
+      href="https://dj0rdj3.github.io/piped/docs/configuration/"
+    />
+    <meta
+      property="og:type"
+      content="website"
+    />
+    <meta
+      property="og:site_name"
+      content="Piped"
+    />
+    <meta
+      property="og:title"
+      content="Configuration | Piped Docs"
+    />
+    <meta
+      property="og:description"
+      content="Configure Piped with its .env file. See defaults for database connections, the public URL, log retention, and plugin settings."
+    />
+    <meta
+      property="og:url"
+      content="https://dj0rdj3.github.io/piped/docs/configuration/"
+    />
+    <meta
+      property="og:image"
+      content="https://dj0rdj3.github.io/piped/social.jpg"
+    />
+    <meta
+      property="og:image:alt"
+      content="Piped's Jobs page with SSH jobs, host targets, and schedules"
+    />
+    <meta
+      name="twitter:card"
+      content="summary_large_image"
+    />
+    <meta
+      name="twitter:title"
+      content="Configuration | Piped Docs"
+    />
+    <meta
+      name="twitter:description"
+      content="Configure Piped with its .env file. See defaults for database connections, the public URL, log retention, and plugin settings."
+    />
+    <meta
+      name="twitter:image"
+      content="https://dj0rdj3.github.io/piped/social.jpg"
+    />
+    <link
+      rel="icon"
+      href="/favicon.svg"
+      type="image/svg+xml"
+    />
+    <link
+      rel="stylesheet"
+      href="/style.css"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Configuration | Piped Docs",
+        "description": "Configure Piped with its .env file. See defaults for database connections, the public URL, log retention, and plugin settings.",
+        "url": "https://dj0rdj3.github.io/piped/docs/configuration/",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "Piped",
+          "url": "https://dj0rdj3.github.io/piped/"
+        }
+      }
+    </script>
+    <script
+      type="module"
+      src="/copy.js"
+    ></script>
+  </head>
+  <body
+    class="bg-page font-sans text-[#eef1e9] antialiased selection:bg-accent/25 selection:text-white"
+  >
+    <a
+      href="#main"
+      class="sr-only z-50 rounded bg-accent p-3 text-page focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+    >
+      Skip to content
+    </a>
+    <header class="relative z-20 border-b border-border bg-page/95">
+      <div class="mx-auto flex min-h-22 max-w-7xl items-center justify-between gap-6 px-6 lg:px-10">
+        <a
+          href="/piped/"
+          class="flex items-center gap-3 rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          aria-label="Piped home"
+        >
+          <span
+            class="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-page"
+            aria-hidden="true"
+          >
+            <svg
+              class="size-6"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="m5 6 6 6-6 6m9 0h6"></path>
+            </svg>
+          </span>
+          <span class="text-2xl font-semibold tracking-tight">piped</span>
+        </a>
+        <nav
+          aria-label="Main navigation"
+          class="hidden items-center gap-8 text-sm font-medium text-muted md:flex"
+        >
+          <a
+            href="/piped/#features"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            Features
+          </a>
+          <a
+            href="/piped/docs/"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            Documentation
+          </a>
+          <a
+            href="https://github.com/dj0rdj3/piped"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            GitHub
+          </a>
+        </nav>
+        <a
+          href="/piped/docs/"
+          class="hidden rounded-lg border border-border px-5 py-2.5 text-sm font-semibold transition-colors hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-accent md:inline-flex"
+        >
+          Get started
+        </a>
+        <details class="group relative md:hidden">
+          <summary
+            class="cursor-pointer rounded border border-border px-4 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            Menu
+          </summary>
+          <nav
+            aria-label="Mobile navigation"
+            class="absolute right-0 top-12 grid w-64 gap-5 rounded-xl border border-border bg-panel p-6 shadow-2xl"
+          >
+            <a
+              href="/piped/#features"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Features
+            </a>
+            <a
+              href="/piped/docs/"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Documentation
+            </a>
+            <a
+              href="https://github.com/dj0rdj3/piped"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              GitHub
+            </a>
+          </nav>
+        </details>
+      </div>
+    </header>
+    <main
+      id="main"
+      class="mx-auto grid max-w-7xl gap-12 px-6 py-10 lg:grid-cols-[13rem_minmax(0,1fr)] lg:px-10 lg:py-14 xl:grid-cols-[13rem_minmax(0,1fr)_10rem]"
+    >
+      <aside class="min-w-0">
+        <details class="rounded-xl border border-border p-4 lg:hidden">
+          <summary
+            class="cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            Browse documentation
+          </summary>
+          <nav
+            aria-label="Mobile documentation"
+            class="mt-5"
+          >
+            <p class="mb-4 px-4 font-mono text-xs tracking-widest text-muted uppercase">
+              Documentation
+            </p>
+            <div class="grid gap-1 sm:grid-cols-2 lg:grid-cols-1">
+              <a
+                href="/piped/docs/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Installation
+              </a>
+              <a
+                href="/piped/docs/hosts/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Hosts and credentials
+              </a>
+              <a
+                href="/piped/docs/jobs/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Jobs and schedules
+              </a>
+
+              <a
+                href="/piped/docs/configuration/"
+                aria-current="page"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent bg-accent/10 text-accent"
+              >
+                Configuration
+              </a>
+              <a
+                href="/piped/docs/api/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                API
+              </a>
+              <a
+                href="/piped/docs/plugins/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Plugins
+              </a>
+            </div>
+            <a
+              href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md"
+              class="mt-7 block px-4 text-sm rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent text-muted"
+            >
+              View source
+            </a>
+          </nav>
+        </details>
+        <nav
+          aria-label="Documentation"
+          class="hidden lg:sticky lg:top-8 lg:block"
+        >
+          <p class="mb-4 px-4 font-mono text-xs tracking-widest text-muted uppercase">
+            Documentation
+          </p>
+          <div class="grid gap-1 sm:grid-cols-2 lg:grid-cols-1">
+            <a
+              href="/piped/docs/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Installation
+            </a>
+            <a
+              href="/piped/docs/hosts/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Hosts and credentials
+            </a>
+            <a
+              href="/piped/docs/jobs/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Jobs and schedules
+            </a>
+
+            <a
+              href="/piped/docs/configuration/"
+              aria-current="page"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent bg-accent/10 text-accent"
+            >
+              Configuration
+            </a>
+            <a
+              href="/piped/docs/api/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              API
+            </a>
+            <a
+              href="/piped/docs/plugins/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Plugins
+            </a>
+          </div>
+          <a
+            href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md"
+            class="mt-7 block px-4 text-sm rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent text-muted"
+          >
+            View source
+          </a>
+        </nav>
+      </aside>
+      <article class="min-w-0 pb-12">
+        <h1 class="text-4xl font-medium tracking-tight text-white sm:text-5xl">Configuration</h1>
+        <p class="mt-6 text-lg leading-8 text-muted">
+          Piped reads
+          <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+            >/var/lib/piped/.env</code
+          >. Run
+          <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+            >piped keygen</code
+          >
+          to create it for a new installation.
+        </p>
+        <section
+          id="private-config"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">
+            The
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >.env</code
+            >
+            file
+          </h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            Keep the configuration file private (permissions 0600) and out of version control. To
+            use a different file, set
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_ENV_FILE</code
+            >
+            before running Piped, for example:
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_ENV_FILE=/srv/piped/.env piped</code
+            >. This also applies to
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >keygen</code
+            >
+            and
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >register</code
+            >. All other settings come from that file.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            The
+            <a
+              href="https://github.com/dj0rdj3/piped/blob/main/.env.example"
+              class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
+              ><code
+                class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >.env.example</code
+              >
+              file</a
+            >
+            lists the supported settings with empty placeholders for required secrets. Run
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >keygen</code
+            >
+            to generate a usable key, and keep that key when editing the configuration.
+          </p>
+        </section>
+        <section
+          id="settings"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Settings</h2>
+          <div
+            class="my-7 overflow-x-auto rounded-xl border border-border"
+            tabindex="0"
+            role="region"
+            aria-label="Configuration settings"
+          >
+            <table class="w-full min-w-[36rem] text-left text-sm leading-7">
+              <caption class="sr-only">
+                Supported Piped settings and defaults
+              </caption>
+              <thead class="bg-panel text-white">
+                <tr>
+                  <th
+                    scope="col"
+                    class="px-5 py-4 font-medium"
+                  >
+                    Setting / default
+                  </th>
+                  <th
+                    scope="col"
+                    class="px-5 py-4 font-medium"
+                  >
+                    Purpose
+                  </th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border">
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_ENCRYPTION_KEY</code
+                    >
+                    <span class="mt-1 block font-mono text-muted">No default</span>
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    A base64-encoded 32-byte encryption key. Generated by
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                      >keygen</code
+                    >; keep it private and preserve it across upgrades.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_DATABASE_DRIVER</code
+                    >
+                    <span class="mt-1 block font-mono text-muted">sqlite</span>
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Database driver: sqlite, postgres, mariadb, or mysql.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_DATABASE_DSN</code
+                    >
+                    <span class="mt-1 block font-mono text-muted">Empty</span>
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Connection string for PostgreSQL, MariaDB, or MySQL. Contains credentials and
+                    must be kept private.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_DATA_DIRECTORY</code
+                    >
+                    <span class="mt-1 block font-mono text-muted"
+                      ><code
+                        class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                        >/var/lib/piped</code
+                      ></span
+                    >
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Data directory. SQLite uses
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                      >piped.db</code
+                    >
+                    here unless a database path is set.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_DATABASE_PATH</code
+                    >
+                    <span class="mt-1 block font-mono text-muted">empty</span>
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Optional SQLite file override. Empty uses
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                      >PIPED_DATA_DIRECTORY/piped.db</code
+                    >.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_LISTEN</code
+                    >
+                    <span class="mt-1 block font-mono text-muted">127.0.0.1:8080</span>
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Backend listen address. For network access, keep it private and use an HTTPS
+                    reverse proxy.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_PUBLIC_URL</code
+                    >
+                    <span class="mt-1 block font-mono text-muted"
+                      ><code
+                        class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                        >http://127.0.0.1:8080</code
+                      ></span
+                    >
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    The exact origin used in the browser, without a trailing slash.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_TRUSTED_PROXIES</code
+                    >
+                    <span class="mt-1 block font-mono text-muted">127.0.0.0/8</span>
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Trusted proxy IP addresses or CIDRs, separated by commas. Leave empty to ignore
+                    forwarded client IPs.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_LOG_RETENTION_DAYS</code
+                    >
+                    <span class="mt-1 block font-mono text-muted">7</span>
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Number of days to keep completed job output. Accepts 1 to 36500.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_PLUGIN_DIRECTORY</code
+                    >
+                    <span class="mt-1 block font-mono text-muted"
+                      ><code
+                        class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                        >/var/lib/piped/plugins</code
+                      ></span
+                    >
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Directory of local plugin packages. Empty disables loading; packages require
+                    approval to run.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_PLUGIN_APPROVALS</code
+                    >
+                    <span class="mt-1 block font-mono text-muted">Empty</span>
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Approved packages as comma-separated
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                      >id@sha256</code
+                    >
+                    entries. Leave empty to run no plugins.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_PLUGIN_DATA_DIRECTORY</code
+                    >
+                    <span class="mt-1 block font-mono text-muted"
+                      ><code
+                        class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                        >/var/lib/piped/plugin-data</code
+                      ></span
+                    >
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Private storage for approved plugin capabilities. Empty disables storage.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section
+          id="databases"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">
+            Database configuration
+          </h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            SQLite uses
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >/var/lib/piped/piped.db</code
+            >
+            by default. Set
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_DATA_DIRECTORY</code
+            >
+            in
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >.env</code
+            >
+            to store data elsewhere, or
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_DATABASE_PATH</code
+            >
+            to choose a specific database file. For PostgreSQL, MariaDB, or MySQL, select the driver
+            and set a private DSN. Changing drivers does not move existing data.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Only one Piped instance can run jobs for a database. Keep schema history intact and
+            follow the
+            <a
+              href="/piped/docs/#backups"
+              class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >backups and restores</a
+            >
+            guide before changing your database.
+          </p>
+        </section>
+        <section
+          id="preferences"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">User settings</h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            Open Settings from the account menu to change the terminal font, font size, or accent
+            color. Font sizes range from 10 to 32 px, and lime is the default accent. These
+            preferences are saved to your account.
+          </p>
+        </section>
+        <div class="mt-14 border-t border-border pt-6 text-sm text-muted">
+          <a
+            href="/piped/docs/"
+            class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
+            >Documentation</a
+          >
+          &#183;
+          <a
+            href="https://github.com/dj0rdj3/piped"
+            class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
+            >GitHub</a
+          >
+        </div>
+      </article>
+      <aside class="hidden xl:block">
+        <nav
+          aria-label="On this page"
+          class="sticky top-8"
+        >
+          <p class="mb-3 font-mono text-xs tracking-widest text-muted uppercase">On this page</p>
+          <a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            href="#private-config"
+          >
+            The
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >.env</code
+            >
+            file
+          </a>
+          <a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            href="#settings"
+          >
+            Settings
+          </a>
+          <a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            href="#databases"
+          >
+            Database configuration
+          </a>
+          <a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            href="#preferences"
+          >
+            User settings
+          </a>
+        </nav>
+      </aside>
+    </main>
+    <footer class="border-t border-border">
+      <div
+        class="mx-auto flex max-w-7xl flex-col justify-between gap-8 px-6 py-10 sm:flex-row lg:px-10"
+      >
+        <div>
+          <a
+            href="/piped/"
+            aria-label="Piped home"
+            class="inline-flex items-center gap-3 rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            <span
+              class="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-page"
+              aria-hidden="true"
+            >
+              <svg
+                class="size-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="m5 6 6 6-6 6m9 0h6"></path>
+              </svg>
+            </span>
+            <span class="text-2xl font-semibold tracking-tight">piped</span>
+          </a>
+        </div>
+        <nav
+          aria-label="Footer navigation"
+          class="flex flex-wrap items-start gap-x-8 gap-y-4 text-sm text-muted"
+        >
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="/piped/docs/"
+          >
+            Documentation
+          </a>
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="https://github.com/dj0rdj3/piped/releases"
+          >
+            Releases
+          </a>
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="https://github.com/dj0rdj3/piped"
+          >
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

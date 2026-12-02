@@ -129,6 +129,9 @@ func loadPackages(directory string, approved map[string]string) ([]*Package, err
 		return nil, nil
 	}
 	root, err := os.OpenRoot(directory)
+	if errors.Is(err, os.ErrNotExist) && len(approved) == 0 {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("open plugin directory: %w", err)
 	}
@@ -160,7 +163,7 @@ func loadPackages(directory string, approved map[string]string) ([]*Package, err
 		}
 		info, statErr := f.Stat()
 		if statErr != nil || !info.Mode().IsRegular() {
-			f.Close()
+			_ = f.Close()
 			return nil, errors.New("plugin archives must be regular files")
 		}
 		data, readErr := io.ReadAll(io.LimitReader(f, maxArchive+1))

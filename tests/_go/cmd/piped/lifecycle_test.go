@@ -131,6 +131,7 @@ func (w failedOutput) Write([]byte) (int, error) { return 0, w.err }
 
 func TestKeygenOutputFailureRetainsUsablePrivateConfiguration(t *testing.T) {
 	t.Chdir(t.TempDir())
+	t.Setenv("PIPED_ENV_FILE", ".env")
 	err := run([]string{"keygen"}, strings.NewReader(""), failedOutput{io.ErrClosedPipe})
 	if !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("output failure was hidden: %v", err)

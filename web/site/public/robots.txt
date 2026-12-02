@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /piped/
+
+Sitemap: https://dj0rdj3.github.io/piped/sitemap.xml

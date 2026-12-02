@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -24,6 +25,7 @@ type Configuration struct {
 	Vault               *Vault
 	DatabaseDriver      string
 	DatabaseDSN         string
+	DataDirectory       string
 	DatabasePath        string
 	ListenAddress       string
 	PublicURL           string
@@ -51,13 +53,16 @@ func LoadSettings(path string) (*Configuration, error) {
 
 func loadSettings(path string, files configurationFiles) (*Configuration, error) {
 	configuration := &Configuration{
-		PluginApprovals:  map[string]string{},
-		DatabaseDriver:   "sqlite",
-		DatabasePath:     "data/piped.db",
-		ListenAddress:    "127.0.0.1:8080",
-		PublicURL:        "http://127.0.0.1:8080",
-		LogRetentionDays: 7,
-		TrustedProxies:   []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
+		PluginDirectory:     "/var/lib/piped/plugins",
+		PluginDataDirectory: "/var/lib/piped/plugin-data",
+		PluginApprovals:     map[string]string{},
+		DatabaseDriver:      "sqlite",
+		DataDirectory:       "/var/lib/piped",
+		DatabasePath:        "/var/lib/piped/piped.db",
+		ListenAddress:       "127.0.0.1:8080",
+		PublicURL:           "http://127.0.0.1:8080",
+		LogRetentionDays:    7,
+		TrustedProxies:      []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
 	}
 	info, err := files.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -90,6 +95,7 @@ func loadSettings(path string, files configurationFiles) (*Configuration, error)
 		return nil, errors.New(".env file is too large")
 	}
 	seen := make(map[string]bool)
+	databasePath := ""
 	for line := range bytes.Lines(data) {
 		line = bytes.TrimSpace(line)
 		if len(line) == 0 || line[0] == '#' {
@@ -131,8 +137,10 @@ func loadSettings(path string, files configurationFiles) (*Configuration, error)
 		case "PIPED_DATABASE_DSN":
 			configuration.DatabaseDSN = string(value)
 		case "PIPED_DATABASE_PATH":
+			databasePath = string(value)
+		case "PIPED_DATA_DIRECTORY":
 			if len(value) > 0 {
-				configuration.DatabasePath = string(value)
+				configuration.DataDirectory = string(value)
 			}
 		case "PIPED_LISTEN":
 			if len(value) > 0 {
@@ -167,6 +175,16 @@ func loadSettings(path string, files configurationFiles) (*Configuration, error)
 		default:
 			return nil, errors.New("unsupported .env setting")
 		}
+	}
+	configuration.DatabasePath = databasePath
+	if configuration.DatabasePath == "" {
+		configuration.DatabasePath = filepath.Join(configuration.DataDirectory, "piped.db")
+	}
+	if !seen["PIPED_PLUGIN_DIRECTORY"] {
+		configuration.PluginDirectory = filepath.Join(configuration.DataDirectory, "plugins")
+	}
+	if !seen["PIPED_PLUGIN_DATA_DIRECTORY"] {
+		configuration.PluginDataDirectory = filepath.Join(configuration.DataDirectory, "plugin-data")
 	}
 	switch configuration.DatabaseDriver {
 	case "sqlite":
@@ -222,13 +240,14 @@ func generateEnv(path string, files configurationFiles) error {
 	data := []byte(envKey + "=" + base64.StdEncoding.EncodeToString(key) + "\n" +
 		"PIPED_DATABASE_DRIVER=sqlite\n" +
 		"PIPED_DATABASE_DSN=\n" +
-		"PIPED_DATABASE_PATH=data/piped.db\n" +
+		"PIPED_DATA_DIRECTORY=/var/lib/piped\n" +
+		"PIPED_DATABASE_PATH=\n" +
 		"PIPED_LISTEN=127.0.0.1:8080\n" +
 		"PIPED_PUBLIC_URL=http://127.0.0.1:8080\n" +
 		"PIPED_TRUSTED_PROXIES=127.0.0.0/8\n" +
 		"PIPED_LOG_RETENTION_DAYS=7\n" +
-		"PIPED_PLUGIN_DATA_DIRECTORY=\n" +
-		"PIPED_PLUGIN_DIRECTORY=\n" +
+		"PIPED_PLUGIN_DATA_DIRECTORY=/var/lib/piped/plugin-data\n" +
+		"PIPED_PLUGIN_DIRECTORY=/var/lib/piped/plugins\n" +
 		"PIPED_PLUGIN_APPROVALS=\n")
 	defer clear(data)
 	f, err := files.CreatePrivate(path)
@@ -238,7 +257,7 @@ func generateEnv(path string, files configurationFiles) error {
 	// Remove an incomplete file so it cannot be mistaken for a usable key file.
 	ok := false
 	defer func() {
-		f.Close()
+		_ = f.Close()
 		if !ok {
 			_ = files.Remove(path)
 		}

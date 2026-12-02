@@ -31,7 +31,7 @@ export default defineConfig({
     clearMocks: true,
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.{js,vue}', '../internal/httpserver/plugin-bridge.js'],
+      include: ['src/**/*.{js,vue}', 'site/**/*.js', '../internal/httpserver/plugin-bridge.js'],
       exclude: [],
       allowExternal: true,
       reportsDirectory: '../test-results/coverage/web',

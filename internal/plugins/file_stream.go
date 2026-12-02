@@ -252,7 +252,7 @@ func (m *Manager) fileIO(ctx context.Context, module api.Module, operation, hand
 		return 0
 	}
 	if !writable && int64(length) > stream.limit-stream.position {
-		length = uint32(stream.limit - stream.position)
+		length = uint32(stream.limit - stream.position) // #nosec G115 -- The nonnegative remaining size is smaller than the already bounded 1 MiB request.
 	}
 	if int64(length) > maxFileTransferBytes-call.fileBytes {
 		return -1
@@ -291,5 +291,5 @@ func (m *Manager) fileIO(ctx context.Context, module api.Module, operation, hand
 		stream.failed = true
 		return -1
 	}
-	return int32(count)
+	return int32(count) // #nosec G115 -- os.File Read/Write returns at most the bounded 1 MiB buffer length.
 }

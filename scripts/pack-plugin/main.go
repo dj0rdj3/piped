@@ -76,13 +76,13 @@ func pack(directory, output string) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600) // #nosec G304 -- The operator selects a new archive destination, created exclusively with private permissions.
 	if err != nil {
 		return err
 	}
 	ok := false
 	defer func() {
-		f.Close()
+		_ = f.Close()
 		if !ok {
 			_ = os.Remove(output)
 		}

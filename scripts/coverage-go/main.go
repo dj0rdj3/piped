@@ -32,7 +32,7 @@ func mergeProfiles(paths []string) ([]byte, error) {
 	instrumentation := map[string]map[string]int{}
 	for _, path := range paths {
 		files := map[string]map[string]int{}
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) // #nosec G304 -- Coverage profiles are explicit operator-supplied build artifacts, never application inputs.
 		if err != nil {
 			return nil, err
 		}

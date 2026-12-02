@@ -70,15 +70,15 @@ func (s *Store) AcquireExecutionOwner(ctx context.Context) (*ExecutionOwner, err
 	}}
 	var acquired bool
 	if err := conn.QueryRowContext(ctx, protocol.acquire).Scan(&acquired); err != nil {
-		owner.Close()
+		_ = owner.Close()
 		return nil, errors.New("acquire execution ownership failed")
 	}
 	if !acquired {
-		owner.Close()
+		_ = owner.Close()
 		return nil, ErrExecutionOwned
 	}
 	if err := conn.QueryRowContext(ctx, protocol.identity).Scan(&owner.sessionID); err != nil {
-		owner.Close()
+		_ = owner.Close()
 		return nil, errors.New("read execution ownership session failed")
 	}
 	return owner, nil

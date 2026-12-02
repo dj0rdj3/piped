@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { applicationSources, verifyCoverageInventory } from './coverage-inventory.js';
 
 const sources = await applicationSources(fileURLToPath(new URL('../src/', import.meta.url)));
+sources.push(...(await applicationSources(fileURLToPath(new URL('../site/', import.meta.url)))));
 sources.push(fileURLToPath(new URL('../../internal/httpserver/plugin-bridge.js', import.meta.url)));
 const coverage = JSON.parse(
   await readFile(

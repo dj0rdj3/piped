@@ -110,7 +110,7 @@ func run() error {
 }
 
 func execute(ctx context.Context, environment []string, name string, arguments ...string) (string, error) {
-	command := exec.CommandContext(ctx, name, arguments...)
+	command := exec.CommandContext(ctx, name, arguments...) // #nosec G204 -- Callers select fixed local go/docker programs and separate argv; no shell or application inputs are used.
 	command.Env = environment
 	output, err := command.CombinedOutput()
 	if err != nil {

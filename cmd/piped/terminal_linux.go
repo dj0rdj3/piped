@@ -60,7 +60,7 @@ func (p *terminalPrompter) ReadLine(prompt string, secret bool) (value string, e
 			return "", err
 		}
 		// Poll rather than block indefinitely so Ctrl+C can restore terminal echo.
-		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}} // #nosec G115 -- A descriptor already verified by TCGETS is a Linux signed-int file descriptor.
 		ready, err := unix.Poll(fds, 100)
 		if errors.Is(err, unix.EINTR) {
 			continue

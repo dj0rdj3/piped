@@ -6,6 +6,7 @@ import AppDialog from '../../components/ui/AppDialog.vue';
 import FormInput from '../../components/ui/FormInput.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
 import { api } from '../../lib/api.js';
+import { useClipboard } from '../../composables/useClipboard.js';
 import { formChanges } from '../../lib/unsaved-changes.js';
 
 const props = defineProps({
@@ -19,9 +20,12 @@ const expiresInHours = ref('720');
 const currentPassword = ref('');
 const token = ref('');
 const error = ref('');
+const {
+  copy: copyToken,
+  copying,
+  copied,
+} = useClipboard(() => token.value, error, 'Could not copy the key. Select and copy it manually.');
 const busy = ref(false);
-const copying = ref(false);
-const copied = ref(false);
 const formDialog = ref(null);
 const formDirty = formChanges(() => [
   name.value,
@@ -37,13 +41,11 @@ const title = computed(() => {
   return props.target ? 'Revoke API key' : 'Create API key';
 });
 let mounted = true;
-let copyTimer;
 
 onUnmounted(() => {
   mounted = false;
   token.value = '';
   currentPassword.value = '';
-  window.clearTimeout(copyTimer);
 });
 
 async function submit() {
@@ -84,30 +86,6 @@ async function submit() {
   } finally {
     currentPassword.value = '';
     busy.value = false;
-  }
-}
-
-async function copyToken() {
-  if (copying.value || !token.value) {
-    return;
-  }
-  copying.value = true;
-  error.value = '';
-  try {
-    await navigator.clipboard.writeText(token.value);
-    if (mounted) {
-      copied.value = true;
-      window.clearTimeout(copyTimer);
-      copyTimer = window.setTimeout(() => {
-        copied.value = false;
-      }, 2000);
-    }
-  } catch {
-    if (mounted) {
-      error.value = 'Could not copy the key. Select and copy it manually.';
-    }
-  } finally {
-    copying.value = false;
   }
 }
 </script>

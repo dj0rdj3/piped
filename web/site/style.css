@@ -1,0 +1,12 @@
+@import 'tailwindcss' source(none);
+@source './**/*.html';
+
+@theme {
+  --font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --color-page: #0b0d0a;
+  --color-panel: #12150f;
+  --color-accent: #b5e543;
+  --color-muted: #a3ab9b;
+  --color-border: #2b3026;
+}

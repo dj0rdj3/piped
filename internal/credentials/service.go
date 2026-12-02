@@ -156,7 +156,7 @@ func (s *Service) Create(ctx context.Context, actor store.Actor, input CreateInp
 		HasPassphrase: input.Passphrase != "",
 	}
 	// This fixed string-only structure has no fallible JSON marshal methods.
-	secret, _ := json.Marshal(struct {
+	secret, _ := json.Marshal(struct { // #nosec G117 -- This private intermediate is immediately authenticated-encrypted and cleared; it is never returned.
 		PrivateKey string `json:"private_key"`
 		Passphrase string `json:"passphrase"`
 	}{string(private), input.Passphrase})

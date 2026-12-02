@@ -29,8 +29,8 @@ func boundModule(data []byte) ([]byte, error) {
 		s := wasmReader{data: body}
 		switch id {
 		case 0:
-			s.name(len(body))
-			s.take(uint32(len(s.data)))
+			s.name(size)
+			s.data = nil // The rest of a custom section is opaque to this preflight.
 		case 1:
 			for n := s.count(8192); n > 0 && !s.failed; n-- {
 				if s.byte() != 0x60 {
@@ -57,7 +57,7 @@ func boundModule(data []byte) ([]byte, error) {
 			}
 		case 4:
 			count := s.count(1)
-			replacement := []byte{byte(count)}
+			replacement := binary.AppendUvarint(nil, uint64(count))
 			for n := count; n > 0 && !s.failed; n-- {
 				if s.byte() != 0x70 {
 					s.failed = true
@@ -229,13 +229,8 @@ func (r *wasmReader) count(maximum uint32) uint32 {
 	}
 	return n
 }
-func (r *wasmReader) name(maximum int) {
-	n := r.number()
-	if uint64(n) > uint64(maximum) {
-		r.failed = true
-		return
-	}
-	r.take(n)
+func (r *wasmReader) name(maximum uint32) {
+	r.take(r.count(maximum))
 }
 func (r *wasmReader) valueType() {
 	switch r.byte() {

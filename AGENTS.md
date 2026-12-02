@@ -1,5 +1,11 @@
 # Project working rules
 
+Keep the public GitHub Pages site and documentation aligned with project updates.
+Every push to `main` must deploy the matching website through the Pages workflow.
+When publishing a new release, update current installation links to that release.
+The release and website may deploy in parallel. This is standing approval
+for Pages deployments accompanying published project updates.
+
 Read `REQUIREMENTS.md` before making changes. It records the effective scope,
 security requirements and dependency approvals. Historical rationale is in
 `docs/DECISIONS.md`; deployment and recovery procedures are in `docs/OPERATIONS.md`.
@@ -83,6 +89,8 @@ remediation within the project scope defined in `REQUIREMENTS.md`.
   in markup (for example, `&ndash;`, `&mdash;`, and `&hellip;`), plain ASCII punctuation
   in terminal/API messages, and Unicode escapes when a non-ASCII value is needed
   in code or test fixtures. Preserve support for Unicode user input.
+- Format paths, commands, and environment variable names in prose as inline code.
+  Use backticks in Markdown and chat, and `<code>` elements in HTML.
 - Keep the UI uniform and consistent by default. Check comparable existing pages
   before adding UI, and reuse their table toolbars, header typography, spacing,
   borders, row heights, controls, and empty/loading states. Avoid redundant
@@ -125,8 +133,9 @@ remediation within the project scope defined in `REQUIREMENTS.md`.
   neither API accepts the other API's keys.
 - The development API and MCP integrations are internal AI tooling. Do not add a GUI,
   navigation item, or browser endpoint for managing development API keys.
-- Use the development build and loopback URLs with the app's existing `.env` and
-  `data/piped.db`. Automated tests use temporary fixtures. Never enable or ship these
+- Use the development build and loopback URLs with the app's existing checkout `.env` and
+  `data/piped.db`. `make dev` selects that configuration explicitly; set `PIPED_ENV_FILE`
+  to the checkout's absolute `.env` path for standalone development CLI commands. Automated tests use temporary fixtures. Never enable or ship these
   integrations in production or point them at production data.
 - Manage access automatically through `piped-dev api-key --username NAME --ttl 1h --json`,
   adding only the scopes needed for the task. Use the account associated with the database

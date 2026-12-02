@@ -1,0 +1,3 @@
+#!/bin/sh
+set -eu
+printf '%s\n' "${1:-serve}" >> "$PIPED_TEST_CALLS"

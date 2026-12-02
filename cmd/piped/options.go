@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -29,7 +30,10 @@ type cliOptions struct {
 }
 
 func parseOptions(args []string, output io.Writer) (cliOptions, error) {
-	options := cliOptions{command: "serve", envFile: ".env"}
+	options := cliOptions{command: "serve", envFile: os.Getenv("PIPED_ENV_FILE")}
+	if options.envFile == "" {
+		options.envFile = "/var/lib/piped/.env"
+	}
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		options.command, args = args[0], args[1:]
 	}
@@ -54,7 +58,7 @@ func parseOptions(args []string, output io.Writer) (cliOptions, error) {
 			fmt.Fprintln(output, "Usage:", binary)
 			fmt.Fprintln(output, "      ", binary, "register")
 			fmt.Fprintln(output, "      ", binary, "keygen")
-			fmt.Fprintln(output, "\nRun without a command to start the server. Runtime settings are read from .env.")
+			fmt.Fprintln(output, "\nRun without a command to start the server. Configuration: /var/lib/piped/.env (override with PIPED_ENV_FILE).")
 			if httpserver.DevelopmentBuild {
 				fmt.Fprintln(output, "Development setup: init-admin, api-key. Flags override .env for this invocation.")
 			}
@@ -64,7 +68,7 @@ func parseOptions(args []string, output io.Writer) (cliOptions, error) {
 		flags.PrintDefaults()
 	}
 	if httpserver.DevelopmentBuild {
-		flags.StringVar(&options.envFile, "env-file", ".env", "temporary .env file override")
+		flags.StringVar(&options.envFile, "env-file", options.envFile, "temporary .env file override")
 		if options.command != "keygen" {
 			flags.StringVar(&options.database, "db", "", "temporary SQLite database path override")
 		}

@@ -1,6 +1,6 @@
 # Piped - current requirements
 
-Updated: 2026-12-01 (Europe/Belgrade). This is the effective contract. Historical
+Updated: 2026-12-02 (Europe/Belgrade). This is the effective contract. Historical
 requests and architectural decisions are in [docs/DECISIONS.md](docs/DECISIONS.md);
 procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md). [API.md](API.md) specifies
 transport payloads and [AGENTS.md](AGENTS.md) specifies working rules. Update this
@@ -47,8 +47,15 @@ Approved frontend/tooling dependencies are
 Vue, Tailwind, @lucide/vue, Vite and its Vue/Tailwind plugins, ESLint and Prettier.
 Vitest, @vitest/coverage-v8 and jsdom are approved development-only libraries on
 2026-12-01 for full frontend source coverage and component tests.
-ShellCheck and pinned govulncheck are approved development tools. Exact versions
-are recorded in go.mod/go.sum, npm lockfiles and scripts/govulncheck.version.
+ShellCheck and pinned govulncheck are approved development tools. Gosec is explicitly
+approved on 2026-12-02. Run its default rules on production and development Go
+sources and the WASI SDK, including local Go tooling. Fail checks on scanner errors
+or unsuppressed findings, disable optional external AI integrations, and document
+any reviewed false positive at its exact source location. Do not disable rules or
+exclude application source to silence findings. Pin the scanner in
+`scripts/gosec.version` and include it in `make check` and release container checks.
+Exact versions are recorded in `go.mod`, `go.sum`, npm lockfiles,
+`scripts/govulncheck.version`, and `scripts/gosec.version`.
 
 Keep frontend executable line coverage at 100%, including all application
 JavaScript, Vue components and the plugin document SDK. Require 100% combined
@@ -219,7 +226,8 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
 - Support a versioned manifest/SDK, sandboxed WASI backends, predefined Vue-rendered
   controls and custom isolated elements, including both kinds in the same view.
 - Install reviewed local ZIP packages, with exact archive SHA-256 approvals in the
-  private .env. Loading and execution default off. Updates require a new approval;
+  private .env. Plugin execution defaults off. The package directory defaults to
+  /var/lib/piped/plugins; a missing directory is empty when no packages are approved. Updates require a new approval;
   installation/enablement changes take effect on restart. Do not add remote uploads
   or a marketplace. Fingerprints pin contents and grants, not author identity.
 - Keep custom JavaScript out of Piped's application page. Use opaque-origin frames,
@@ -260,7 +268,9 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
   Close streams and abort uncommitted files on action exit/cancellation. Quotas count
   committed contents; atomic replacements can temporarily need an additional file's
   space, and open readers retain old versions until closed. Storage is opt-in through
-  PIPED_PLUGIN_DATA_DIRECTORY (empty default); approved storage grants require it. Preserve files and encrypted secrets
+  PIPED_PLUGIN_DATA_DIRECTORY (default /var/lib/piped/plugin-data); empty explicitly
+  disables storage. Access still requires an approved package declaring the storage
+  capability and fresh caller authority. Preserve files and encrypted secrets
   across restarts, approved package updates, disabling and archive removal. Cleanup
   is explicit. These grants add no network, subprocess or application-database access.
 - Provide an authenticated Plugins page and scoped list/action APIs. Custom documents
@@ -295,6 +305,62 @@ and focus indicators across the authenticated app in automatic light/dark mode.
 Persist it on the user record alongside terminal preferences. Settings writes
 target only the authenticated owner with fresh transactional authority.
 
+## Project website
+
+Maintain a separate static landing page and documentation site for GitHub Pages at
+`https://dj0rdj3.github.io/piped/`. Use HTML, Tailwind and simple JavaScript with the
+existing approved frontend tooling. Draw visual inspiration from Laravel Nightwatch
+and use Piped's default lime accent (#b5e543). Keep content crawlable without
+JavaScript, with descriptive metadata, canonical URLs, structured data, a sitemap,
+responsive navigation and accessible interactions. Keep website assets separate from
+the embedded app and runtime artifacts. Use local assets and no analytics or runtime
+CDN dependencies. Keep the website and documentation aligned with every published
+project update. Every push to `main` automatically deploys GitHub Pages; this has
+standing user approval. Retain a manual workflow with deployment disabled by default
+for build-only checks. Other pushes, releases and GitHub settings changes still need
+user approval. Release assets and the matching website may deploy in parallel.
+Restrict website preview file access to its own source directory.
+Show real application screenshots rather than fabricated interfaces. Capture them
+with temporary sample data; keep private deployment records out of website assets.
+Use direct product and documentation language. Describe features and setup steps
+plainly; avoid slogans, puns, filler, and explanatory screenshot captions. Keep
+paths, commands, and environment variable names in prose formatted as inline code
+using Markdown backticks or HTML `<code>` elements. Give website inline code a
+subtle background and padding, including any `sudo` prefix inside the command. Keep
+whitespace outside underlined link labels, including after automatic formatting.
+Keep installation and deployment in one guide, with Binary and Docker tabs below
+the introduction. Show only the chosen method and its table-of-contents links;
+keep HTTPS, first-job, backup and upgrade guidance shared. Support keyboard tab
+navigation and direct section links, with both methods readable without JavaScript.
+Include a complete systemd system
+service unit, dedicated piped account setup, and enable, log and stop commands. Omit the repeated
+Documentation label above article titles.
+
+## Installation paths
+
+Use `/usr/local/bin/piped` for the installed binary, `/var/lib/piped/.env` for
+configuration, and `/var/lib/piped/piped.db` for default SQLite storage. Runtime
+paths must not depend on starting from a particular working directory. Set the
+process variable `PIPED_ENV_FILE` to select another configuration file. Set `PIPED_DATA_DIRECTORY` in that private file to change the data root; SQLite
+defaults to `piped.db` inside it. An explicit `PIPED_DATABASE_PATH` overrides that
+filename. Default plugin paths are `plugins` and `plugin-data` under the data root
+when not explicitly configured. Explicit plugin paths override those defaults; empty
+values disable package loading or storage. Approval and capability checks remain mandatory. No other process
+variables override runtime settings. Source build artifacts remain in `bin`;
+`make install` uses `/usr/local/bin/piped`, configurable with `PIPED_BIN_PATH`.
+Use a single direct curl download command with architecture detection and the final
+binary destination. Point binary and checksum download links to the current latest
+published beta tag (`v1.0.0-beta3`), keeping both on the same release. Use the `:beta`
+image tag in installation examples. Keep installation
+instructions brief and approachable, with automatic checksum verification before
+execution. Use `/var/lib/piped` for documented Docker bind mounts as well.
+The current development installation retains its checkout `.env` and existing data
+directory through an explicit custom `PIPED_DATA_DIRECTORY`. `make dev` selects the
+checkout configuration explicitly; standalone development commands select it with
+`PIPED_ENV_FILE`. Do not move or duplicate this installation into system directories.
+Existing installations must retain their encryption key and all records when moved;
+do not automatically relocate or replace databases at application startup.
+
 ## Configuration, compatibility and verification
 
 Keep tests in separate mirrored trees: Go tests in `tests/_go/`, frontend tests in
@@ -321,7 +387,7 @@ native browser security regressions, and never equate coverage with correctness.
 
 Supported settings and defaults remain in [.env.example](.env.example), generated
 configuration and runtime defaults; update all together on change. Preserve the private
-.env file, all existing records, the 500 retained credentials and reusable caches.
+configuration and its encryption key when relocating files, all existing records, the 500 retained credentials and reusable caches.
 Database migrations are checksummed and immutable once committed. New changes are
 additive; reject corrupt/pending/unknown histories. Switching database families does not
 migrate data automatically. Historical reset/migration-squash instructions are completed.

@@ -41,7 +41,7 @@ func pendingStartupFixture(t *testing.T, address string) startupFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "127.0.0.1:8080", address)), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(strings.NewReplacer("127.0.0.1:8080", address, "PIPED_DATA_DIRECTORY=/var/lib/piped", "PIPED_DATA_DIRECTORY="+filepath.Join(directory, "data"), "PIPED_PLUGIN_DIRECTORY=/var/lib/piped/plugins", "PIPED_PLUGIN_DIRECTORY=", "PIPED_PLUGIN_DATA_DIRECTORY=/var/lib/piped/plugin-data", "PIPED_PLUGIN_DATA_DIRECTORY=").Replace(string(data))), 0600); err != nil {
 		t.Fatal(err)
 	}
 	configuration, err := secrets.LoadConfiguration(path)
@@ -108,6 +108,7 @@ func TestStartupFailuresDoNotRecoverUnfinishedRuns(t *testing.T) {
 				}
 			}
 			t.Chdir(fixture.directory)
+			t.Setenv("PIPED_ENV_FILE", path)
 			var output bytes.Buffer
 			if err := run(nil, strings.NewReader(""), &output); err == nil {
 				t.Fatal("startup unexpectedly succeeded")
@@ -155,7 +156,7 @@ func TestServerSignalsRecoverWithoutReplayAndReleaseDatabase(t *testing.T) {
 			if testing.CoverMode() != "" && os.Getenv("GOCOVERDIR") != "" {
 				command.Args = append(command.Args, "-test.gocoverdir="+os.Getenv("GOCOVERDIR"))
 			}
-			command.Env = append(os.Environ(), "PIPED_TEST_STARTUP_PROCESS=1")
+			command.Env = append(os.Environ(), "PIPED_TEST_STARTUP_PROCESS=1", "PIPED_ENV_FILE="+path)
 			command.Dir = fixture.directory
 			command.Stdout, command.Stderr = io.Discard, io.Discard
 			if err := command.Start(); err != nil {
