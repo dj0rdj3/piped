@@ -83,8 +83,24 @@ func TestWASISDKContracts(t *testing.T) {
 		var request struct {
 			Method string `json:"method"`
 			Input  struct {
-				Name   string `json:"name"`
-				Handle uint32 `json:"handle"`
+				Names         []string `json:"names"`
+				Paths         []string `json:"paths"`
+				Root          []string `json:"root"`
+				Fields        []string `json:"fields"`
+				TargetID      string   `json:"target_id"`
+				TargetVersion int64    `json:"target_version"`
+				Connection    string   `json:"connection"`
+				Path          string   `json:"path"`
+				Source        string   `json:"source"`
+				Candidates    []struct {
+					RemoteID string `json:"remote_id"`
+					Name     string `json:"name"`
+				} `json:"candidates"`
+				CreateOnly bool   `json:"create_only"`
+				Action     string `json:"action"`
+				Version    int64  `json:"version"`
+				Name       string `json:"name"`
+				Handle     uint32 `json:"handle"`
 			} `json:"input"`
 		}
 		if err := json.Unmarshal(data, &request); err != nil {
@@ -112,6 +128,48 @@ func TestWASISDKContracts(t *testing.T) {
 			response = map[string]any{"error": "Fixture capability denied"}
 		case "fixture.wrong-type":
 			response = map[string]any{"data": "not a number"}
+		case "dns.lookup":
+			if strings.Join(request.Input.Names, ",") != "app.test" {
+				fixtureErrors = append(fixtureErrors, fmt.Errorf("SDK changed DNS names"))
+			}
+			response = map[string]any{"data": []DNSResult{{Name: "app.test", Status: "resolved"}}}
+		case "http.batch":
+			if request.Input.Connection != "provider" || strings.Join(request.Input.Paths, ",") != "/inventory" || strings.Join(request.Input.Root, ",") != "data" || strings.Join(request.Input.Fields, ",") != "public" {
+				fixtureErrors = append(fixtureErrors, fmt.Errorf("SDK changed batch selection"))
+			}
+			response = map[string]any{"data": []HTTPResponse{{Source: "origin-fingerprint", Selected: SelectedObject{"public": json.RawMessage(`"inventory"`)}}}}
+		case "http.request":
+			if request.Input.Connection != "provider" || request.Input.Path != "/inventory" {
+				fixtureErrors = append(fixtureErrors, fmt.Errorf("SDK changed the reviewed connection or path"))
+			}
+			response = map[string]any{"data": HTTPResponse{Body: []byte("inventory"), Source: "origin-fingerprint"}}
+		case "actions.status", "actions.configure":
+			if request.Method == "actions.configure" && (request.Input.TargetID != "target" || request.Input.TargetVersion != 3 || request.Input.Version != 1) {
+				fixtureErrors = append(fixtureErrors, fmt.Errorf("SDK changed the selected target or optimistic versions"))
+			}
+			if request.Input.Action != "sync" {
+				fixtureErrors = append(fixtureErrors, fmt.Errorf("SDK changed tracked action"))
+			}
+			response = map[string]any{"data": ActionReport{Action: "sync", State: "failed", Notification: "sent", Version: 2}}
+		case "notifications.list":
+			response = map[string]any{"data": []NotificationChoice{{ID: "target", Name: "Ops", Enabled: true, Version: 3}}}
+		case "schedule.get":
+			response = map[string]any{"data": Schedule{Action: "sync", IntervalMinutes: 15, Enabled: true, Version: 2}}
+		case "schedule.set":
+			if request.Input.Action != "sync" || request.Input.Version != 2 {
+				fixtureErrors = append(fixtureErrors, fmt.Errorf("SDK changed the schedule optimistic version"))
+			}
+			response = map[string]any{"data": Schedule{Action: "sync", IntervalMinutes: 30, Enabled: false, Version: 3}}
+		case "hosts.match":
+			if request.Input.Source != "origin-fingerprint" || len(request.Input.Candidates) != 1 || request.Input.Candidates[0].RemoteID != "qemu/100" || request.Input.Candidates[0].Name != "app" {
+				fixtureErrors = append(fixtureErrors, fmt.Errorf("SDK changed host match candidates"))
+			}
+			response = map[string]any{"data": []bool{true}}
+		case "hosts.reconcile":
+			if request.Input.Source != "origin-fingerprint" || !request.Input.CreateOnly {
+				fixtureErrors = append(fixtureErrors, fmt.Errorf("SDK changed inventory origin identity"))
+			}
+			response = map[string]any{"data": SyncResult{Created: 2, Deleted: 3}}
 		case "secrets.read":
 			response = map[string]any{"data": []byte("fixture-private-token")}
 		case "storage.list":

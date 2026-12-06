@@ -198,9 +198,6 @@ func TestHostCredentialReferencesAndDeletionRollback(t *testing.T) {
 	if err := db.DeleteHost(ctx, actor, host.ID, host.Version+1); !errors.Is(err, ErrHostChanged) {
 		t.Fatalf("stale delete did not take precedence: %v", err)
 	}
-	if err := db.DeleteHost(ctx, actor, host.ID, host.Version); !errors.Is(err, ErrHostInUse) {
-		t.Fatalf("assigned host deletion: %v", err)
-	}
 	key, err := db.TrustedHostKey(ctx, host.ID, host.Address, host.Port)
 	if err != nil || key != "approved key" {
 		t.Fatalf("failed deletion removed host-key approval: %q, %v", key, err)
@@ -319,7 +316,7 @@ func TestConcurrentHostDeletionAndJobAssignment(t *testing.T) {
 		}()
 		close(start)
 		assignErr, deleteErr := <-assigned, <-deleted
-		if !((assignErr == nil && errors.Is(deleteErr, ErrHostInUse)) || (errors.Is(assignErr, ErrJobHost) && deleteErr == nil)) {
+		if deleteErr != nil || (assignErr != nil && !errors.Is(assignErr, ErrJobHost)) {
 			t.Fatalf("job assignment/host delete did not serialize: assignment=%v, deletion=%v", assignErr, deleteErr)
 		}
 		var dangling int

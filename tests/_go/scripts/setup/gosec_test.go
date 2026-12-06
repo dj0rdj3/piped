@@ -83,11 +83,14 @@ func TestGosecProfilesPinningFailuresAndLocalOnlyAnalysis(t *testing.T) {
 			if !strings.Contains(lines[1], "-tags=development") || !strings.Contains(lines[2], "./pluginapi/...") {
 				t.Fatal("missing development or WASI profile", string(calls))
 			}
+			if !strings.Contains(lines[2], "./bundled-plugins/...") {
+				t.Fatal("WASI scan omits bundled plugin examples")
+			}
 			if mode == "custom-packages" {
 				if !strings.Contains(lines[0], "./internal/auth") || strings.Contains(lines[0], "./cmd/...") {
 					t.Fatal("custom scan inputs ignored")
 				}
-			} else if !strings.Contains(lines[0], "./cmd/... ./internal/... ./pluginapi/... ./web ./scripts/...") {
+			} else if !strings.Contains(lines[0], "./bundled-plugins/... ./cmd/... ./internal/... ./pluginapi/... ./web ./scripts/...") {
 				t.Fatal("default scan omits production or tooling sources")
 			}
 		})

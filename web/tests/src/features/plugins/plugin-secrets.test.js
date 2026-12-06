@@ -1,13 +1,134 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
-import { deferred, mountComponent, settle } from '../../../support/component.js';
+import { test, vi } from 'vitest';
+import { deferred, mountComponent, mountView, settle } from '../../../support/component.js';
 
 const plugin = { manifest: { id: 'fixture', name: 'Fixture', secrets: ['token'] } };
+
+const connectionPlugin = {
+  manifest: {
+    id: 'fixture',
+    secrets: ['address', 'token', 'other'],
+    connection_test: 'check',
+    connections: [{ origin_secret: 'address', authorization_secret: 'token' }],
+  },
+};
+
+test('connection tests preserve drafts, filter unrelated secrets and honor removals', async () => {
+  const initial = deferred();
+  const pending = deferred();
+  const requests = [];
+  const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
+    props: { plugin: connectionPlugin },
+    request: (path, options) => {
+      requests.push({ path, options });
+      return requests.length === 1
+        ? initial.promise
+        : requests.length === 2
+          ? pending.promise
+          : null;
+    },
+  });
+  await fixture.state.testConnection();
+  assert.equal(requests.length, 1);
+  initial.resolve({ version: 7, secret_names: ['address', 'token', 'retired'] });
+  await settle();
+  fixture.state.rows[1].value = 'current-token';
+  fixture.state.rows[2].value = 'unrelated-draft';
+  fixture.state.rows[3].remove = true;
+  const testing = fixture.state.testConnection();
+  await fixture.state.testConnection();
+  await fixture.state.submit();
+  fixture.state.reload();
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[1].options.body, {
+    version: 7,
+    secrets: [{ name: 'token', value: 'current-token' }],
+  });
+  assert.equal(fixture.state.testing, true);
+  pending.resolve(null);
+  await testing;
+  assert.equal(fixture.state.version, 7);
+  assert.equal(fixture.state.rows[1].value, 'current-token');
+  assert.equal(fixture.state.dirty, true);
+  assert.equal(fixture.state.busy, false);
+  assert.equal(fixture.state.testing, false);
+  assert.equal(fixture.state.error, '');
+  fixture.state.rows[1].remove = true;
+  await settle();
+  await fixture.state.testConnection();
+  assert.deepEqual(requests[2].options.body, {
+    version: 7,
+    secrets: [{ name: 'token', remove: true }],
+  });
+  assert.equal(fixture.state.rows[1].remove, true);
+  assert.deepEqual(fixture.events, []);
+  assert.equal(
+    requests.some(({ options }) => options.method === 'PUT'),
+    false,
+  );
+  fixture.unmount();
+});
+
+test('unchanged connection tests send only the saved version and retain drafts after errors', async () => {
+  for (const status of [400, 401]) {
+    let body;
+    const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
+      props: { plugin: connectionPlugin },
+      request: (_path, options) => {
+        if (!options.method) {
+          return { version: 2, secret_names: ['address', 'token'] };
+        }
+        body = options.body;
+        throw Object.assign(new Error('Connection rejected'), { status });
+      },
+    });
+    await settle();
+    await fixture.state.testConnection();
+    assert.deepEqual(body, { version: 2, secrets: [] });
+    assert.equal(fixture.state.busy, false);
+    assert.equal(fixture.state.testing, false);
+    assert.equal(fixture.state.dirty, false);
+    assert.equal(fixture.state.error, 'Connection rejected');
+    assert.deepEqual(fixture.events, status === 401 ? [['signed-out']] : []);
+    fixture.unmount();
+  }
+});
+
+test('connection tests abort on unmount and ignore late success or failure', async () => {
+  for (const failure of [false, true]) {
+    const pending = deferred();
+    let signal;
+    const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
+      props: { plugin: connectionPlugin },
+      request: (_path, options) => {
+        if (!options.method) {
+          return { version: 0, secret_names: [] };
+        }
+        signal = options.signal;
+        return pending.promise;
+      },
+    });
+    await settle();
+    fixture.state.rows[1].value = 'discard-on-unmount';
+    const testing = fixture.state.testConnection();
+    fixture.unmount();
+    assert.equal(signal.aborted, true);
+    assert.equal(fixture.state.rows[1].value, '');
+    if (failure) {
+      pending.reject(Object.assign(new Error('Late error'), { status: 401 }));
+    } else {
+      pending.resolve(null);
+    }
+    await testing;
+    assert.deepEqual(fixture.events, []);
+    assert.equal(fixture.state.error, '');
+  }
+});
 
 test('secret form loads metadata, guards requests, preserves omitted values and clears plaintext', async () => {
   const pending = deferred();
   const calls = [];
-  const fixture = await mountComponent('features/plugins/PluginSecretsDialog.vue', {
+  const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
     props: { plugin },
     request: async (path, options) => {
       calls.push({ path, options });
@@ -38,7 +159,7 @@ test('secret form loads metadata, guards requests, preserves omitted values and 
 
 test('secret form supports explicit removal and clears failed drafts', async () => {
   let body;
-  const fixture = await mountComponent('features/plugins/PluginSecretsDialog.vue', {
+  const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
     props: { plugin },
     request: async (_path, options) => {
       if (!options.method) {
@@ -67,7 +188,7 @@ test('secret form supports explicit removal and clears failed drafts', async () 
 test('secret form cancels loads and ignores late responses after unmount', async () => {
   const pending = deferred();
   let signal;
-  const fixture = await mountComponent('features/plugins/PluginSecretsDialog.vue', {
+  const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
     props: { plugin },
     request: (_path, options) => {
       signal = options.signal;
@@ -86,7 +207,7 @@ test('secret form cancels loads and ignores late responses after unmount', async
 
 test('secret form cannot save when metadata failed to load', async () => {
   let calls = 0;
-  const fixture = await mountComponent('features/plugins/PluginSecretsDialog.vue', {
+  const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
     props: { plugin },
     request: async () => {
       calls++;
@@ -96,6 +217,207 @@ test('secret form cannot save when metadata failed to load', async () => {
   await settle();
   await fixture.state.submit();
   assert.equal(calls, 1);
+  await fixture.state.testConnection();
+  assert.equal(calls, 1);
   assert.deepEqual(fixture.events, [['signed-out']]);
   fixture.unmount();
+});
+
+test('inline connection saves update versions and configured state without reading stored values', async () => {
+  const writes = [];
+  let current = 3;
+  const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
+    props: { plugin },
+    request: async (_path, options) => {
+      if (!options.method) {
+        return {
+          version: current,
+          secret_names: ['token'],
+          values: { token: 'must-not-populate' },
+        };
+      }
+      writes.push(options.body);
+      current++;
+      return { version: current, secret_names: options.body.secrets[0].remove ? [] : ['token'] };
+    },
+  });
+  await fixture.state.submit();
+  assert.equal(writes.length, 0);
+  assert.equal(fixture.state.rows[0].value, '');
+  fixture.state.rows[0].value = 'replacement';
+  await fixture.state.submit();
+  assert.equal(fixture.state.version, 4);
+  assert.equal(fixture.state.rows[0].configured, true);
+  assert.equal(fixture.state.dirty, false);
+  fixture.state.rows[0].remove = true;
+  await fixture.state.submit();
+  assert.deepEqual(writes, [
+    { version: 3, secrets: [{ name: 'token', value: 'replacement' }] },
+    { version: 4, secrets: [{ name: 'token', remove: true }] },
+  ]);
+  assert.equal(fixture.state.rows[0].configured, false);
+  assert.equal(fixture.state.rows[0].remove, false);
+  assert.equal(fixture.state.version, 5);
+  fixture.unmount();
+});
+
+test('connection reload respects pending work and unsaved drafts, then refreshes metadata', async () => {
+  const initial = deferred();
+  const save = deferred();
+  const reload = deferred();
+  let calls = 0;
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
+    props: { plugin },
+    browser: { confirm },
+    request: () => {
+      calls++;
+      return calls === 1 ? initial.promise : calls === 2 ? save.promise : reload.promise;
+    },
+  });
+  fixture.state.reload();
+  assert.equal(calls, 1);
+  initial.resolve({ version: 0, secret_names: [] });
+  await settle();
+  fixture.state.rows[0].value = 'draft';
+  const saving = fixture.state.submit();
+  fixture.state.reload();
+  assert.equal(calls, 2);
+  save.resolve({ version: 1, secret_names: ['token'] });
+  await saving;
+  fixture.state.rows[0].value = 'unsaved';
+  fixture.state.reload();
+  assert.equal(calls, 2);
+  assert.equal(fixture.state.rows[0].value, 'unsaved');
+  fixture.state.reload();
+  assert.equal(calls, 3);
+  assert.equal(fixture.state.rows[0].value, '');
+  assert.equal(fixture.state.ready, false);
+  reload.resolve({ version: 2, secret_names: ['token'] });
+  await settle();
+  assert.equal(fixture.state.version, 2);
+  assert.equal(fixture.state.ready, true);
+  assert.equal(confirm.mock.calls.length, 2);
+  fixture.state.reload();
+  await settle();
+  assert.equal(calls, 4);
+  assert.equal(confirm.mock.calls.length, 2);
+  fixture.unmount();
+});
+
+test('connection load and save ignore late errors or successes after unmount', async () => {
+  for (const operation of ['load', 'save']) {
+    for (const failure of [false, true]) {
+      const pending = deferred();
+      let writes = 0;
+      const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
+        props: { plugin },
+        request: (_path, options) => {
+          if (options.method) {
+            writes++;
+          }
+          return operation === 'save' && !options.method
+            ? Promise.resolve({ version: 1, secret_names: [] })
+            : pending.promise;
+        },
+      });
+      let saving;
+      if (operation === 'save') {
+        await settle();
+        fixture.state.rows[0].value = 'discard-on-leave';
+        saving = fixture.state.submit();
+        assert.equal(writes, 1);
+      }
+      fixture.unmount();
+      if (failure) {
+        pending.reject(Object.assign(new Error('Late private error'), { status: 401 }));
+      } else {
+        pending.resolve({ version: 2, secret_names: ['token'] });
+      }
+      if (saving) {
+        await saving;
+      }
+      await settle();
+      assert.deepEqual(fixture.events, []);
+      assert.equal(fixture.state.error, '');
+      assert.equal(fixture.state.rows[0].value, '');
+    }
+  }
+});
+
+test('empty declarations still allow removal of retained settings', async () => {
+  const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
+    props: { plugin: { manifest: { id: 'fixture' } } },
+    request: async (_path, options) =>
+      options.method ? { version: 2, secret_names: [] } : { version: 1, secret_names: ['retired'] },
+  });
+  await settle();
+  assert.equal(fixture.state.rows[0].retired, true);
+  fixture.state.rows[0].remove = true;
+  await fixture.state.submit();
+  assert.equal(fixture.state.rows.length, 0);
+  fixture.unmount();
+});
+
+test('connection hints use only declared own metadata and never populate values', async () => {
+  const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
+    props: {
+      plugin: {
+        manifest: {
+          id: 'fixture',
+          secrets: ['constructor', 'token'],
+          secret_placeholders: { token: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' },
+        },
+      },
+    },
+    request: async () => ({ version: 1, secret_names: ['constructor'] }),
+  });
+  await settle();
+  assert.equal(fixture.state.placeholder(fixture.state.rows[0]), 'Leave empty to keep');
+  assert.equal(
+    fixture.state.placeholder(fixture.state.rows[1]),
+    'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
+  );
+  assert.equal(fixture.state.rows[1].value, '');
+  fixture.unmount();
+});
+
+test('connection autofocus ignores failed loads and late responses after unmount', async () => {
+  for (const removed of [false, true]) {
+    const pending = deferred();
+    const fixture = await mountView('features/plugins/PluginConnectionForm.vue', {
+      props: { plugin: connectionPlugin, autofocus: true },
+      request: () => pending.promise,
+    });
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    if (removed) {
+      fixture.unmount();
+      pending.resolve({ version: 0, secret_names: [] });
+    } else {
+      pending.reject(new Error('Connection metadata unavailable'));
+    }
+    await settle();
+    assert.equal(focus.mock.calls.length, 0);
+    fixture.unmount();
+    focus.mockRestore();
+  }
+});
+
+test('connection autofocus runs only once even when metadata is reloaded', async () => {
+  let requests = 0;
+  const fixture = await mountView('features/plugins/PluginConnectionForm.vue', {
+    props: { plugin: connectionPlugin, autofocus: true },
+    request: () => {
+      requests++;
+      return { version: 0, secret_names: [] };
+    },
+  });
+  const address = fixture.element.querySelector('#plugin-secret-address');
+  assert.equal(document.activeElement, address);
+  const reload = fixture.element.querySelector('[aria-label="Reload connection settings"]');
+  reload.focus();
+  reload.click();
+  await settle();
+  assert.equal(requests, 2);
+  assert.notEqual(document.activeElement, address);
 });

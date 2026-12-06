@@ -37,6 +37,11 @@ func (s *Store) beginAuthorized(ctx context.Context, actor Actor, scope string) 
 
 // Actor binds privileged changes to the session and password checked by the caller.
 type Actor struct {
+	PluginInvocation bool   `json:"-"`
+	SchedulePlugin   string `json:"-"`
+	ScheduleHash     string `json:"-"`
+	ScheduleAction   string `json:"-"`
+	ScheduleVersion  int64  `json:"-"`
 	User
 	SessionHash   string   `json:"-"`
 	APIKeyPurpose string   `json:"-"`
@@ -45,6 +50,27 @@ type Actor struct {
 }
 
 func authorize(ctx context.Context, tx writeTransaction, actor Actor, scope string) error {
+	if actor.PluginInvocation {
+		invocation := actor
+		invocation.PluginInvocation = false
+		if err := authorize(ctx, tx, invocation, ScopePluginsInvoke); err != nil {
+			return err
+		}
+	}
+	if actor.SchedulePlugin != "" {
+		var scopes string
+		err := tx.QueryRowContext(ctx, `SELECT p.scopes FROM plugin_schedules p JOIN users u ON u.id = p.owner_id WHERE p.plugin_id = ? AND p.package_hash = ? AND p.action = ? AND p.version = ? AND p.owner_id = ? AND p.enabled = 1`, actor.SchedulePlugin, actor.ScheduleHash, actor.ScheduleAction, actor.ScheduleVersion, actor.ID).Scan(&scopes)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrUnauthorized
+		}
+		if err != nil {
+			return err
+		}
+		if !HasScope(strings.Split(scopes, ","), scope) {
+			return ErrForbidden
+		}
+		return nil
+	}
 	if actor.APIKeyHash != "" {
 		var scopes string
 		err := tx.QueryRowContext(ctx, `

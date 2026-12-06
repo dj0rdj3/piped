@@ -228,3 +228,15 @@ func (s *Service) NotifyHost(ctx context.Context, logger *slog.Logger, runID, jo
 		}
 	}
 }
+
+// NotifyPlugin sends one admitted failure event. Target settings and encrypted
+// secrets were snapshotted by the host, never supplied by the guest.
+func (s *Service) NotifyPlugin(ctx context.Context, target store.NotificationTarget, job, host string) error {
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return s.deliver(ctx, target, Event{Host: host, Job: job, Status: "failed", Output: "Plugin action failed; open the plugin for details."})
+}

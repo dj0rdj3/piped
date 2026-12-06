@@ -1,6 +1,6 @@
 # Piped - current requirements
 
-Updated: 2026-12-02 (Europe/Belgrade). This is the effective contract. Historical
+Updated: 2026-12-07 (Europe/Belgrade). This is the effective contract. Historical
 requests and architectural decisions are in [docs/DECISIONS.md](docs/DECISIONS.md);
 procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md). [API.md](API.md) specifies
 transport payloads and [AGENTS.md](AGENTS.md) specifies working rules. Update this
@@ -116,7 +116,9 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
   keys or per-host passwords, and optional sudo capability/passwords. Preserve omitted
   secrets; explicitly clear sudo secrets when requested or when sudo is disabled.
 - Apply optimistic versions and transactional reference checks. Assigned credentials
-  and individually selected hosts cannot be deleted while referenced by definitions.
+  cannot be deleted while referenced by hosts. Host deletion atomically removes that
+  host from job selections and exclusions, refreshes affected definitions and versions,
+  and pauses schedules with no effective targets. Retain admitted run snapshots/history.
 
 ## Jobs, admission and scheduling
 
@@ -124,7 +126,10 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
   case-sensitive host tags, exclusions, sequential/parallel mode and failure policy.
 - Resolve targets transactionally at admission: explicit order first, tag matches in
   stable name/ID order, deduplicated, with exclusions applied before the 1-1000 limit.
-  Saved empty tags remain valid for future members. Preserve all picker bulk-select,
+  Saved empty tags remain valid for future members. Existing jobs with no targets
+  remain editable; disable Run and schedule activation and show a warning triangle
+  in the Hosts field. Reject manual admission and enabled schedules with no effective
+  targets. A paused schedule must be explicitly re-enabled when targets return. Preserve all picker bulk-select,
   partial-tag, exclusion, ordering and hidden-selection semantics.
 - Admit an immutable snapshot of script, connections, effective sudo policy, secret
   ciphertext and selected enabled notification configurations. Check current versions
@@ -142,6 +147,8 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
   persisted unfinished runs at admission. Edits do not retroactively run a minute.
 - jobs:write plus runs:write is required to enable or edit an enabled schedule.
   Persistent schedules do not depend on the creator's session/key remaining active.
+  Automatic target removal and schedule pausing caused by host deletion use the
+  normal hosts:write authority; this does not grant script editing or schedule activation.
 - Require a durable request identity for every manual admission; retries retrieve
   existing history without script replay. Created and existing results are distinct;
   only an explicit uncertain-commit error authorizes reconciliation. Fresh authority and request identity/fingerprint checks remain mandatory.
@@ -222,8 +229,73 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
 
 ## Plugin foundation
 
-- Build the plugin system now; individual Proxmox, Docker, CA and other product
-  plugins remain future work. Do not implement the earlier brainstormed integrations.
+- Publish all official plugins together as one separate `piped-plugins.tar.gz`
+  release asset, with per-package checksums and approval fingerprints. Keep plugins
+  outside the application binary and container runtime. Public plugin documentation
+  must use download/install instructions; source build instructions belong in developer guides.
+  Keep the official-plugin overview general. Configuration requirements and behavior
+  specific to a plugin belong on that plugin's own page.
+- Support opt-in named configurations for ordinary third-party plugins. Preserve
+  existing state as Default, allow up to 32 configurations in total and
+  isolate encrypted secrets, private files, schedules, reports, host ownership and
+  execution failures. Reuse the exact approved archive, immutable manifest and
+  sandbox; retain shared global concurrency limits. Removing an added configuration
+  clears its connection and any configuration-local schedule/notification settings, refuses removal while any invocation is active,
+  and keeps imported hosts and private files. Integrations with shared sync options
+  also allow removing Default, persist that removal across restarts and retain
+  shared options. An empty server list keeps New server available. Proxmox
+  uses this to sync independent, non-clustered servers with overlapping guest IDs.
+  Center the selected plugin settings area, keeping its heading and back button
+  aligned with the fields. Let plugin tables use the same wide page layout as
+  other resource tables, independently of the centered settings form. Proxmox uses server tabs with keyboard navigation and
+  a distinct New server tab and per-tab removal X controls that confirm removal,
+  preserving unsaved-change checks. Keep its
+  connections, host defaults, filters and last-sync results separate,
+  but share automatic-sync enablement, interval and failure-notification target.
+  Manual Sync and automatic sync cover every configured server with at most four
+  concurrent independent invocations. Skip incomplete connections; failure at one
+  endpoint must not prevent the others from syncing. Preview stays per server.
+  Save and sync saves the selected server values and shared sync options, then
+  syncs all configured servers. Occupied host names remain skipped. Failure notifications use `Proxmox sync` for
+  `$job` and the affected configuration's saved HTTPS origin and port for `$host`,
+  snapshotted with the connection used by that invocation. Invalid/missing addresses
+  use a safe placeholder. Never disclose credentials or unvalidated address text.
+- Keep bundled plugin examples under the root `bundled-plugins` directory. They
+  use the same public SDK, WASI sandbox, package format and exact archive approval
+  as third-party plugins, and are never automatically installed or enabled.
+  Implement the Proxmox example: read-only token-authenticated HTTPS inventory,
+  VMs/CTs and tags as hosts, manual/automatic sync, SSH username and credential,
+  editable domain defaulted from each PVE node's DNS search domain, and tag/pool
+  filters. Before preview and sync, check each selected guest name using Piped's
+  resolver. Keep names that resolve; otherwise prefer a usable guest-agent IP,
+  then static LXC network or VM cloud-init config. Prefer IPv4 over IPv6 within
+  each source, reject loopback/link-local/multicast/unspecified addresses, and keep
+  unresolvable guests visible in the preview with a prominent address warning when
+  no usable IP is available. The address cell shows only "No usable address" and
+  its warning triangle; details and the explanation that it will be skipped during
+  sync stay in the hover message. Skip their creates/updates during sync and preserve
+  them in the remote existence snapshot so previous imports are not deleted. Show a warning triangle in the import
+  preview with the unresolved original name, including when an IP is used. Report
+  lookup failures accurately without claiming a missing record on resolver errors.
+  Group settings into Connection, Default host values, Filters, and Sync, with the
+  same two actions across all sections. Use the existing form section-header typography and color with
+  a horizontal divider extending to the right, consistent gaps, and aligned controls. Track guest IDs through renames/migrations; delete only plugin-created
+  hosts missing from a complete successful inventory, including imported hosts
+  manually edited afterward. Ownership follows the Piped host ID. Retain filtered-out guests
+  and preserve every existing host during sync, including its fields, secrets and
+  version. Apply import defaults only when creating a new host. Skip names already
+  in use without adopting those hosts or blocking other imports. Keep deletion of
+  owned hosts missing from Proxmox independent of this protection against updates,
+  and fail inventory writes atomically. Require the same HTTPS origin fingerprint
+  for inventory, discovered node domains and guest network data; reject mixed-origin
+  data before saving settings or hosts. Persist host-recorded last-sync outcomes for
+  manual and automatic attempts, including sandbox failures. Offer opt-in failure
+  notifications through an existing enabled Piped target. Keep target endpoints and
+  encrypted secrets outside the guest; snapshot the selected configuration at
+  admission and pin subscriptions to the approving archive and enabling user.
+  Require notification read/write and plugin configuration authority to subscribe.
+  Bound delivery, never retry or replay after restart, and expose delivery failures
+  independently from sync outcomes. Other product integrations remain future work.
 - Support a versioned manifest/SDK, sandboxed WASI backends, predefined Vue-rendered
   controls and custom isolated elements, including both kinds in the same view.
 - Install reviewed local ZIP packages, with exact archive SHA-256 approvals in the
@@ -248,19 +320,67 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
   operations through existing services. Require both explicit package grants and fresh
   caller scopes. Never pass application private keys, host/job/notification passwords
   or secrets, or deployment secrets to plugins.
+- Add an explicit dns:lookup grant for bounded host-broker lookups (up to 1000
+  names, 16 workers, two seconds); do not expose ambient DNS or sockets to WASI.
+  Permit read-only preview use, while connection tests remain restricted to their
+  existing single HTTPS broker. Support filtered batched HTTPS reads under the
+  existing http:request grant: at most 128 approved paths, 16 workers, an atomic
+  connection snapshot and bounded selected JSON fields. Keep the action, host-call,
+  request/response and transport limits. Validate the entire batch before sending,
+  return fixed per-request failures, and require fresh authority before and after.
+
+- Show connection values in the plugin configuration UI through trusted native
+  controls; keep them encrypted and write-only behind the scenes, separate from
+  backend action inputs and plugin file state. Preserve omitted values, support
+  replacement/removal and warn before discarding drafts. Support separate encrypted
+  token-identity and token slots, assembled only in the shared HTTPS broker.
+  Proxmox shows Address, Token username, and Token with public format placeholders
+  and no separate connection-format explanation. Offer Test connection for the
+  current form values without saving. Preserve unchanged saved fields and honor
+  pending removals. Keep draft values in host memory, outside WASI input, plugin
+  secret reads, storage, and logs. Restrict connection-test invocations to the
+  HTTPS broker, discard guest output, and preserve drafts after testing. Require
+  fresh invoke/secret authority and an atomic versioned snapshot of saved values.
+  Testing must not import hosts or change options, schedules, or sync reports.
+  Connection tests complete silently on success; show a message only on failure.
+  Proxmox exposes exactly two action buttons: Test connection and preview when
+  connection values have changed, otherwise Preview; Save and sync when connection
+  values or options have changed, otherwise Sync. Testing precedes preview. Preview
+  uses current unsaved connection values and options, resolves the editable domain,
+  and has read-only SDK access. Show preview results without a redundant ready or
+  review-and-save message. Show a per-host Status distinguishing hosts that will be
+  imported, existing hosts that will be skipped, and guests skipped for lack of an
+  address. Match ownership by plugin/origin/remote ID even after local renames, and
+  use the same occupied-name rules as sync. Match through an authorized, bounded,
+  read-only SDK operation; never expose ownership records or private host secrets. Refresh
+  these statuses after sync. If that refresh fails after committed host writes,
+  show unavailable status with a warning instead of changing the sync outcome or
+  claiming an import decision. Clear previous action messages. It never saves or changes sync reports. Save and
+  sync saves connection values and options before syncing; clean Sync skips saves.
+  Do not show redundant "Options saved." or sync-complete confirmations. Last sync
+  supplies the sync outcome.
+  Place Last sync above the connection fields as an inline label and value, such
+  as Last sync: never. Once attempted, show the completion time and outcome together,
+  falling back to start time for unfinished attempts, without separate Outcome,
+  Started or Finished labels. Color successful outcomes green and failed outcomes
+  red, keeping other states neutral and using normal spacing after the inline label. Keep field heights, label
+  gaps and row spacing uniform across the connection and import options. Omit redundant dynamic Status headings and the notification-delivery row from this compact view;
+  keep the notification selector in import options and delivery metadata in reports.
+  Keep Back to plugins
+  above the selected plugin heading at the top left.
 - Plugins may declare up to 16 named plugin-specific secrets and secrets:read. Use
   trusted Piped forms and scoped metadata/write APIs; values remain write-only through
-  those transports and encrypted in SQL, bound to plugin ID and name. Preserve omitted
+  those transports and encrypted in SQL, bound to configuration ID and secret name. Preserve omitted
   values, explicitly remove named values, and check optimistic versions transactionally.
   SDK reads require plugins:invoke plus plugins:secrets and the declared package grant.
   Plaintext is supplied only to the backend action's memory. Reviewed backends are
   trusted with assigned values: they must not return, log or persist them; arbitrary
   transformations cannot be reliably blocked or masked.
-- Offer SDK file read/write/list/delete operations in a private per-plugin local
+- Offer SDK file read/write/list/delete operations in a private per-configuration local
   directory, with separate storage:read/storage:write package grants and fresh
   plugins:invoke authority. No ambient WASI filesystem mount. Use traversal-resistant
   root handles, a flat filename namespace, no links/special files, 0700 directories
-  and 0600 files. Bound storage to 256 files, 1 GiB/file and 1 GiB/plugin. Serialize
+  and 0600 files. Bound storage to 256 files, 1 GiB/file and 1 GiB/configuration. Serialize
   storage-capable plugin actions, replace files atomically, and recover interrupted
   temporary writes. Large files use bounded binary streaming, with at most two open
   streams and one staged writer/action. Keep JSON controls limited to 32 calls/action;
@@ -277,8 +397,35 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
 - Provide an authenticated Plugins page and scoped list/action APIs. Custom documents
   accept browser sessions only. Keep UI consistent, drafts guarded and late responses
   isolated. The installed catalog is explicitly limited to eight packages.
+- Offer opt-in brokered HTTPS GETs to manifest-declared path prefixes and origins
+  configured in encrypted plugin secrets. No guest-selected origins, arbitrary
+  headers, proxy use, redirects, raw sockets or ambient network access.
+  Verify server certificates and hostnames by default. An exact archive approval
+  may opt a connection into `insecure_skip_verify`; the Proxmox package enables it
+  as explicitly requested on 2026-12-07. HTTPS and all other broker restrictions
+  remain required. This accepts untrusted or mismatched certificates and permits
+  endpoint impersonation, potentially exposing its API token. Keep the exception
+  scoped to that connection; guest request input cannot change TLS policy.
+  Bound requests to three seconds and responses to 128 KiB within the existing
+  five-second action deadline and call budget. Keep authorization outside guest memory.
+- Offer opt-in persistent scheduled actions, pinned to the approved archive and
+  enabling administrator with explicit delegated scopes. Reauthorize every call,
+  prevent overlapping actions, skip missed slots, and cancel/join on shutdown.
+  Start the scheduler only after application execution ownership is acquired.
+  For packages declaring scheduled actions, manual mutations of plugin files or secrets also
+  require plugins:write and all delegated scopes; restricted invocations cannot
+  alter state later consumed with stronger scheduled authority. Check every delegated
+  scope inside the SQL transaction that updates secrets. Recheck streamed writes
+  and commits as well. Scheduled actors retain only their delegated scopes.
+- Provide scoped credential metadata, generic native select fields, optional view
+  load actions and data-bound form hydration. Keep plugin secrets write-only in
+  trusted Piped forms. Host reconciliation validates all public fields and applies
+  ownership-scoped saves/deletions in one transaction, including cascading host removal
+  from jobs and pausing empty-job schedules. Support a creation-only reconciliation
+  option that preserves existing owned hosts and skips occupied names atomically.
 - Document the package/SDK contract and provide a dependency-free local packaging tool.
-  Keep production/development builds CGO-free and ship no example/product plugins.
+  Keep production/development builds CGO-free; examples are source-only and are not
+  embedded into production binaries or images.
 
 ## UI and resource lists
 
@@ -324,7 +471,9 @@ Restrict website preview file access to its own source directory.
 Show real application screenshots rather than fabricated interfaces. Capture them
 with temporary sample data; keep private deployment records out of website assets.
 Use direct product and documentation language. Describe features and setup steps
-plainly; avoid slogans, puns, filler, and explanatory screenshot captions. Keep
+plainly, using connected prose and focused paragraphs rather than enumerating
+every field and control. Use lists when they make parallel choices or comparisons
+clearer. Avoid slogans, puns, filler, and explanatory screenshot captions. Keep
 paths, commands, and environment variable names in prose formatted as inline code
 using Markdown backticks or HTML `<code>` elements. Give website inline code a
 subtle background and padding, including any `sudo` prefix inside the command. Keep
@@ -354,7 +503,7 @@ variables override runtime settings. Source build artifacts remain in `bin`;
 `make install` uses `/usr/local/bin/piped`, configurable with `PIPED_BIN_PATH`.
 Use a single direct curl download command with architecture detection and the final
 binary destination. Point binary and checksum download links to the current latest
-published beta tag (`v1.0.0-beta4`), keeping both on the same release. Use the `:beta`
+published beta tag (`v1.0.0-beta5`), keeping both on the same release. Use the `:beta`
 image tag in installation examples. Keep installation
 instructions brief and approachable, with automatic checksum verification before
 execution. Use `/var/lib/piped` for documented Docker bind mounts as well.

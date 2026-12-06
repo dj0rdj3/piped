@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,11 +19,14 @@ import (
 const maxArchive = 8 * 1024 * 1024
 
 type Package struct {
-	Manifest Manifest `json:"manifest"`
-	SHA256   string   `json:"sha256"`
-	Enabled  bool     `json:"enabled"`
-	State    string   `json:"state"`
-	files    map[string][]byte
+	ConnectionConfigured bool     `json:"connection_configured,omitempty"`
+	ConfigurationID      string   `json:"configuration_id,omitempty"`
+	ConfigurationName    string   `json:"configuration_name,omitempty"`
+	Manifest             Manifest `json:"manifest"`
+	SHA256               string   `json:"sha256"`
+	Enabled              bool     `json:"enabled"`
+	State                string   `json:"state"`
+	files                map[string][]byte
 }
 
 // Inspect validates package structure without executing code. The returned
@@ -194,4 +198,27 @@ func loadPackages(directory string, approved map[string]string) ([]*Package, err
 	}
 	slices.SortFunc(packages, func(a, b *Package) int { return strings.Compare(a.Manifest.ID, b.Manifest.ID) })
 	return packages, nil
+}
+
+// id identifies private runtime state without changing the approved manifest.
+func (p *Package) id() string {
+	if p.ConfigurationID != "" {
+		return p.ConfigurationID
+	}
+	return p.Manifest.ID
+}
+
+func (p *Package) optionsID(action string) string {
+	if p.Manifest.ConfigurationSync != "" && (action == "" || action == p.Manifest.ConfigurationSync) {
+		return p.Manifest.ID
+	}
+	return p.id()
+}
+
+// publicCopy detaches all nested manifest data and omits private archive files.
+func (p *Package) publicCopy() Package {
+	data, _ := json.Marshal(p)
+	var value Package
+	_ = json.Unmarshal(data, &value)
+	return value
 }

@@ -32,16 +32,16 @@ Internal `piped_dev_...` keys are rejected by this API, including in development
 
 ## Scopes
 
-| Scope | Permission |
-| --- | --- |
-| `users:read` / `users:write` | List / create, delete users, and change passwords. |
-| `credentials:read` / `credentials:write` | List public SSH credential metadata / generate, import, rename, delete credentials. |
-| `hosts:read` / `hosts:write` | List / create, update, delete hosts. |
-| `jobs:read` / `jobs:write` | List definitions and preview cron / create, update, delete jobs. |
-| `notifications:read` / `notifications:write` | List webhook target metadata / create, update, delete targets. |
-| `runs:read` / `runs:write` | Read history and output / execute, send input, cancel, and approve host keys. |
-| `plugins:read` / `plugins:invoke` | List plugin metadata / invoke an approved action and its granted file operations. |
-| `plugins:write` / `plugins:secrets` | Configure plugin-specific secrets / allow declared backend SDK secret reads during an invocation. |
+| Scope                                        | Permission                                                                                                 |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `users:read` / `users:write`                 | List / create, delete users, and change passwords.                                                         |
+| `credentials:read` / `credentials:write`     | List public SSH credential metadata / generate, import, rename, delete credentials.                        |
+| `hosts:read` / `hosts:write`                 | List / create, update, delete hosts.                                                                       |
+| `jobs:read` / `jobs:write`                   | List definitions and preview cron / create, update, delete jobs.                                           |
+| `notifications:read` / `notifications:write` | List webhook target metadata / create, update, delete targets.                                             |
+| `runs:read` / `runs:write`                   | Read history and output / execute, send input, cancel, and approve host keys.                              |
+| `plugins:read` / `plugins:invoke`            | List plugin metadata / invoke an approved action and its granted SDK operations.                           |
+| `plugins:write` / `plugins:secrets`          | Configure plugin-specific secrets and schedules / permit SDK secret reads and protected HTTPS connections. |
 
 Write scopes do not imply read scopes. Enabling or editing an enabled schedule also
 requires `runs:write`; approving a host key also requires `hosts:write`. Job copying
@@ -51,6 +51,13 @@ Plugin host calls additionally require the corresponding `hosts:read` or `hosts:
 scope and the package's explicit capability grant. `plugins:invoke` grants neither.
 
 ## Plugins
+
+`GET /api/v1/plugins/{plugin}/reports/{action}` requires `plugins:invoke`.
+For a manifest-tracked action, it returns the last host-recorded outcome,
+start/finish Unix times, notification delivery state, selected target ID and
+configuration version. It never invokes WASI or exposes notification endpoints
+or secrets. The browser and keyed development APIs share this route under their
+respective prefixes. See [action reports](docs/PLUGINS.md#action-status-and-failure-notifications).
 
 `GET /api/v1/plugins/{plugin}/secrets` requires `plugins:read` and returns
 `{"version":0,"secret_names":[]}`. `PUT` requires `plugins:write` and accepts
@@ -63,6 +70,28 @@ Browser `/api` and development `/api/development/v1` equivalents share these rul
 There is no transport route for reading plaintext; a declared backend SDK read
 requires both `plugins:invoke` and `plugins:secrets`, plus `secrets:read` in the
 approved package. See the plugin contract for plaintext trust and file quotas.
+
+`POST /api/v1/plugins/{plugin}/connection-test` requires `plugins:invoke` and
+`plugins:secrets`, plus a manifest `connection_test` action. It accepts the same
+`{version,secrets}` shape as the secret editor, with at most 16 unique connection
+slots. Current values override saved values only for this test; omitted values
+use an atomic snapshot at the supplied version, and removals suppress fallback.
+Stale versions return 409. Drafts stay in host memory, encrypted between broker
+requests, and never enter SQL, plugin action input, secret reads, or file state.
+The sandbox permits only the declared HTTPS broker during connection tests.
+Success returns 204 with no body; failures use fixed public errors. Plugin output
+is discarded. The declared test action cannot use the ordinary action endpoint.
+Browser and development prefixes expose the same contract.
+
+`POST /api/v1/plugins/{plugin}/actions/{action}/preview` runs a declared form
+`preview_action` with `{input:{...},version,secrets:[...]}`. It requires
+`plugins:invoke`, plus `plugins:secrets` when connections are declared. Connection
+values use the same temporary versioned snapshot as connection tests. Ordinary
+fields enter guest input; private connection values never do. Only read SDK calls
+and the declared HTTPS broker are allowed; secret SDK reads, writes, subscriptions,
+streaming writes and sync-report updates are denied. The response is the normal
+public action result. A preview action cannot use the ordinary action endpoint or
+scheduler. Browser and development prefixes share this contract.
 
 `GET /api/v1/plugins` returns `{"plugins":[...]}` with each package's `manifest`,
 `sha256`, `enabled` and `state` (`disabled`, `enabled`, or `failed`). No executable
@@ -79,6 +108,13 @@ retry actions, because a host mutation may already have committed.
 The browser-session equivalents are `/api/plugins` and
 `/api/plugins/{plugin}/actions/{action}`. The development API shares these routes
 under `/api/development/v1` when enabled, with its separate development keys.
+The same action route exposes declared credential metadata, bounded origin-pinned
+HTTPS GETs, atomic owned-host reconciliation, and persistent scheduled actions
+through the public SDK. These are explicit capability grants; no native product
+plugin routes or ambient network access are added. Optional view `load` actions
+use the same route and authorization. See [docs/PLUGINS.md](docs/PLUGINS.md) for
+connection configuration, schedule delegation, ownership, and resource limits.
+
 Custom HTML documents at `/api/plugins/{plugin}/views/{view}/{component}` require
 a browser session, `Sec-Fetch-Dest: iframe`, and exactly one native
 `Sec-Required-Connection-Allowlist: ()` request header. Missing or weaker network
@@ -87,6 +123,18 @@ assert the matching empty connection allowlist and sandbox policy. No bearer
 counterpart or unsupported-browser bypass exists.
 Installation and approvals are deployment-only operations. See
 [Plugin API 1](docs/PLUGINS.md) for the manifest, SDK and isolation contract.
+
+Plugin packages that declare `configurations` support `GET` and `POST`
+`/plugins/{plugin}/configurations` and `DELETE`
+`/plugins/{plugin}/configurations/{configuration}` under each authenticated API
+prefix. Creation accepts `{"name":"Lab"}` and returns a package with a host-generated
+`configuration_id` and `configuration_name`. Use that ID on the existing plugin
+secret, test, preview, action, document and report routes. The manifest retains
+its original approved ID. List requires `plugins:read`; creation requires
+`plugins:write`; deletion also requires the plugin's delegated scopes and refuses
+active execution. Packages declaring shared sync controls also allow deleting Default;
+other packages keep it permanent. Default removal preserves shared sync options and
+persists across restarts. See [the configuration contract](docs/PLUGINS.md#named-configurations).
 
 ## Requests and responses
 
@@ -104,6 +152,11 @@ Account, key, resource, and run timestamps are Unix seconds; schedule-preview
 `occurrences` are RFC 3339 strings with offsets and a separate `server_timezone`. Resource IDs are strings except numeric user IDs.
 Host/job edits and deletes require the current numeric `version`; stale versions
 return 409. Delete requests for these resources use a JSON body with `version`.
+Host deletion atomically removes its job selections and exclusions and advances affected
+job versions. Jobs with no effective targets have their schedules paused; their definitions
+and admitted run history remain. Empty existing jobs can be edited, but cannot run or
+have scheduling enabled until they have effective targets. This cascade is part of
+`hosts:write`; it does not require or grant arbitrary `jobs:write` access.
 Passwords, private keys, passphrases, and job secret values are never returned.
 
 ## Endpoints
@@ -111,28 +164,28 @@ Passwords, private keys, passphrases, and job secret values are never returned.
 Paths below are relative to `/api/v1`. `{id}` is the resource ID. Run operations use
 `{run}` and `{host}` from run metadata.
 
-| Method | Path | Required scope |
-| --- | --- | --- |
-| GET | `/me` | Any valid personal key |
-| GET / POST | `/users` | `users:read` / `users:write` |
-| DELETE | `/users/{id}` | `users:write` |
-| POST | `/users/{id}/password` | `users:write` |
-| GET / POST | `/credentials` | `credentials:read` / `credentials:write` |
-| PATCH / DELETE | `/credentials/{id}` | `credentials:write` |
-| GET / POST | `/hosts` | `hosts:read` / `hosts:write` |
-| PUT / DELETE | `/hosts/{id}` | `hosts:write` |
-| GET / POST | `/notifications` | `notifications:read` / `notifications:write` |
-| PUT / DELETE | `/notifications/{id}` | `notifications:write` |
-| GET / POST | `/jobs` | `jobs:read` / `jobs:write` |
-| PUT / DELETE | `/jobs/{id}` | `jobs:write` |
-| GET | `/jobs/schedule-preview?cron=...` | `jobs:read` |
-| POST | `/jobs/{id}/run` | `runs:write` |
-| GET | `/jobs/{id}/runs` | `runs:read` |
-| GET | `/runs/{run}` | `runs:read` |
-| GET | `/runs/{run}/hosts/{host}/output?after=0` | `runs:read` |
-| POST | `/runs/{run}/hosts/{host}/input` | `runs:write` |
-| POST | `/runs/{run}/hosts/{host}/cancel` | `runs:write` |
-| POST | `/runs/{run}/hosts/{host}/host-key` | `runs:write` + `hosts:write` |
+| Method         | Path                                      | Required scope                               |
+| -------------- | ----------------------------------------- | -------------------------------------------- |
+| GET            | `/me`                                     | Any valid personal key                       |
+| GET / POST     | `/users`                                  | `users:read` / `users:write`                 |
+| DELETE         | `/users/{id}`                             | `users:write`                                |
+| POST           | `/users/{id}/password`                    | `users:write`                                |
+| GET / POST     | `/credentials`                            | `credentials:read` / `credentials:write`     |
+| PATCH / DELETE | `/credentials/{id}`                       | `credentials:write`                          |
+| GET / POST     | `/hosts`                                  | `hosts:read` / `hosts:write`                 |
+| PUT / DELETE   | `/hosts/{id}`                             | `hosts:write`                                |
+| GET / POST     | `/notifications`                          | `notifications:read` / `notifications:write` |
+| PUT / DELETE   | `/notifications/{id}`                     | `notifications:write`                        |
+| GET / POST     | `/jobs`                                   | `jobs:read` / `jobs:write`                   |
+| PUT / DELETE   | `/jobs/{id}`                              | `jobs:write`                                 |
+| GET            | `/jobs/schedule-preview?cron=...`         | `jobs:read`                                  |
+| POST           | `/jobs/{id}/run`                          | `runs:write`                                 |
+| GET            | `/jobs/{id}/runs`                         | `runs:read`                                  |
+| GET            | `/runs/{run}`                             | `runs:read`                                  |
+| GET            | `/runs/{run}/hosts/{host}/output?after=0` | `runs:read`                                  |
+| POST           | `/runs/{run}/hosts/{host}/input`          | `runs:write`                                 |
+| POST           | `/runs/{run}/hosts/{host}/cancel`         | `runs:write`                                 |
+| POST           | `/runs/{run}/hosts/{host}/host-key`       | `runs:write` + `hosts:write`                 |
 
 Key management and WebSocket terminals use browser sessions and are not exposed here.
 Deleting saved execution history is an internal development operation, unavailable
@@ -180,7 +233,7 @@ Create a job:
   "execution_mode": "sequential",
   "stop_on_failure": true,
   "run_as_sudo": false,
-  "schedule": {"enabled": false, "cron": "0 2 * * *"},
+  "schedule": { "enabled": false, "cron": "0 2 * * *" },
   "secrets": []
 }
 ```
@@ -241,7 +294,6 @@ The internal development API is a separate transport at `/api/development/v1`, u
 CLI-issued development keys, and is compiled out of production along with MCP,
 WebMCP, and fixture-cleanup handlers. See [DEV.md](DEV.md).
 
-
 ### Webhook notification targets
 
 `GET /notifications` returns `targets`; POST/PUT return `target`. Create with:
@@ -257,9 +309,9 @@ WebMCP, and fixture-cleanup handlers. See [DEV.md](DEV.md).
   "default_enabled": true,
   "endpoint": {
     "url": "https://chat.example.internal/webhook/$token",
-    "headers": {"Authorization": "Bearer $token"}
+    "headers": { "Authorization": "Bearer $token" }
   },
-  "secrets": [{"name": "token", "value": "replace-with-secret"}]
+  "secrets": [{ "name": "token", "value": "replace-with-secret" }]
 }
 ```
 

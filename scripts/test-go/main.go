@@ -65,7 +65,7 @@ func run(arguments []string) error {
 
 func scanSourceTree(root, destination string, replacements map[string]string) error {
 	// Copy public build inputs only; never include deployment data, keys or caches.
-	for _, name := range []string{"go.mod", "go.sum", "cmd", "internal", "pluginapi", "scripts", "tests", "web/embed.go", "web/dist"} {
+	for _, name := range []string{"go.mod", "go.sum", "bundled-plugins", "cmd", "internal", "pluginapi", "scripts", "tests", "web/embed.go", "web/dist"} {
 		err := filepath.WalkDir(filepath.Join(root, name), func(path string, entry fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr

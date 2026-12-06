@@ -76,9 +76,6 @@ func TestJobLifecycleReferencesAndAtomicUpdates(t *testing.T) {
 	if _, err := service.Save(ctx, actor, "", input); !errors.Is(err, store.ErrJobName) {
 		t.Fatalf("duplicate name: %v", err)
 	}
-	if err := db.DeleteHost(ctx, actor, targets[0].ID, 1); !errors.Is(err, store.ErrHostInUse) {
-		t.Fatalf("assigned host deleted: %v", err)
-	}
 	// A failed reference check leaves both the script and target order intact.
 	input.Name, input.Version = "Updated job", job.Version
 	input.Script = "echo changed\n"
@@ -192,7 +189,7 @@ func TestJobValidation(t *testing.T) {
 		{Name: "1000 hosts", Script: "true", HostIDs: ids[:1000], ExecutionMode: "parallel"},
 		{Name: "1000 future tags", Script: "true", HostTags: tags[:1000], ExecutionMode: "parallel"},
 	} {
-		if _, err := validate(input); err != nil {
+		if _, err := validate(input, false); err != nil {
 			t.Fatalf("documented target boundary rejected: %v", err)
 		}
 	}
@@ -200,20 +197,20 @@ func TestJobValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			input := valid
 			tc.change(&input)
-			if _, err := validate(input); !errors.Is(err, ErrInput) {
+			if _, err := validate(input, false); !errors.Is(err, ErrInput) {
 				t.Fatalf("invalid input accepted: %v", err)
 			}
 		})
 	}
 	valid.Name = "\u0414\u043e\u043c"
 	valid.Script = "printf '\u65e5\u672c\\n'\n"
-	job, err := validate(valid)
+	job, err := validate(valid, false)
 	if err != nil || job.Script != valid.Script {
 		t.Fatalf("Unicode script changed: %v", err)
 	}
 	for _, script := range []string{strings.Repeat("x", 65536), strings.Repeat("\u00e9", 32768)} {
 		valid.Script = script
-		if _, err := validate(valid); err != nil {
+		if _, err := validate(valid, false); err != nil {
 			t.Fatalf("documented 64-KiB script rejected: %v", err)
 		}
 	}
@@ -298,7 +295,7 @@ func TestJobAuthorizationAndIDs(t *testing.T) {
 
 func TestJobTagOnlyTargetsAndCanonicalTags(t *testing.T) {
 	input := Input{Name: "Tag job", Script: "true", HostTags: []string{" prod ", "dev", "prod", "\u65e5\u672c"}, ExecutionMode: "sequential"}
-	job, err := validate(input)
+	job, err := validate(input, false)
 	if err != nil || len(job.HostIDs) != 0 || !slices.Equal(job.HostTags, []string{"dev", "prod", "\u65e5\u672c"}) {
 		t.Fatalf("invalid canonical tags: %+v %v", job, err)
 	}
@@ -311,15 +308,42 @@ func TestJobNotificationSelectionsUseOtherwiseValidDistinctIDs(t *testing.T) {
 		for i := range input.NotificationTargetIDs {
 			input.NotificationTargetIDs[i] = fmt.Sprintf("%032x", i+1)
 		}
-		_, err := validate(input)
+		_, err := validate(input, false)
 		if (err == nil) != (count == 64) {
 			t.Fatal("notification selection limit changed", count, err)
 		}
 	}
 	for _, ids := range [][]string{{strings.Repeat("a", 32), strings.Repeat("a", 32)}, {strings.Repeat("g", 32)}} {
 		input.NotificationTargetIDs = ids
-		if _, err := validate(input); !errors.Is(err, ErrInput) {
+		if _, err := validate(input, false); !errors.Is(err, ErrInput) {
 			t.Fatal("ambiguous or invalid notification target accepted", err)
 		}
+	}
+}
+
+func TestEmptyJobRemainsEditableAfterHostCascade(t *testing.T) {
+	service, db, actor, hosts := jobHarness(t)
+	ctx := context.Background()
+	job, err := service.Save(ctx, actor, "", jobInput(hosts))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range hosts {
+		if err := db.DeleteHost(ctx, actor, host.ID, host.Version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := service.List(ctx, actor)
+	if err != nil || len(list) != 1 || len(list[0].HostIDs) != 0 {
+		t.Fatal(list, err)
+	}
+	input := Input{Name: "Still editable", Script: "echo paused", ExecutionMode: "parallel", Version: list[0].Version}
+	saved, err := service.Save(ctx, actor, job.ID, input)
+	if err != nil || saved.Name != input.Name || len(saved.HostIDs) != 0 || saved.Schedule.Enabled {
+		t.Fatal(saved, err)
+	}
+	input.Version = 0
+	if _, err := service.Save(ctx, actor, "", input); !errors.Is(err, ErrInput) {
+		t.Fatal("new empty definition accepted", err)
 	}
 }

@@ -1,4 +1,4 @@
-/* global WebSocket, setTimeout, clearTimeout */
+/* global WebSocket, setTimeout, clearTimeout, getComputedStyle */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -40,6 +40,8 @@ async function connect() {
   let sequence = 0;
   const pending = new Map();
   const reports = [];
+  const connectionTests = [];
+  const dialogs = [];
   const errors = [];
   const logs = [];
   socket.addEventListener('close', () => {
@@ -64,6 +66,9 @@ async function connect() {
         entry.resolve(message.result);
       }
     }
+    if (message.method === 'Page.javascriptDialogOpening') {
+      dialogs.push(message.params);
+    }
     if (message.method === 'Network.requestWillBeSent') {
       const request = message.params.request;
       if (request.url.endsWith('/actions/echo') && request.postData) {
@@ -75,6 +80,12 @@ async function connect() {
     }
     if (message.method === 'Log.entryAdded') {
       logs.push(message.params.entry.text);
+    }
+    if (
+      message.method === 'Network.responseReceived' &&
+      message.params.response.url.endsWith('/connection-test')
+    ) {
+      connectionTests.push(message.params.response.status);
     }
     if (message.method === 'Runtime.exceptionThrown') {
       const exception = message.params.exceptionDetails;
@@ -119,7 +130,17 @@ async function connect() {
   await send('Runtime.enable');
   await send('Network.enable');
   await send('Log.enable');
-  return { send, evaluate, navigate, reports, errors, logs, close: () => socket.close() };
+  return {
+    send,
+    evaluate,
+    navigate,
+    reports,
+    connectionTests,
+    dialogs,
+    errors,
+    logs,
+    close: () => socket.close(),
+  };
 }
 
 async function testBrowser(mode) {
@@ -130,6 +151,8 @@ async function testBrowser(mode) {
     '--no-sandbox',
     '--no-first-run',
     '--no-default-browser-check',
+    // The isolated Linux container has no physical pointing device.
+    '--blink-settings=availableHoverTypes=2,primaryHoverType=2,availablePointerTypes=4,primaryPointerType=4',
     // Include the only interface in this network-none container in ICE gathering.
     '--allow-loopback-in-peer-connection',
     '--remote-debugging-address=127.0.0.1',
@@ -152,6 +175,12 @@ async function testBrowser(mode) {
   let browser;
   try {
     browser = await connect();
+    await browser.send('Emulation.setDeviceMetricsOverride', {
+      width: 1512,
+      height: 1006,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
     const version = await browser.send('Browser.getVersion');
     console.log(`Testing ${version.product}, native mode ${mode}`);
     const reflected = await browser.evaluate(() => {
@@ -238,6 +267,24 @@ async function testBrowser(mode) {
       'authenticated application',
     );
     const credentials = await testCredentials(browser, mode);
+    // Each browser mode starts with an independent, empty connection in this
+    // disposable fixture database, through the authenticated application API.
+    await browser.evaluate(async () => {
+      const metadata = await (await fetch('/api/plugins/browser-fixture/secrets')).json();
+      if (metadata.secret_names.length) {
+        const cleared = await fetch('/api/plugins/browser-fixture/secrets', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-Piped-Request': '1' },
+          body: JSON.stringify({
+            version: metadata.version,
+            secrets: metadata.secret_names.map((name) => ({ name, remove: true })),
+          }),
+        });
+        if (!cleared.ok) {
+          throw new Error('fixture connection reset failed');
+        }
+      }
+    });
     await browser.navigate('/plugins');
     await clickButton(browser, 'Open');
     if (enabled) {
@@ -260,6 +307,29 @@ async function testBrowser(mode) {
       );
       assert.equal(await browser.evaluate(() => document.querySelectorAll('iframe').length), 0);
     }
+    await until(
+      () =>
+        browser.evaluate(() =>
+          [...document.querySelectorAll('button')].some(
+            (button) => button.textContent.trim() === 'Check native action' && !button.disabled,
+          ),
+        ),
+      'previous view action completed',
+    );
+    await clickButton(browser, 'Native options');
+    await until(
+      () =>
+        browser.evaluate(() => {
+          const name = document.querySelector('#native-echo-value');
+          const choice = document.querySelector('#native-echo-credential');
+          return (
+            name?.value === 'Saved draft' &&
+            choice?.value === 'fixture-key' &&
+            choice.options.length === 2
+          );
+        }),
+      'saved native options and SSH credential selection',
+    );
     await clickButton(browser, 'Check native action');
     await until(
       () =>
@@ -278,6 +348,8 @@ async function testBrowser(mode) {
     }
     assert.deepEqual(browser.errors, [], 'uncaught browser errors');
     const storage = await testPluginStorage(browser);
+    const workflow = await testPluginWorkflow(browser);
+    const configurations = await testPluginConfigurations(browser, mode);
     assert.deepEqual(browser.errors, [], 'secret/storage controls must not throw browser errors');
     await clickControl(browser, 'User menu');
     await clickButton(browser, 'Logout');
@@ -298,6 +370,8 @@ async function testBrowser(mode) {
       report: browser.reports[0],
       observed,
       storage,
+      workflow,
+      configurations,
       credentials,
       logoutRevoked: true,
     };
@@ -395,34 +469,121 @@ async function testCredentials(browser, mode) {
 }
 
 async function testPluginStorage(browser) {
-  await clickButton(browser, 'Back to plugins');
-  await clickButton(browser, 'Secrets');
+  // Continue in the native view selected above. Reopening the custom view starts
+  // its asynchronous probes, which would contend with the native load action.
   await until(
     () =>
       browser.evaluate(() => {
         const input = document.querySelector('#plugin-secret-token');
-        return input && !input.closest('fieldset').disabled;
+        const options = document.querySelector('#native-echo-value');
+        const button = [...document.querySelectorAll('button')].find(
+          (item) => item.textContent.trim() === 'Run native echo',
+        );
+        return (
+          input &&
+          !input.closest('fieldset').disabled &&
+          options?.value === 'Saved draft' &&
+          button &&
+          !button.disabled
+        );
       }),
-    'trusted secret form',
+    'inline connection form',
   );
+  const fields = await browser.evaluate(() =>
+    ['address', 'token-username', 'token'].map((name) => {
+      const input = document.querySelector('#plugin-secret-' + name);
+      return { type: input.type, placeholder: input.placeholder, empty: input.value === '' };
+    }),
+  );
+  assert.deepEqual(fields, [
+    { type: 'url', placeholder: 'https://pve.example.com:8006', empty: true },
+    { type: 'text', placeholder: 'user@realm!token-name', empty: true },
+    { type: 'password', placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', empty: true },
+  ]);
   const geometry = await browser.evaluate(() => {
     const input = document.querySelector('#plugin-secret-token');
-    const dialog = document.querySelector('dialog');
+    const form = input.closest('form');
+    const main = document.querySelector('main');
+    const back = [...document.querySelectorAll('button')].find(
+      (button) => button.textContent.trim() === 'Back to plugins',
+    );
+    const heading = document.querySelector('h1');
     const rect = input.getBoundingClientRect();
-    const bounds = dialog.getBoundingClientRect();
+    const bounds = form.getBoundingClientRect();
+    const backBounds = back.getBoundingClientRect();
     input.value = 'fixture-private-token';
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
     return {
       type: input.type,
       contained: rect.left >= bounds.left && rect.right <= bounds.right,
-      open: dialog.open,
+      inline: !document.querySelector('dialog'),
+      centered:
+        Math.abs(
+          (bounds.left + bounds.right) / 2 -
+            (main.parentElement.getBoundingClientRect().left +
+              main.parentElement.getBoundingClientRect().right) /
+              2,
+        ) < 2,
+      backAtTopLeft:
+        backBounds.bottom < heading.getBoundingClientRect().top &&
+        Math.abs(backBounds.left - rect.left) < 1,
     };
   });
-  assert.deepEqual(geometry, { type: 'password', contained: true, open: true });
-  await clickButton(browser, 'Save secrets');
+  assert.deepEqual(geometry, {
+    type: 'password',
+    contained: true,
+    inline: true,
+    backAtTopLeft: true,
+    centered: true,
+  });
+  const connectionMetadata = () =>
+    browser.evaluate(async () => {
+      const response = await fetch('/api/plugins/browser-fixture/secrets');
+      if (response.status !== 200) {
+        throw new Error('connection metadata read failed');
+      }
+      return response.json();
+    });
+  const connectionBefore = await connectionMetadata();
+  const previousTests = browser.connectionTests.length;
+  await clickButton(browser, 'Test connection');
   await until(
-    () => browser.evaluate(() => !document.querySelector('dialog')),
-    'saved secret dialog closes',
+    () => browser.connectionTests.length > previousTests,
+    'current connection values tested without saving',
+  );
+  assert.equal(browser.connectionTests.at(-1), 204, 'connection test must succeed');
+  await until(
+    () =>
+      browser.evaluate(() => {
+        const button = [...document.querySelectorAll('button')].find(
+          (item) => item.textContent.trim() === 'Test connection',
+        );
+        return button && !button.disabled;
+      }),
+    'connection controls available after testing',
+  );
+  assert.equal(
+    await browser.evaluate(() => document.body.textContent.includes('Connection successful.')),
+    false,
+    'successful connection testing must complete silently',
+  );
+  assert.equal(
+    await browser.evaluate(() => document.querySelector('#plugin-secret-token').value),
+    'fixture-private-token',
+    'testing must retain current form values',
+  );
+  const unsaved = await connectionMetadata();
+  assert.deepEqual(unsaved, connectionBefore, 'testing must not save drafts or advance versions');
+  await clickButton(browser, 'Save connection');
+  await until(
+    () =>
+      browser.evaluate(
+        () =>
+          document.querySelector(
+            '[aria-labelledby="plugin-connection-title"] input[type="checkbox"]',
+          ) && document.querySelector('#plugin-secret-token').value === '',
+      ),
+    'saved connection clears plaintext and updates configured state',
   );
   const result = await browser.evaluate(async () => {
     const request = async (path, method = 'GET', body) => {
@@ -438,7 +599,7 @@ async function testPluginStorage(browser) {
     };
     const metadata = await request('/secrets');
     if (JSON.stringify(metadata).includes('fixture-private-token')) {
-      throw new Error('secret metadata leaked');
+      throw new Error('connection metadata leaked');
     }
     const secret = await request('/actions/secret', 'POST', { input: { name: 'token' } });
     const write = await request('/actions/files', 'POST', {
@@ -460,23 +621,427 @@ async function testPluginStorage(browser) {
     fileWritten: true,
     fileRead: 'AP8B',
   });
-  await clickButton(browser, 'Secrets');
-  await until(
-    () => browser.evaluate(() => document.querySelector('dialog input[type="checkbox"]')),
-    'configured secret removal',
-  );
   assert.equal(
     await browser.evaluate(() => document.querySelector('#plugin-secret-token').value),
     '',
-    'stored secret must not populate form',
+    'stored token must not populate the form',
   );
-  await browser.evaluate(() => document.querySelector('dialog input[type="checkbox"]').click());
-  await clickButton(browser, 'Save secrets');
+  await browser.evaluate(() =>
+    document
+      .querySelector('[aria-labelledby="plugin-connection-title"] input[type="checkbox"]')
+      .click(),
+  );
+  await clickButton(browser, 'Save connection');
   await until(
-    () => browser.evaluate(() => !document.querySelector('dialog')),
-    'removed secret dialog closes',
+    () =>
+      browser.evaluate(
+        () =>
+          !document.querySelector(
+            '[aria-labelledby="plugin-connection-title"] input[type="checkbox"]',
+          ),
+      ),
+    'removed connection value updates metadata in place',
   );
-  return { ...geometry, ...result, removalSaved: true };
+  return { ...geometry, ...result, draftConnectionTested: true, removalSaved: true };
+}
+
+async function testPluginWorkflow(browser) {
+  await clickButton(browser, 'Import options');
+  await until(
+    () =>
+      browser.evaluate(
+        () => document.querySelector('#workflow-options-value')?.value === 'Saved draft',
+      ),
+    'workflow options loaded',
+  );
+  const actions = () =>
+    browser.evaluate(() =>
+      [...document.querySelectorAll('form button')].map((button) => button.textContent.trim()),
+    );
+  assert.deepEqual(await actions(), ['Preview', 'Sync']);
+  const metadata = () =>
+    browser.evaluate(async () => (await fetch('/api/plugins/browser-fixture/secrets')).json());
+  const before = await metadata();
+  await fill(browser, '#plugin-secret-token', 'fixture-private-token');
+  await fill(browser, '#plugin-secret-address', 'https://fixture.test');
+  await fill(browser, '#plugin-secret-token-username', 'user@pve!fixture');
+  await fill(browser, '#workflow-options-value', 'Import draft');
+  await until(
+    async () =>
+      JSON.stringify(await actions()) ===
+      JSON.stringify(['Test connection and preview', 'Save and sync']),
+    'dirty workflow labels',
+  );
+  await clickButton(browser, 'Test connection and preview');
+  await until(
+    () =>
+      browser.evaluate(
+        () =>
+          !document.querySelector('#plugin-secret-token').closest('fieldset').disabled &&
+          [...document.querySelectorAll('form button')].every((button) => !button.disabled),
+      ),
+    'test and preview finished',
+  );
+  assert.deepEqual(await metadata(), before, 'preview must not save connection drafts');
+  assert.equal(
+    await browser.evaluate(() => document.querySelector('#plugin-secret-token').value),
+    'fixture-private-token',
+  );
+  assert.equal(
+    await browser.evaluate(() => document.querySelector('#workflow-options-value').value),
+    'Import draft',
+  );
+  assert.deepEqual(await actions(), ['Test connection and preview', 'Save and sync']);
+  await clickButton(browser, 'Save and sync');
+  await until(
+    async () =>
+      JSON.stringify(await actions()) === JSON.stringify(['Preview', 'Sync']) &&
+      (await browser.evaluate(() =>
+        [...document.querySelectorAll('form button')].every((button) => !button.disabled),
+      )),
+    'save and sync finished',
+  );
+  const saved = await metadata();
+  assert.equal(saved.version, before.version + 1);
+  assert.deepEqual(saved.secret_names, ['address', 'token', 'token-username']);
+  await clickButton(browser, 'Sync');
+  await until(
+    () =>
+      browser.evaluate(() =>
+        [...document.querySelectorAll('form button')].every((button) => !button.disabled),
+      ),
+    'clean sync finished',
+  );
+  assert.deepEqual(await metadata(), saved, 'clean sync must not resave connection');
+  await clickButton(browser, 'Preview');
+  await until(
+    () =>
+      browser.evaluate(() =>
+        [...document.querySelectorAll('form button')].every((button) => !button.disabled),
+      ),
+    'clean preview finished',
+  );
+  assert.deepEqual(await metadata(), saved, 'clean preview must not save');
+  return {
+    twoActions: true,
+    dirtyLabels: true,
+    previewPreservedDrafts: true,
+    savedWithSync: true,
+    cleanSyncSkippedSave: true,
+  };
+}
+
+async function testPluginConfigurations(browser, mode) {
+  const tabs = await browser.evaluate(() => {
+    const list = document.querySelector('[role="tablist"]');
+    const selected = list.querySelector('[role="tab"][aria-selected="true"]').parentElement;
+    const add = [...document.querySelectorAll('button')].find(
+      (item) => item.textContent.trim() === 'New server',
+    );
+    const activeStyle = getComputedStyle(selected);
+    const addStyle = getComputedStyle(add);
+    return {
+      noVerticalOverflow: list.scrollHeight <= list.clientHeight,
+      selectedUnderline: activeStyle.borderBottomWidth,
+      selectedTopBorder: activeStyle.borderTopWidth,
+      selectedSideBorder: activeStyle.borderLeftWidth,
+      selectedBackground: activeStyle.backgroundColor,
+      selectedRadius: getComputedStyle(selected.querySelector('[role="tab"]')).borderTopLeftRadius,
+      newRadius: addStyle.borderTopLeftRadius,
+      newTopBorder: addStyle.borderTopWidth,
+      newSideBorder: addStyle.borderLeftWidth,
+      selectedAccent: activeStyle.borderBottomColor,
+      newUnderline: addStyle.borderBottomWidth,
+      newAccent: addStyle.borderBottomColor,
+      newBackground: addStyle.backgroundColor,
+    };
+  });
+  assert.equal(tabs.noVerticalOverflow, true, 'server tabs must not have vertical overflow');
+  assert.equal(tabs.selectedUnderline, '2px');
+  assert.equal(tabs.selectedTopBorder, '0px');
+  assert.equal(tabs.selectedSideBorder, '0px');
+  assert.equal(tabs.selectedBackground, 'rgba(0, 0, 0, 0)');
+  assert.equal(tabs.newTopBorder, '0px');
+  assert.equal(tabs.selectedRadius, '0px');
+  assert.equal(tabs.newRadius, '0px');
+  assert.equal(tabs.newSideBorder, '0px');
+  assert.equal(tabs.newUnderline, '2px');
+  assert.equal(
+    tabs.selectedAccent,
+    tabs.newAccent,
+    'selected and New server share an accent underline',
+  );
+  assert.equal(tabs.newBackground, 'rgba(0, 0, 0, 0)', 'New server has no background');
+  const before = await browser.evaluate(async () =>
+    (await fetch('/api/plugins/browser-fixture/secrets')).json(),
+  );
+  const tableLayout = await browser.evaluate(() => {
+    const table = document
+      .querySelector('section[aria-label="Import preview"]')
+      .getBoundingClientRect();
+    const form = document.querySelector('#plugin-secret-address').getBoundingClientRect();
+    const main = document.querySelector('main');
+    const page = main.getBoundingClientRect();
+    const padding = Number.parseFloat(getComputedStyle(main).paddingLeft);
+    return {
+      widerThanForm: table.width > form.width + 200,
+      fillsPage:
+        Math.abs(table.left - page.left - padding) < 1 &&
+        Math.abs(table.right - page.right + padding) < 1,
+      formCentered: Math.abs((form.left + form.right - page.left - page.right) / 2) < 1,
+      formWidth: form.width,
+    };
+  });
+  assert.equal(tableLayout.widerThanForm, true, 'preview table uses the wider page');
+  assert.equal(tableLayout.fillsPage, true, 'preview table aligns with other pages');
+  assert.equal(tableLayout.formCentered, true);
+  assert.ok(tableLayout.formWidth <= 576, 'settings keep their readable width');
+  await clickButton(browser, 'New server');
+  await until(
+    () => browser.evaluate(() => document.activeElement?.id === 'plugin-configuration-name'),
+    'new server focuses its name input',
+  );
+  const addLayout = await browser.evaluate(() => {
+    const input = document.querySelector('#plugin-configuration-name').getBoundingClientRect();
+    const add = document
+      .querySelector('#plugin-new-server button[type="submit"]')
+      .getBoundingClientRect();
+    return {
+      rightOfField: add.left > input.right,
+      aligned: Math.abs(add.top - input.top) < 1 && Math.abs(add.bottom - input.bottom) < 1,
+    };
+  });
+  assert.deepEqual(
+    addLayout,
+    { rightOfField: true, aligned: true },
+    'Add sits beside the server-name input at the same height',
+  );
+  await fill(browser, '#plugin-configuration-name', 'Independent server');
+  await browser.send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27,
+  });
+  await browser.send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27,
+  });
+  await until(
+    () =>
+      browser.evaluate(
+        () =>
+          !document.querySelector('#plugin-new-server') &&
+          document.activeElement?.textContent.trim() === 'New server',
+      ),
+    'Escape closes New server and restores focus',
+  );
+  await clickButton(browser, 'New server');
+  await until(
+    () =>
+      browser.evaluate(
+        () =>
+          document.activeElement?.id === 'plugin-configuration-name' &&
+          document.activeElement.value === 'Independent server',
+      ),
+    'reopening retains the server name',
+  );
+  await browser.send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Enter',
+    code: 'Enter',
+    windowsVirtualKeyCode: 13,
+    text: '\r',
+    unmodifiedText: '\r',
+  });
+  await browser.send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Enter',
+    code: 'Enter',
+    windowsVirtualKeyCode: 13,
+  });
+  const id = await until(
+    () =>
+      browser.evaluate(() => {
+        const selector = document.querySelector('[role="tab"][aria-selected="true"]');
+        const ready = document.querySelector('#workflow-options-value')?.value === 'Saved draft';
+        return (
+          ready &&
+          selector?.id.startsWith('server-tab-config-') &&
+          selector.id.slice('server-tab-'.length)
+        );
+      }),
+    'independent configuration form',
+  );
+  await until(
+    () => browser.evaluate(() => document.activeElement?.id === 'plugin-secret-address'),
+    'new server focuses its Address input after loading',
+  );
+  assert.equal(
+    await browser.evaluate(() => window.matchMedia('(hover: hover)').matches),
+    true,
+    'desktop hover support',
+  );
+  const hoverBackgrounds = [];
+  for (const selector of [
+    '#server-tab-browser-fixture',
+    `#server-tab-${id}`,
+    '[aria-controls="plugin-new-server"]',
+  ]) {
+    const point = await browser.evaluate((selector) => {
+      document.querySelector(selector).scrollIntoView({ block: 'center', inline: 'nearest' });
+      const rect = document.querySelector(selector).getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    }, selector);
+    await browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+    const background = await until(
+      () =>
+        browser.evaluate((selector) => {
+          const element = document.querySelector(selector);
+          const target = element.getAttribute('role') === 'tab' ? element.parentElement : element;
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          const context = canvas.getContext('2d');
+          context.fillStyle = getComputedStyle(target).backgroundColor;
+          context.fillRect(0, 0, 1, 1);
+          const pixel = [...context.getImageData(0, 0, 1, 1).data];
+          return pixel[3] === 128 && pixel;
+        }, selector),
+      `subtle tab hover background: ${selector}`,
+    );
+    assert.equal(background[0], background[1], 'hover background must be neutral');
+    assert.equal(background[1], background[2], 'hover background must be neutral');
+    hoverBackgrounds.push(background);
+  }
+  assert.equal(
+    new Set(hoverBackgrounds.map((pixel) => JSON.stringify(pixel))).size,
+    1,
+    'selected, inactive and New server tabs share one hover background',
+  );
+  await browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
+  const empty = await browser.evaluate(
+    async (id) => (await fetch(`/api/plugins/${id}/secrets`)).json(),
+    id,
+  );
+  assert.deepEqual(
+    empty,
+    { version: 0, secret_names: [] },
+    'new configurations must not inherit secrets',
+  );
+  await fill(browser, '#plugin-secret-token', 'independent-private-token');
+  await fill(browser, '#plugin-secret-address', 'https://independent.test');
+  await fill(browser, '#plugin-secret-token-username', 'user@pve!independent');
+  await fill(browser, '#workflow-options-value', 'Independent draft');
+  await clickButton(browser, 'Save and sync');
+  await until(
+    () =>
+      browser.evaluate(() =>
+        [...document.querySelectorAll('form button')].some(
+          (button) => button.textContent.trim() === 'Sync' && !button.disabled,
+        ),
+      ),
+    'independent sync completed',
+  );
+  const saved = await browser.evaluate(
+    async (id) => (await fetch(`/api/plugins/${id}/secrets`)).json(),
+    id,
+  );
+  assert.deepEqual(saved, { version: 1, secret_names: ['address', 'token', 'token-username'] });
+  assert.deepEqual(
+    await browser.evaluate(async () =>
+      (await fetch('/api/plugins/browser-fixture/secrets')).json(),
+    ),
+    before,
+    'independent connection changes must preserve Default',
+  );
+  const dialogCount = browser.dialogs.length;
+  const removing = clickControl(browser, 'Remove server Independent server');
+  await until(() => browser.dialogs.length > dialogCount, 'configuration removal confirmation');
+  assert.match(browser.dialogs.at(-1).message, /Imported hosts.*kept/);
+  await browser.send('Page.handleJavaScriptDialog', { accept: true });
+  await removing;
+  await until(
+    () =>
+      browser.evaluate(
+        () =>
+          document.querySelector('[role="tab"][aria-selected="true"]')?.id ===
+            'server-tab-browser-fixture' &&
+          document.querySelector('#workflow-options-value')?.value === 'Saved draft',
+      ),
+    'default configuration restored',
+  );
+  const removed = await browser.evaluate(
+    async (id) => (await fetch(`/api/plugins/${id}/secrets`)).status,
+    id,
+  );
+  assert.equal(removed, 404);
+  let defaultRemoved = false;
+  if (mode === 'unsupported') {
+    const count = browser.dialogs.length;
+    const removal = clickControl(browser, 'Remove server Default');
+    await until(() => browser.dialogs.length > count, 'Default removal confirmation');
+    assert.match(browser.dialogs.at(-1).message, /Remove server "Default"/);
+    await browser.send('Page.handleJavaScriptDialog', { accept: true });
+    await removal;
+    await until(
+      () =>
+        browser.evaluate(
+          () =>
+            !document.querySelector('[role="tab"]') &&
+            !!document.querySelector('#plugin-new-server'),
+        ),
+      'empty server list',
+    );
+    assert.equal(
+      await browser.evaluate(
+        async () => (await fetch('/api/plugins/browser-fixture/secrets')).status,
+      ),
+      404,
+    );
+    await clickButton(browser, 'Back to plugins');
+    await clickButton(browser, 'Open');
+    await until(
+      () => browser.evaluate(() => !!document.querySelector('#plugin-new-server')),
+      'empty server list after reopening',
+    );
+    assert.equal(
+      await browser.evaluate(() => document.querySelector('#plugin-server-settings') === null),
+      true,
+    );
+    await fill(browser, '#plugin-configuration-name', 'Replacement server');
+    await clickButton(browser, 'Add');
+    await until(
+      () =>
+        browser.evaluate(
+          () =>
+            document.querySelector('[role="tab"][aria-selected="true"]')?.textContent.trim() ===
+              'Replacement server' && !!document.querySelector('#plugin-server-settings'),
+        ),
+      'replacement server settings',
+    );
+    await clickButton(browser, 'Import options');
+    await until(
+      () =>
+        browser.evaluate(
+          () => document.querySelector('#workflow-options-value')?.value === 'Saved draft',
+        ),
+      'replacement server options',
+    );
+    defaultRemoved = true;
+  }
+  return {
+    created: true,
+    isolatedSecrets: true,
+    removed: true,
+    defaultPreserved: !defaultRemoved,
+    defaultRemoved,
+    hoverBackgrounds,
+    addLayout,
+    tableLayout,
+    tabs,
+  };
 }
 
 async function clickButton(browser, label) {
@@ -540,12 +1105,13 @@ async function testUnsupportedEngine(engine) {
     assert.equal(report.iframeCount, 0);
     assert.equal(report.echo, `${engine} native WASI echo`);
     assert.equal(report.capabilityDenied, true);
+    assert.equal(report.status, true);
     assert.equal(report.directStatus, 403);
     assert.deepEqual(report.observed.documents, []);
     assert.deepEqual(report.observed.events, {});
     assert.deepEqual(
       report.observed.actions.map((action) => action.action),
-      ['echo', 'unknown'],
+      ['native-options', 'echo', 'unknown'],
     );
     console.log(
       `Testing ${engine}: ${report.userAgent}: fail-closed UI, form echo and WASI capability denial passed`,

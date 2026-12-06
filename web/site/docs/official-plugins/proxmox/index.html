@@ -1,0 +1,778 @@
+<!doctype html>
+<html
+  lang="en"
+  class="scheme-dark scroll-pt-8 motion-safe:scroll-smooth"
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta
+      name="referrer"
+      content="strict-origin-when-cross-origin"
+    />
+    <meta
+      name="theme-color"
+      content="#0b0d0a"
+    />
+    <title>Proxmox plugin | Piped Docs</title>
+    <meta
+      name="description"
+      content="Install the official Proxmox plugin to sync VMs and CTs as Piped hosts with tags, editable domains, schedules, last-sync status, and failure notifications."
+    />
+    <meta
+      name="robots"
+      content="index, follow"
+    />
+    <link
+      rel="canonical"
+      href="https://dj0rdj3.github.io/piped/docs/official-plugins/proxmox/"
+    />
+    <meta
+      property="og:type"
+      content="website"
+    />
+    <meta
+      property="og:site_name"
+      content="Piped"
+    />
+    <meta
+      property="og:title"
+      content="Proxmox plugin | Piped Docs"
+    />
+    <meta
+      property="og:description"
+      content="Install the official Proxmox plugin to sync VMs and CTs as Piped hosts with tags, editable domains, schedules, last-sync status, and failure notifications."
+    />
+    <meta
+      property="og:url"
+      content="https://dj0rdj3.github.io/piped/docs/official-plugins/proxmox/"
+    />
+    <meta
+      property="og:image"
+      content="https://dj0rdj3.github.io/piped/social.jpg"
+    />
+    <meta
+      property="og:image:alt"
+      content="Piped's Jobs page with SSH jobs, host targets, and schedules"
+    />
+    <meta
+      name="twitter:card"
+      content="summary_large_image"
+    />
+    <meta
+      name="twitter:title"
+      content="Proxmox plugin | Piped Docs"
+    />
+    <meta
+      name="twitter:description"
+      content="Install the official Proxmox plugin to sync VMs and CTs as Piped hosts with tags, editable domains, schedules, last-sync status, and failure notifications."
+    />
+    <meta
+      name="twitter:image"
+      content="https://dj0rdj3.github.io/piped/social.jpg"
+    />
+    <link
+      rel="icon"
+      href="/favicon.svg"
+      type="image/svg+xml"
+    />
+    <link
+      rel="stylesheet"
+      href="/style.css"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Proxmox plugin | Piped Docs",
+        "description": "Install the official Proxmox plugin to sync VMs and CTs as Piped hosts with tags, editable domains, schedules, last-sync status, and failure notifications.",
+        "url": "https://dj0rdj3.github.io/piped/docs/official-plugins/proxmox/",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "Piped",
+          "url": "https://dj0rdj3.github.io/piped/"
+        }
+      }
+    </script>
+    <script
+      type="module"
+      src="/copy.js"
+    ></script>
+    <script
+      type="module"
+      src="/contents.js"
+    ></script>
+  </head>
+  <body
+    class="bg-page font-sans text-[#eef1e9] antialiased selection:bg-accent/25 selection:text-white"
+  >
+    <a
+      href="#main"
+      class="sr-only z-50 rounded bg-accent p-3 text-page focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+    >
+      Skip to content
+    </a>
+    <header class="relative z-20 border-b border-border bg-page/95">
+      <div class="mx-auto flex min-h-22 max-w-7xl items-center justify-between gap-6 px-6 lg:px-10">
+        <a
+          href="/piped/"
+          class="flex items-center gap-3 rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          aria-label="Piped home"
+        >
+          <span
+            class="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-page"
+            aria-hidden="true"
+          >
+            <svg
+              class="size-6"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="m5 6 6 6-6 6m9 0h6"></path>
+            </svg>
+          </span>
+          <span class="text-2xl font-semibold tracking-tight">piped</span>
+        </a>
+        <nav
+          aria-label="Main navigation"
+          class="hidden items-center gap-8 text-sm font-medium text-muted md:flex"
+        >
+          <a
+            href="/piped/#features"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            Features
+          </a>
+          <a
+            href="/piped/docs/"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            Documentation
+          </a>
+          <a
+            href="https://github.com/dj0rdj3/piped"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            GitHub
+          </a>
+        </nav>
+        <a
+          href="/piped/docs/"
+          class="hidden rounded-lg border border-border px-5 py-2.5 text-sm font-semibold transition-colors hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-accent md:inline-flex"
+        >
+          Get started
+        </a>
+        <details class="group relative md:hidden">
+          <summary
+            class="cursor-pointer rounded border border-border px-4 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            Menu
+          </summary>
+          <nav
+            aria-label="Mobile navigation"
+            class="absolute right-0 top-12 grid w-64 gap-5 rounded-xl border border-border bg-panel p-6 shadow-2xl"
+          >
+            <a
+              href="/piped/#features"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Features
+            </a>
+            <a
+              href="/piped/docs/"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Documentation
+            </a>
+            <a
+              href="https://github.com/dj0rdj3/piped"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              GitHub
+            </a>
+          </nav>
+        </details>
+      </div>
+    </header>
+    <main
+      id="main"
+      class="mx-auto grid max-w-7xl gap-12 px-6 py-10 lg:grid-cols-[13rem_minmax(0,1fr)] lg:px-10 lg:py-14 xl:grid-cols-[13rem_minmax(0,1fr)_10rem]"
+    >
+      <aside class="min-w-0">
+        <details class="rounded-xl border border-border p-4 lg:hidden">
+          <summary
+            class="cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            Browse documentation
+          </summary>
+          <nav
+            aria-label="Mobile documentation"
+            class="mt-5"
+          >
+            <p class="mb-4 px-4 font-mono text-xs tracking-widest text-muted uppercase">
+              Documentation
+            </p>
+            <div class="grid gap-1 sm:grid-cols-2 lg:grid-cols-1">
+              <a
+                href="/piped/docs/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Installation
+              </a>
+              <a
+                href="/piped/docs/hosts/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Hosts and credentials
+              </a>
+              <a
+                href="/piped/docs/jobs/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Jobs and schedules
+              </a>
+
+              <a
+                href="/piped/docs/configuration/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Configuration
+              </a>
+              <a
+                href="/piped/docs/api/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                API
+              </a>
+              <a
+                href="/piped/docs/plugins/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Plugins </a
+              ><a
+                href="/piped/docs/official-plugins/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+                >Official plugins</a
+              ><a
+                aria-current="page"
+                href="/piped/docs/official-plugins/proxmox/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent bg-accent/10 text-accent pl-7"
+                >Proxmox</a
+              >
+            </div>
+          </nav>
+        </details>
+        <nav
+          aria-label="Documentation"
+          class="hidden lg:sticky lg:top-8 lg:block"
+        >
+          <p class="mb-4 px-4 font-mono text-xs tracking-widest text-muted uppercase">
+            Documentation
+          </p>
+          <div class="grid gap-1 sm:grid-cols-2 lg:grid-cols-1">
+            <a
+              href="/piped/docs/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Installation
+            </a>
+            <a
+              href="/piped/docs/hosts/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Hosts and credentials
+            </a>
+            <a
+              href="/piped/docs/jobs/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Jobs and schedules
+            </a>
+
+            <a
+              href="/piped/docs/configuration/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Configuration
+            </a>
+            <a
+              href="/piped/docs/api/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              API
+            </a>
+            <a
+              href="/piped/docs/plugins/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Plugins </a
+            ><a
+              href="/piped/docs/official-plugins/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >Official plugins</a
+            ><a
+              aria-current="page"
+              href="/piped/docs/official-plugins/proxmox/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent bg-accent/10 text-accent pl-7"
+              >Proxmox</a
+            >
+          </div>
+        </nav>
+      </aside>
+      <article class="min-w-0 pb-12">
+        <h1 class="text-4xl font-medium tracking-tight text-white sm:text-5xl">Proxmox plugin</h1>
+        <p class="mt-6 text-lg leading-8 text-muted">
+          Import Proxmox VMs and containers as Piped SSH hosts with their tags. Choose manual or
+          automatic sync, filter guests, and monitor the latest attempt.
+        </p>
+        <section
+          id="installation"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Download and install</h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            Download
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >piped-plugins.tar.gz</code
+            >
+            from the
+            <a
+              class="text-accent underline underline-offset-4"
+              href="https://github.com/dj0rdj3/piped/releases"
+              >Piped release that matches your installed version</a
+            >. This single download contains every official plugin, with each package working on
+            both supported CPU architectures.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Extract the bundle with your archive manager or
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >tar -xzf piped-plugins.tar.gz</code
+            >. Inside the extracted
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >piped-plugins</code
+            >
+            folder, run
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >sha256sum -c SHA256SUMS</code
+            >
+            to check the packages. The release also provides a checksum for the bundle itself.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Copy
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >proxmox.piped-plugin</code
+            >
+            into
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_PLUGIN_DIRECTORY</code
+            >, normally
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >/var/lib/piped/plugins</code
+            >. With Docker, copy it into the host directory mounted there. Add the
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >proxmox@...</code
+            >
+            line from
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >APPROVALS</code
+            >
+            to
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_PLUGIN_APPROVALS</code
+            >
+            in Piped's private
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >.env</code
+            >
+            file, keeping any existing comma-separated approvals.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Restart Piped, then choose Open for Proxmox on the Plugins page. The package stays
+            disabled until its exact archive is installed and approved. Proxmox also needs private
+            plugin storage, controlled by
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_PLUGIN_DATA_DIRECTORY</code
+            >. See
+            <a
+              class="text-accent underline underline-offset-4"
+              href="/piped/docs/plugins/#packages"
+              >plugin paths and approvals</a
+            >
+            if you use custom directories.
+          </p>
+        </section>
+        <section
+          id="permissions"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Proxmox permissions</h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            Use a dedicated read-only API token with
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >VM.Audit</code
+            >
+            on
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >/vms</code
+            >
+            and
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >Sys.Audit</code
+            >
+            on
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >/nodes</code
+            >, propagated to their children. Both the user and a privilege-separated token need
+            those permissions. All Proxmox requests are read-only.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Guest-agent IP discovery also uses
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >VM.GuestAgent.Audit</code
+            >, included in the current
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PVEAuditor</code
+            >
+            role. Agent access is optional: when it is unavailable, the plugin falls back to guest
+            configuration.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Keep the token's guest visibility stable. If permissions hide a previously imported
+            guest, a successful inventory response makes it indistinguishable from a deleted guest.
+          </p>
+        </section>
+        <section
+          id="connection"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Connect to Proxmox</h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            On the Plugins page, choose Open for Proxmox. Existing settings appear in the Default
+            server tab. Choose New server and enter a name to add another server or cluster; up to
+            32 servers are supported. Each has its own connection, default host values, filters, and
+            last-sync status.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Under Connection, enter the HTTPS origin and port in <strong>Address</strong>, for
+            example
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >https://pve.example.com:8006</code
+            >. Set <strong>Token username</strong> to
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >USER@REALM!TOKEN_NAME</code
+            >
+            and <strong>Token</strong> to
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >TOKEN_SECRET</code
+            >. Blank unchanged fields keep their saved values; pending removals are honored.
+            Connection changes are saved together with import options when you sync. Saved
+            connection values stay encrypted and write-only.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            HTTPS is required, but certificate and hostname verification are disabled. Self-signed
+            certificates work without installing a CA. Use a trusted network: an impersonated
+            endpoint could receive the API token.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Sync automatically, Sync interval in minutes, and Notify on sync failure are shared
+            across all servers. Manual Sync also runs every configured server; Preview applies to
+            the selected server. Incomplete saved connections are skipped, and one server failing
+            does not stop the others. VM and container IDs may overlap between servers, but an
+            occupied name in Piped is skipped. Use distinct guest names when both should be
+            imported.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            The X beside a server tab asks for confirmation before removing it. This clears its
+            saved connection while keeping imported hosts, private plugin files, and shared sync
+            options. Default can also be removed, and removal persists across restarts. If no
+            servers remain, use New server to add one.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            If connecting fails, check the address, token identity, user and token grants, and
+            permission propagation.
+          </p>
+        </section>
+        <section
+          id="options"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Choose import options</h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            In <strong>Default host values</strong>, choose an existing
+            <a
+              class="text-accent underline underline-offset-4"
+              href="/piped/docs/hosts/"
+              >SSH credential</a
+            >
+            and set the SSH username. The initial username is
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >root</code
+            >. These values apply only to new hosts.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Leave <strong>Domain</strong> empty to use each PVE node's first DNS search domain. With
+            one discovered node, previewing or syncing fills the editable Domain field. With
+            multiple nodes, leaving it empty keeps per-node discovery. Enter a domain to override
+            discovery; fully qualified guest names remain intact.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Use <strong>Filters</strong> to limit imports with comma-separated, case-sensitive names
+            in <strong>Include tags</strong> and <strong>Include pools</strong>. Empty filters
+            include all guests. If both are populated, a guest must match one selected tag and one
+            selected pool. VMs and CTs are included even when stopped; templates are excluded.
+            Proxmox semicolon-separated tags become Piped host tags.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            The <strong>Sync (all servers)</strong> section controls the shared schedule. Leave
+            <strong>Sync automatically</strong> unchecked for manual sync, or check it to enable
+            automatic sync. <strong>Sync interval in minutes (1-1440)</strong> starts at 15 minutes.
+            Automatic sync stays off until you save the option.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Choose <strong>Test connection and preview</strong> after changing connection values, or
+            <strong>Preview</strong> otherwise. Testing runs first, and neither step saves drafts.
+            Review the proposed hosts and addresses, adjust Domain if needed, then choose
+            <strong>Save and sync</strong>. This saves the selected server's connection, defaults
+            and filters, saves the shared sync options, and syncs all configured servers. When
+            nothing has changed, the button reads <strong>Sync</strong> and runs with saved settings
+            without saving again. Automatic sync also uses saved settings.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            The preview's Status column distinguishes <strong>Will import</strong>,
+            <strong>Already exists - skipped</strong>, and
+            <strong>Skipped - no usable address</strong>. Existing imports are recognised even after
+            local renames. Proposed values describe new imports; they do not replace existing host
+            values. Sync checks current hosts again and refreshes the preview afterward. If that
+            refresh fails, <strong>Status unavailable</strong> asks you to preview again without
+            changing the completed sync outcome.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Piped checks each selected hostname with its own DNS resolver. Working names are kept.
+            When DNS fails, the plugin looks for a guest-agent IP, then a static LXC network or VM
+            cloud-init IP. It prefers IPv4 over IPv6 and excludes loopback, link-local, multicast,
+            and unspecified addresses. DHCP/auto values and custom cloud-init snippets do not supply
+            a static IP, and a discovered IP is not a reachability test.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            A guest with no usable address remains in the preview with a prominent Address warning
+            and is skipped during sync. Previously imported hosts remain unchanged and are not
+            deleted because address discovery failed. When an IP fallback is available, a warning
+            triangle beside the name identifies the missing or unchecked DNS record. Hover over
+            either warning for details. Manual sync refreshes these warnings too.
+          </p>
+        </section>
+        <section
+          id="ownership"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">
+            Host ownership and failures
+          </h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            The VM/CT type and VMID identify a guest within its server, so renames and node
+            migrations preserve its Piped host ID. New hosts use the guest name, discovered address,
+            configured SSH username and credential, port 22, and guest tags. Later syncs preserve
+            every existing host field, secret and version, including manual edits. A name already in
+            use is skipped without adopting that host or blocking other new imports.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Only hosts created by this plugin for the same server and connection origin can be
+            deleted. Manual edits do not remove that ownership: when a guest disappears from a
+            complete, successful inventory read, its imported host is deleted by ID. Filtered-out
+            guests are retained, and manual hosts are never adopted or deleted. Changing the
+            connection origin leaves the old origin's hosts intact.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Host deletion also removes the host from job selections and exclusions. Jobs left
+            without effective hosts cannot run, and their schedules are paused. Once targets return,
+            re-enable the schedule when ready.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Invalid inventory or credential references roll back the inventory write. Data from
+            different connection origins is rejected before saving import settings or hosts. If a
+            sync result cannot be confirmed, refresh Hosts before retrying. Automatic schedules skip
+            missed slots and do not retry failures.
+          </p>
+        </section>
+        <section
+          id="status"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">
+            Last sync and failure notifications
+          </h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            <strong>Last sync</strong> appears above the connection fields, starting with
+            <strong>Last sync: never</strong>. After a manual or automatic attempt, it shows the
+            completion time in your local time and the outcome on one line. Successful outcomes are
+            green and failed outcomes are red; unfinished attempts show their start time instead. It
+            refreshes every ten seconds and after manual actions without resetting unsaved options.
+            Timeouts and sandbox traps count as failures, while unfinished work after restart is
+            shown as interrupted. Only the latest attempt is kept.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            To notify on failure, create or enable a target on Piped's Notifications page, select it
+            under <strong>Sync (all servers) &gt; Notify on sync failure</strong>, and choose
+            <strong>Save and sync</strong>. The default is Disabled. Saving requires notification
+            read/write and plugin configuration permissions. Successful syncs do not send
+            notifications.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Failure notifications identify the job as <strong>Proxmox sync</strong> through
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >$job</code
+            >
+            and the affected server by its saved Proxmox HTTPS endpoint, including its port, through
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >$host</code
+            >. In templates,
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >$status</code
+            >
+            becomes
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >failed</code
+            >, while
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >$output:1</code
+            >
+            contains a fixed safe message. Proxmox responses, guest inventory and credentials are
+            never included. A missing or invalid address appears as Unconfigured endpoint. Delivery
+            failures do not change the sync outcome, and there are no retries or restart replay.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Schedule and notification permissions are tied to the approved archive. After an update,
+            change an import option and choose <strong>Save and sync</strong> to renew them. Restore
+            the original value and save again if needed; an unchanged form only offers Sync, which
+            does not save configuration.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Before removing the plugin, set <strong>Notify on sync failure</strong> to Disabled and
+            choose <strong>Save and sync</strong> if you also plan to delete its notification
+            target. Removing the archive or approval preserves the subscription, so clear it while
+            the plugin is still installed and approved.
+          </p>
+        </section>
+        <section
+          id="source"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Developer guide</h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            The
+            <a
+              class="text-accent underline underline-offset-4"
+              href="https://github.com/dj0rdj3/piped/tree/main/bundled-plugins/proxmox"
+              >Proxmox source and test guide</a
+            >
+            shows how to build this integration with the
+            <a
+              class="text-accent underline underline-offset-4"
+              href="https://github.com/dj0rdj3/piped/blob/main/docs/PLUGINS.md"
+              >public plugin SDK</a
+            >. It uses the same package format, approvals and WASI sandbox as third-party plugins,
+            with no private Piped APIs or ambient filesystem, network or database access.
+          </p>
+        </section>
+      </article>
+      <aside class="hidden xl:block">
+        <nav
+          aria-label="On this page"
+          class="sticky top-8"
+        >
+          <p class="mb-3 font-mono text-xs tracking-widest text-muted uppercase">On this page</p>
+          <a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#installation"
+            >Download and install</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#permissions"
+            >Proxmox permissions</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#connection"
+            >Connect to Proxmox</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#options"
+            >Choose import options</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#ownership"
+            >Host ownership and failures</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#status"
+            >Last sync and failure notifications</a
+          ><a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#source"
+            >Developer guide</a
+          >
+        </nav>
+      </aside>
+    </main>
+    <footer class="border-t border-border">
+      <div
+        class="mx-auto flex max-w-7xl flex-col justify-between gap-8 px-6 py-10 sm:flex-row lg:px-10"
+      >
+        <div>
+          <a
+            href="/piped/"
+            aria-label="Piped home"
+            class="inline-flex items-center gap-3 rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            <span
+              class="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-page"
+              aria-hidden="true"
+            >
+              <svg
+                class="size-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="m5 6 6 6-6 6m9 0h6"></path>
+              </svg>
+            </span>
+            <span class="text-2xl font-semibold tracking-tight">piped</span>
+          </a>
+        </div>
+        <nav
+          aria-label="Footer navigation"
+          class="flex flex-wrap items-start gap-x-8 gap-y-4 text-sm text-muted"
+        >
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="/piped/docs/"
+          >
+            Documentation
+          </a>
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="https://github.com/dj0rdj3/piped/releases"
+          >
+            Releases
+          </a>
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="https://github.com/dj0rdj3/piped"
+          >
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

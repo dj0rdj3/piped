@@ -262,8 +262,16 @@
                 href="/piped/docs/plugins/"
                 class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
               >
-                Plugins
-              </a>
+                Plugins </a
+              ><a
+                href="/piped/docs/official-plugins/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+                >Official plugins</a
+              ><a
+                href="/piped/docs/official-plugins/proxmox/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted pl-7"
+                >Proxmox</a
+              >
             </div>
           </nav>
         </details>
@@ -311,8 +319,16 @@
               href="/piped/docs/plugins/"
               class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
             >
-              Plugins
-            </a>
+              Plugins </a
+            ><a
+              href="/piped/docs/official-plugins/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >Official plugins</a
+            ><a
+              href="/piped/docs/official-plugins/proxmox/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted pl-7"
+              >Proxmox</a
+            >
           </div>
         </nav>
       </aside>
@@ -410,7 +426,7 @@
                 class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
                 tabindex="0"
                 aria-label="bash example"
-              ><code id="download">sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta4/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"</code></pre>
+              ><code id="download">sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta5/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"</code></pre>
             </div>
             <p class="my-4 text-base leading-8 text-muted">
               Piped keeps its configuration and database in
@@ -449,7 +465,7 @@
                 class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
                 tabindex="0"
                 aria-label="bash example"
-              ><code id="initialize-command">curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta4/SHA256SUMS |
+              ><code id="initialize-command">curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta5/SHA256SUMS |
   sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
   sha256sum -c - &amp;&amp;
 sudo chmod 755 /usr/local/bin/piped &amp;&amp;

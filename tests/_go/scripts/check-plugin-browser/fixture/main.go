@@ -87,8 +87,11 @@ func run() error {
 		return err
 	}
 	manifest := plugins.Manifest{
-		API: 1, ID: "browser-fixture", Name: "Browser isolation fixture", Version: "1",
-		Backend: "backend.wasm", Capabilities: []string{"secrets:read", "storage:read", "storage:write"}, Secrets: []string{"token"}, Actions: []string{"echo", "unknown", "secret", "files"},
+		API: 1, ID: "browser-fixture", Name: "Browser isolation fixture", Version: "1", Configurations: true, ConfigurationSync: "inspect",
+		Backend: "backend.wasm", Capabilities: []string{"secrets:read", "storage:read", "storage:write", "http:request", "schedule:write"}, Reports: []string{"echo", "inspect"}, Secrets: []string{"address", "token-username", "token"}, Actions: []string{"echo", "inspect", "unknown", "secret", "files", "native-options", "connection-check", "preview-options"},
+		ConnectionTest:     "connection-check",
+		Connections:        []plugins.Connection{{ID: "provider", OriginSecret: "address", AuthorizationSecret: "token", AuthorizationUsernameSecret: "token-username", AuthorizationSeparator: "=", AuthorizationPrefix: "PVEAPIToken=", Paths: []string{"/inventory"}}},
+		SecretPlaceholders: map[string]string{"address": "https://pve.example.com:8006", "token-username": "user@realm!token-name", "token": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"},
 		Views: []plugins.View{{
 			ID: "main", Title: "Main",
 			Components: []plugins.Component{
@@ -101,6 +104,16 @@ func run() error {
 			},
 		}},
 	}
+	native := append([]plugins.Component(nil), manifest.Views[0].Components[1:]...)
+	native[2].Data = "settings"
+	native[2].Fields = append(native[2].Fields, plugins.Field{ID: "credential", Label: "SSH credential", Type: "select", Options: "credentials", Required: true})
+	native = append(native, plugins.Component{ID: "last-sync", Type: "action-status", Label: "Last sync", Action: "echo"})
+	manifest.Views = append(manifest.Views, plugins.View{ID: "native", Title: "Native options", Load: "native-options", Components: native})
+	manifest.Views = append(manifest.Views, plugins.View{ID: "workflow", Title: "Import options", Load: "native-options", Components: []plugins.Component{
+		{ID: "options", Type: "form", Label: "Save and sync", CleanLabel: "Sync", Action: "echo", AfterAction: "inspect", PreviewAction: "preview-options", SaveConnection: true, ConnectionPreviewLabel: "Test connection and preview", Data: "settings", Fields: []plugins.Field{{ID: "value", Type: "text", Label: "Import name", Required: true}}},
+		{ID: "result", Type: "text", Label: "Imported options", Data: "input"},
+		{ID: "inventory", Type: "table", Label: "Import preview", Data: "inventory", Columns: []plugins.Column{{Key: "name", Label: "Name"}, {Key: "address", Label: "Address"}}},
+	}})
 	metadata, err := json.Marshal(manifest)
 	if err != nil {
 		return err

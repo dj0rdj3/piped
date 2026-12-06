@@ -11,7 +11,6 @@ import (
 
 	"github.com/tetratelabs/wazero/api"
 
-	"piped/internal/store"
 	"piped/pluginapi"
 )
 
@@ -209,7 +208,7 @@ func (call *invocation) stagingName() string {
 // JSON. Operation 1 reads and operation 2 writes. Handles belong to one invocation.
 func (m *Manager) fileIO(ctx context.Context, module api.Module, operation, handle, pointer, length uint32) (result int32) {
 	call, ok := ctx.Value(invocationKey{}).(*invocation)
-	if !ok {
+	if !ok || call.connectionTest || call.preview && operation != 1 {
 		return -1
 	}
 	stream := call.streams[handle]
@@ -245,7 +244,7 @@ func (m *Manager) fileIO(ctx context.Context, module api.Module, operation, hand
 	if _, ok := memory.Read(pointer, length); !ok {
 		return -1
 	}
-	if m.config.Authorize(ctx, call.actor, store.ScopePluginsInvoke) != nil || ctx.Err() != nil {
+	if m.authorizeStorage(ctx, call, writable) != nil || ctx.Err() != nil {
 		return -1
 	}
 	if length == 0 || !writable && stream.position == stream.limit {

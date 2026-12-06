@@ -148,7 +148,7 @@ func TestManifestRejectsExecutableApplicationContent(t *testing.T) {
 	for _, mutate := range []func(*Manifest){
 		func(m *Manifest) { m.API = 2 },
 		func(m *Manifest) { m.ID = "../escape" },
-		func(m *Manifest) { m.Capabilities = []string{"credentials:read"} },
+		func(m *Manifest) { m.Capabilities = []string{"credentials:write"} },
 		func(m *Manifest) { m.Actions = append(m.Actions, "echo") },
 		func(m *Manifest) { m.Views[0].Components[0].Type = "VueComponent" },
 		func(m *Manifest) {

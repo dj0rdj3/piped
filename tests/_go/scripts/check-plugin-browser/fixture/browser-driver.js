@@ -60,8 +60,17 @@
     report.notice = true;
     report.iframeCount = 0;
 
-    await until(() => document.querySelector('#main-echo-value'), 'predefined form');
-    const input = document.querySelector('#main-echo-value');
+    button('Native options').click();
+    await until(() => {
+      const input = document.querySelector('#native-echo-value');
+      const choice = document.querySelector('#native-echo-credential');
+      return (
+        input?.value === 'Saved draft' &&
+        choice?.value === 'fixture-key' &&
+        !button('Run native echo').disabled
+      );
+    }, 'loaded form values and SSH credential selection');
+    const input = document.querySelector('#native-echo-value');
     input.value = `${engine} native WASI echo`;
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
     require(!button('Run native echo').disabled, 'predefined form must remain enabled');
@@ -71,8 +80,28 @@
       'WASI echo response',
     );
     require(echo.status === 200 &&
-      echo.result.data.input.value === input.value, 'WASI echo must return submitted form input');
+      echo.result.data.input.value === input.value &&
+      echo.result.data.input.credential ===
+        'fixture-key', 'WASI echo must return submitted form input');
     report.echo = echo.result.data.input.value;
+    await until(
+      () => document.querySelector('[aria-label="Last sync"]')?.textContent.includes('succeeded'),
+      'persisted native action status',
+    );
+    const syncSummary = document.querySelector('[aria-label="Last sync"]').textContent;
+    require(/Last sync:\s+\d{2} [A-Z][a-z]{2}(?: \d{4})?, \d{2}:\d{2} \(succeeded\)/.test(
+      syncSummary,
+    ), 'status must show completion time and outcome together');
+    require(!/Started:|Finished:|Outcome:/.test(
+      syncSummary,
+    ), 'status must omit separate timestamp labels');
+    require(input.value ===
+      `${engine} native WASI echo`, 'status refresh must preserve form values');
+    require(Number.parseFloat(
+      window.getComputedStyle(document.querySelector('[aria-label="Last sync"] dt')).marginRight,
+    ) === 0, 'status uses normal text spacing without extra label margin');
+    require(!syncSummary.includes('\u00a0'), 'status must not add nonbreaking-space padding');
+    report.status = true;
 
     await until(() => !button('Check native action').disabled, 'predefined button');
     button('Check native action').click();
@@ -90,7 +119,8 @@
     require(report.observed.documents.length === 0, 'app must never request custom code');
     require(Object.keys(report.observed.events).length ===
       0, 'custom network canaries must remain untouched');
-    require(report.observed.actions.length === 2, 'each predefined control must invoke one action');
+    require(report.observed.actions.length ===
+      3, 'load and predefined controls must each invoke one action');
     report.capabilityDenied = true;
 
     // Verify the server also withholds code when called by this real browser.

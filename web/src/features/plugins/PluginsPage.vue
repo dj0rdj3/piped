@@ -1,11 +1,12 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { RefreshCw, Search } from '@lucide/vue';
+import { ArrowLeft, RefreshCw, Search } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import PageHeading from '../../components/ui/PageHeading.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
 import PluginView from './PluginView.vue';
-import PluginSecretsDialog from './PluginSecretsDialog.vue';
+import PluginConnectionForm from './PluginConnectionForm.vue';
+import PluginConfigurations from './PluginConfigurations.vue';
 import { api } from '../../lib/api.js';
 import { confirmDiscardChanges } from '../../lib/unsaved-changes.js';
 
@@ -15,8 +16,11 @@ const query = ref('');
 const loading = ref(false);
 const error = ref('');
 const selected = ref(null);
+const hasConfiguration = ref(true);
 const viewID = ref('');
-const secretsTarget = ref(null);
+const connectionForm = ref(null);
+const connectionDirty = ref(false);
+const focusConnection = ref(false);
 let request;
 let mounted = true;
 const filtered = computed(() => {
@@ -28,6 +32,20 @@ const filtered = computed(() => {
 const view = computed(() =>
   selected.value?.manifest.views.find((item) => item.id === viewID.value),
 );
+const saveWithAction = computed(
+  () => !!view.value?.components.some((component) => component.save_connection),
+);
+
+async function saveConnection() {
+  return !!(await connectionForm.value?.save());
+}
+
+async function previewAction(action, input, signal) {
+  if (!connectionForm.value) {
+    throw new Error('Connection settings are not ready.');
+  }
+  return connectionForm.value.preview(action, input, signal);
+}
 
 async function load() {
   request?.abort();
@@ -59,11 +77,32 @@ function open(plugin) {
     return;
   }
   selected.value = plugin;
+  focusConnection.value = false;
+  hasConfiguration.value = !plugin?.manifest.configuration_sync;
+  connectionDirty.value = false;
   viewID.value = plugin?.manifest.views[0]?.id || '';
+}
+
+function selectConfiguration(plugin, { created = false } = {}) {
+  focusConnection.value = created;
+  hasConfiguration.value = !!plugin;
+  connectionDirty.value = false;
+  if (!plugin) {
+    return;
+  }
+  selected.value = plugin;
+  viewID.value =
+    plugin.manifest.views.find((item) => item.id === viewID.value)?.id ||
+    plugin.manifest.views[0]?.id ||
+    '';
 }
 
 function selectView(id) {
   if (confirmDiscardChanges(window)) {
+    if (id !== viewID.value) {
+      connectionDirty.value = false;
+      focusConnection.value = false;
+    }
     viewID.value = id;
   }
 }
@@ -77,29 +116,40 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="mx-auto w-full max-w-[86rem] p-6 max-[780px]:p-[1.1rem]">
-    <PageHeading
-      :title="selected ? selected.manifest.name : 'Plugins'"
-      title-id="plugins-title"
-      @open-navigation="emit('open-navigation')"
-    >
+    <div :class="selected ? 'mx-auto max-w-xl' : ''">
       <AppButton
         v-if="selected"
         variant="secondary"
+        class="mb-4"
         @click="open(null)"
       >
+        <ArrowLeft :size="17" />
         Back to plugins
       </AppButton>
-    </PageHeading>
-    <StatusMessage
-      v-if="error"
-      variant="error"
-    >
-      {{ error }}
-    </StatusMessage>
+      <PageHeading
+        :title="selected ? selected.manifest.name : 'Plugins'"
+        title-id="plugins-title"
+        @open-navigation="emit('open-navigation')"
+      />
+      <StatusMessage
+        v-if="error"
+        variant="error"
+      >
+        {{ error }}
+      </StatusMessage>
+    </div>
     <template v-if="selected">
+      <PluginConfigurations
+        v-if="selected.manifest.configurations"
+        :key="selected.manifest.id"
+        :plugin="selected"
+        class="mx-auto"
+        @select="selectConfiguration"
+        @signed-out="emit('signed-out')"
+      />
       <div
-        v-if="selected.manifest.views.length > 1"
-        class="mb-5 flex flex-wrap gap-2"
+        v-if="hasConfiguration && selected.manifest.views.length > 1"
+        class="mx-auto mb-5 flex max-w-xl flex-wrap gap-2"
         aria-label="Plugin views"
       >
         <AppButton
@@ -113,12 +163,34 @@ onBeforeUnmount(() => {
         </AppButton>
       </div>
       <PluginView
-        v-if="view"
-        :key="`${selected.sha256}-${viewID}`"
+        v-if="view && hasConfiguration"
+        :id="selected.manifest.configuration_sync ? 'plugin-server-settings' : undefined"
+        :key="`${selected.configuration_id || selected.manifest.id}-${selected.sha256}-${viewID}`"
+        :role="selected.manifest.configuration_sync ? 'tabpanel' : undefined"
+        :aria-labelledby="
+          selected.manifest.configuration_sync
+            ? `server-tab-${selected.configuration_id || selected.manifest.id}`
+            : undefined
+        "
         :plugin="selected"
         :view="view"
+        :connection-dirty="connectionDirty"
+        :save-connection="saveConnection"
+        :preview-action="previewAction"
         @signed-out="emit('signed-out')"
-      />
+      >
+        <template #connection>
+          <PluginConnectionForm
+            :key="`connection-${selected.configuration_id || selected.manifest.id}-${selected.sha256}-${viewID}`"
+            ref="connectionForm"
+            :plugin="selected"
+            :save-with-action="saveWithAction"
+            :autofocus="focusConnection"
+            @dirty-change="connectionDirty = $event"
+            @signed-out="emit('signed-out')"
+          />
+        </template>
+      </PluginView>
     </template>
     <section
       v-else
@@ -211,14 +283,6 @@ onBeforeUnmount(() => {
               <td class="px-4 py-2.5 text-right">
                 <AppButton
                   variant="secondary"
-                  class="mr-2"
-                  :disabled="!plugin.enabled"
-                  @click="secretsTarget = plugin"
-                >
-                  Secrets
-                </AppButton>
-                <AppButton
-                  variant="secondary"
                   :disabled="!plugin.enabled"
                   @click="open(plugin)"
                 >
@@ -246,13 +310,5 @@ onBeforeUnmount(() => {
         </table>
       </div>
     </section>
-    <PluginSecretsDialog
-      v-if="secretsTarget"
-      :key="secretsTarget.sha256"
-      :plugin="secretsTarget"
-      @close="secretsTarget = null"
-      @saved="secretsTarget = null"
-      @signed-out="emit('signed-out')"
-    />
   </main>
 </template>

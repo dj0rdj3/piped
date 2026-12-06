@@ -318,7 +318,7 @@ func TestStorageFailuresPreserveTransactionAtomicity(t *testing.T) {
 			return err
 		}},
 		{"plugin secrets", false, func(f atomicFixture) error {
-			_, err := f.db.SavePluginSecrets(ctx, f.actor, "fixture", 0, []PluginSecretChange{{Name: "token", Ciphertext: []byte("encrypted")}})
+			_, err := f.db.SavePluginSecrets(ctx, f.actor, "fixture", 0, []PluginSecretChange{{Name: "token", Ciphertext: []byte("encrypted")}}, nil)
 			return err
 		}},
 		{"API key", false, func(f atomicFixture) error {
@@ -455,7 +455,7 @@ func TestExecutionStorageFailuresPreserveTransactionAtomicity(t *testing.T) {
 		if _, err := f.db.AdmitRun(ctx, f.actor, RunAdmission{ID: "active", RequestID: "active-request", JobID: f.job.ID, Version: f.job.Version}); err != nil {
 			t.Fatal(err)
 		}
-		_, err = f.db.SavePluginSecrets(ctx, f.actor, "fixture", 0, []PluginSecretChange{{Name: "token", Ciphertext: []byte("original-encrypted")}})
+		_, err = f.db.SavePluginSecrets(ctx, f.actor, "fixture", 0, []PluginSecretChange{{Name: "token", Ciphertext: []byte("original-encrypted")}}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -495,8 +495,12 @@ func TestExecutionStorageFailuresPreserveTransactionAtomicity(t *testing.T) {
 		{"archive block", false, func(f atomicFixture) error { _, err := f.db.compressOutputBlock(ctx, "run", f.host.ID); return err }},
 		{"plugin metadata", true, func(f atomicFixture) error { _, err := f.db.PluginSecretMetadata(ctx, f.actor, "fixture"); return err }},
 		{"plugin secret", true, func(f atomicFixture) error { _, err := f.db.PluginSecret(ctx, f.actor, "fixture", "token"); return err }},
+		{"plugin connection snapshot", true, func(f atomicFixture) error {
+			_, err := f.db.PluginSecretsSnapshot(ctx, f.actor, "fixture", 1)
+			return err
+		}},
 		{"plugin update", false, func(f atomicFixture) error {
-			_, err := f.db.SavePluginSecrets(ctx, f.actor, "fixture", 1, []PluginSecretChange{{Name: "token", Ciphertext: []byte("replacement-encrypted")}})
+			_, err := f.db.SavePluginSecrets(ctx, f.actor, "fixture", 1, []PluginSecretChange{{Name: "token", Ciphertext: []byte("replacement-encrypted")}}, []string{ScopePluginsInvoke, ScopeHostsWrite})
 			return err
 		}},
 	})

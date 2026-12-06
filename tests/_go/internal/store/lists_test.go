@@ -184,7 +184,11 @@ func TestListMetadataTracksRelationshipsAndAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 	count("Renamed", 0)
-	if err := db.DeleteJob(ctx, actor, job.ID, job.Version); err != nil {
+	definitions, err := db.Jobs(ctx, actor)
+	if err != nil || len(definitions) != 1 || definitions[0].Version != job.Version+1 {
+		t.Fatal("host deletion did not advance the affected definition", definitions, err)
+	}
+	if err := db.DeleteJob(ctx, actor, job.ID, definitions[0].Version); err != nil {
 		t.Fatal(err)
 	}
 	pageJobs, err := db.JobsPage(ctx, actor, ListRequest{Limit: 1})

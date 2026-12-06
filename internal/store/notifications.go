@@ -21,7 +21,7 @@ var (
 	ErrNotificationSecret   = problem.New(problem.Invalid, "provide a value for each new notification secret")
 	ErrNotificationType     = problem.New(problem.Invalid, "notification target type cannot be changed")
 	ErrNotificationChanged  = problem.New(problem.Conflict, "notification target changed; refresh and try again")
-	ErrNotificationInUse    = problem.New(problem.Conflict, "notification target is assigned to a job; remove it from the job first")
+	ErrNotificationInUse    = problem.New(problem.Conflict, "notification target is assigned to a job or plugin; remove its assignments first")
 	ErrJobNotificationLimit = problem.New(problem.Invalid, "select at most 64 notification targets")
 	ErrJobNotification      = problem.New(problem.Invalid, "a notification target no longer exists; refresh and try again")
 )

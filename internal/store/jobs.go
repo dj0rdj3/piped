@@ -13,7 +13,6 @@ var (
 	ErrJobName    = problem.New(problem.Conflict, "job name already exists")
 	ErrJobChanged = problem.New(problem.Conflict, "job changed; refresh and try again")
 	ErrJobHost    = problem.New(problem.Invalid, "a selected host no longer exists; refresh and try again")
-	ErrHostInUse  = problem.New(problem.Conflict, "host is assigned to a job; remove it from the job first")
 	ErrJobTargets = problem.New(problem.Invalid, "job targets must match between 1 and 1000 hosts")
 )
 
@@ -273,6 +272,15 @@ func (s *Store) saveJob(ctx context.Context, actor Actor, job Job, secretChanges
 				return Job{}, ErrJobHost
 			}
 			return Job{}, err
+		}
+	}
+	if job.Schedule.Enabled {
+		hasHosts, err := jobHasHosts(ctx, tx, job.ID)
+		if err != nil {
+			return Job{}, err
+		}
+		if !hasHosts {
+			return Job{}, ErrJobTargets
 		}
 	}
 	if err := saveJobNotifications(ctx, tx, &job, create, source); err != nil {

@@ -56,6 +56,14 @@ jobs:
             --output type=local,dest=dist/binaries \
             .
 
+      - name: Build the official plugin bundle
+        run: |
+          docker buildx build \
+            --platform linux/amd64 \
+            --target plugins \
+            --output type=local,dest=dist \
+            .
+
       - name: Package release assets
         run: |
           for architecture in amd64 arm64; do
@@ -63,7 +71,7 @@ jobs:
               "dist/piped-${architecture}"
           done
           cd dist || exit 1
-          sha256sum piped-* > SHA256SUMS
+          sha256sum piped-amd64 piped-arm64 piped-plugins.tar.gz > SHA256SUMS
 
       - name: Sign in to GHCR
         env:
@@ -106,7 +114,7 @@ jobs:
             --title "$RELEASE_TAG" \
             --generate-notes \
             "${options[@]}" \
-            dist/piped-* dist/SHA256SUMS
+            dist/piped-amd64 dist/piped-arm64 dist/piped-plugins.tar.gz dist/SHA256SUMS
 
       - name: Sign out of GHCR
         if: always()

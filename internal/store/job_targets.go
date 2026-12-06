@@ -24,3 +24,9 @@ func jobHostIDs(ctx context.Context, tx writeTransaction, jobID string) ([]strin
 	}
 	return ids, nil
 }
+
+func jobHasHosts(ctx context.Context, tx writeTransaction, jobID string) (bool, error) {
+	var exists bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM hosts h WHERE `+effectiveHostMembership+`)`, jobID, jobID, jobID).Scan(&exists)
+	return exists, err
+}

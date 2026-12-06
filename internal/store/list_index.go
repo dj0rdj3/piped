@@ -89,7 +89,9 @@ func affectedListJobs(ctx context.Context, tx writeTransaction, hostID string, t
 			args = append(args, tag)
 		}
 	}
-	return tx.queryStrings(ctx, query+`)`, args...)
+	query += `) OR id IN (SELECT job_id FROM job_host_exclusions WHERE host_id = ?)`
+	args = append(args, hostID)
+	return tx.queryStrings(ctx, query, args...)
 }
 
 func refreshListJobs(ctx context.Context, tx writeTransaction, ids []string) error {

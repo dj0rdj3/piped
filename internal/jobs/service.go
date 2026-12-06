@@ -65,7 +65,7 @@ func validID(id string) bool {
 	return err == nil && len(decoded) == 16 && id == strings.ToLower(id)
 }
 
-func validate(input Input) (store.Job, error) {
+func validate(input Input, allowEmpty bool) (store.Job, error) {
 	job := store.Job{
 		NotificationTargetIDs: input.NotificationTargetIDs,
 		Name:                  strings.TrimSpace(input.Name),
@@ -85,7 +85,7 @@ func validate(input Input) (store.Job, error) {
 	if job.ExecutionMode != "sequential" && job.ExecutionMode != "parallel" {
 		return job, invalid("execution mode must be sequential or parallel")
 	}
-	if len(input.HostIDs)+len(input.HostTags) < 1 || len(input.HostIDs)+len(input.HostTags) > store.MaxJobHosts {
+	if (!allowEmpty && len(input.HostIDs)+len(input.HostTags) == 0) || len(input.HostIDs)+len(input.HostTags) > store.MaxJobHosts {
 		return job, invalid("select between 1 and 1000 individual hosts or tags")
 	}
 	job.HostIDs = append([]string{}, input.HostIDs...)
@@ -149,7 +149,7 @@ func (s *Service) Save(ctx context.Context, actor store.Actor, id string, input 
 	if err := validateSecrets(input.Secrets); err != nil {
 		return store.Job{}, err
 	}
-	job, err := validate(input)
+	job, err := validate(input, id != "")
 	if err != nil {
 		return store.Job{}, err
 	}

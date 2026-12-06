@@ -13,7 +13,7 @@ GOBIN="$scan_directory" go install "github.com/securego/gosec/v2/cmd/gosec@$(cat
 mkdir -p test-results
 
 if [ "$#" -eq 0 ]; then
-  set -- ./cmd/... ./internal/... ./pluginapi/... ./web ./scripts/...
+  set -- ./bundled-plugins/... ./cmd/... ./internal/... ./pluginapi/... ./web ./scripts/...
 fi
 
 scan_status=0
@@ -25,5 +25,5 @@ scan() {
 
 scan production "$@"
 scan development -tags=development "$@"
-GOOS=wasip1 GOARCH=wasm scan wasi ./pluginapi/...
+GOOS=wasip1 GOARCH=wasm scan wasi ./pluginapi/... ./bundled-plugins/...
 exit "$scan_status"

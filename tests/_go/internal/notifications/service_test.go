@@ -278,3 +278,35 @@ func TestNotificationStoredNameConflictsFailClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestPluginFailureDeliveryUsesSafeEventAndBoundedSlots(t *testing.T) {
+	service, _, _, _ := notificationFixture(t)
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		data, _ := io.ReadAll(r.Body)
+		if string(data) != "Example / sync / failed / Plugin action failed; open the plugin for details." {
+			t.Error("unexpected failure payload", string(data))
+		}
+		w.WriteHeader(204)
+	}))
+	defer server.Close()
+	target := store.NotificationTarget{ID: "target", Type: "webhook", Method: "POST", Body: "$job / $host / $status / $output:1", ContentType: "text/plain", Endpoint: &Endpoint{URL: server.URL}}
+	if err := service.NotifyPlugin(context.Background(), target, "Example", "sync"); err != nil {
+		t.Fatal(err)
+	}
+	if requests != 1 {
+		t.Fatal("duplicate notification", requests)
+	}
+	for i := 0; i < 4; i++ {
+		service.slots <- struct{}{}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := service.NotifyPlugin(ctx, target, "Example", "sync"); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if requests != 1 {
+		t.Fatal("canceled delivery reached server")
+	}
+}

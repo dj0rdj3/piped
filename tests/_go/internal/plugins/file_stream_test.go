@@ -40,6 +40,49 @@ func streamControl(t *testing.T, m *Manager, call *invocation, ctx context.Conte
 	return 0
 }
 
+func TestConnectionModeDeniesEvenAnExistingStreamingHandle(t *testing.T) {
+	m, call, ctx, module := streamFixture(t)
+	handle := streamControl(t, m, call, ctx, "storage.open-write", map[string]string{"name": "state"})
+	if !module.Memory().Write(0, []byte("draft")) {
+		t.Fatal("memory write")
+	}
+	call.connectionTest = true
+	if count := m.fileIO(ctx, module, 2, handle, 0, 5); count != -1 {
+		t.Fatal("connection mode wrote streaming data", count)
+	}
+	info, err := call.streams[handle].file.Stat()
+	if err != nil || info.Size() != 0 {
+		t.Fatal("denied write changed file", info, err)
+	}
+	call.connectionTest = false
+	if count := m.fileIO(ctx, module, 2, handle, 0, 5); count != 5 {
+		t.Fatal("positive streaming control failed", count)
+	}
+}
+
+func TestPreviewStreamingAllowsReadsAndDeniesWrites(t *testing.T) {
+	m, call, ctx, module := streamFixture(t)
+	writer := streamControl(t, m, call, ctx, "storage.open-write", map[string]string{"name": "state"})
+	if !module.Memory().Write(0, []byte("draft")) {
+		t.Fatal("memory write")
+	}
+	call.preview = true
+	if count := m.fileIO(ctx, module, 2, writer, 0, 5); count != -1 {
+		t.Fatal("preview wrote streaming data", count)
+	}
+	if err := call.entry.storage.WriteFile("public", []byte("public"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	reader := streamControl(t, m, call, ctx, "storage.open-read", map[string]string{"name": "public"})
+	if count := m.fileIO(ctx, module, 1, reader, 0, 6); count != 6 {
+		t.Fatal("preview lost read-only streaming", count)
+	}
+	value, ok := module.Memory().Read(0, 6)
+	if !ok || string(value) != "public" {
+		t.Fatal("preview read changed data")
+	}
+}
+
 func TestOneGiBFileStreamsThroughSDK(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "data")
 	m := fixtureManager(t, storageManifest(), guest(t), Config{DataDirectory: directory})

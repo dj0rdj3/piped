@@ -258,8 +258,16 @@
                 href="/piped/docs/plugins/"
                 class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
               >
-                Plugins
-              </a>
+                Plugins </a
+              ><a
+                href="/piped/docs/official-plugins/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+                >Official plugins</a
+              ><a
+                href="/piped/docs/official-plugins/proxmox/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted pl-7"
+                >Proxmox</a
+              >
             </div>
           </nav>
         </details>
@@ -307,8 +315,16 @@
               href="/piped/docs/plugins/"
               class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
             >
-              Plugins
-            </a>
+              Plugins </a
+            ><a
+              href="/piped/docs/official-plugins/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >Official plugins</a
+            ><a
+              href="/piped/docs/official-plugins/proxmox/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted pl-7"
+              >Proxmox</a
+            >
           </div>
         </nav>
       </aside>
@@ -374,6 +390,11 @@
           class="mt-12 scroll-mt-8"
         >
           <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Add a host</h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            Deleting a host also removes it from job selections and exclusions. Jobs with no
+            remaining targets stay visible with a Hosts warning; running and scheduling are
+            disabled. Existing run history is retained.
+          </p>
           <ul
             class="my-5 list-disc space-y-3 pl-5 text-base leading-8 text-muted marker:text-accent"
           >

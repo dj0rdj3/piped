@@ -6,6 +6,12 @@
 !go.sum
 !scripts/
 !scripts/govulncheck.version
+!bundled-plugins/
+!bundled-plugins/**
+!scripts/gosec.version
+!scripts/check-gosec.sh
+!scripts/pack-plugin/
+!scripts/pack-plugin/**
 !cmd/
 !cmd/**
 !internal/

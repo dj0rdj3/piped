@@ -18,12 +18,70 @@ func main() {
 	}
 	data := map[string]any{}
 	switch request.Action {
-	case "echo":
+	case "network", "preview-network":
+		records, err := pluginapi.LookupHosts([]string{"app.test"})
+		if err != nil {
+			_ = json.NewEncoder(os.Stdout).Encode(pluginapi.Result{Data: data, Error: "DNS unavailable"})
+			return
+		}
+		responses, err := pluginapi.GetMany("provider", []string{"/inventory"}, []string{"data"}, []string{"public"})
+		if err != nil {
+			_ = json.NewEncoder(os.Stdout).Encode(pluginapi.Result{Data: data, Error: "HTTP unavailable"})
+			return
+		}
+		data["dns"], data["responses"] = records, responses
+	case "preview-options":
+		for _, method := range []string{"storage.write", "storage.open-write", "hosts.save", "hosts.delete", "hosts.reconcile", "schedule.set", "actions.configure", "secrets.read"} {
+			input := map[string]any{}
+			if method == "storage.write" {
+				input["name"], input["data"] = "preview.bin", []byte("must not save")
+			}
+			if method == "secrets.read" {
+				input["name"] = "token"
+			}
+			if err := pluginapi.Call(method, input, nil); err == nil {
+				_ = json.NewEncoder(os.Stdout).Encode(pluginapi.Result{Data: data, Error: "preview gained a write capability"})
+				return
+			}
+		}
+		data["settings"] = json.RawMessage(request.Input)
+	case "connection-test":
+		var response pluginapi.HTTPResponse
+		err := pluginapi.Call("http.request", map[string]string{"connection": "provider", "path": "/inventory"}, &response)
+		if err != nil || string(request.Input) != "{}" {
+			_ = json.NewEncoder(os.Stdout).Encode(pluginapi.Result{Data: data, Error: "private connection diagnostics"})
+			return
+		}
+		for _, method := range []string{"secrets.read", "storage.list", "storage.write", "storage.open-write", "hosts.list", "hosts.match", "hosts.save", "hosts.delete", "hosts.reconcile", "credentials.list", "schedule.get", "schedule.set", "actions.status", "actions.configure", "notifications.list"} {
+			input := map[string]any{}
+			if method == "secrets.read" || method == "storage.open-write" {
+				input["name"] = "token"
+			}
+			if method == "storage.write" {
+				input["name"], input["data"] = "token", []byte("must not persist")
+			}
+			if pluginapi.Call(method, input, nil) == nil {
+				_ = json.NewEncoder(os.Stdout).Encode(pluginapi.Result{Data: data, Error: "connection test gained another host capability"})
+				return
+			}
+		}
+		data["provider_body"] = string(response.Body)
+	case "native-options":
+		data["settings"] = map[string]any{"value": "Saved draft", "credential": "fixture-key"}
+		data["credentials"] = []map[string]string{{"value": "fixture-key", "label": "Fixture SSH key"}}
+	case "echo", "connection-check":
 		data["input"] = json.RawMessage(request.Input)
 	case "inspect":
 		_, err := os.ReadFile(".env")
 		data["filesystem_denied"] = err != nil
 		data["environment_empty"] = len(os.Environ()) == 0
+	case "matches", "preview-matches":
+		var matches []bool
+		err := pluginapi.Call("hosts.match", json.RawMessage(request.Input), &matches)
+		data["denied"] = err != nil
+		if err == nil {
+			data["matches"] = matches
+		}
 	case "hosts":
 		var hosts any
 		err := pluginapi.Call("hosts.list", map[string]any{}, &hosts)
@@ -109,6 +167,9 @@ func main() {
 		return
 	case "malformed":
 		fmt.Print("not JSON")
+		return
+	case "rejected":
+		_ = json.NewEncoder(os.Stdout).Encode(pluginapi.Result{Data: data, Error: "Fixture rejection"})
 		return
 	case "error":
 		panic("private runtime diagnostics")

@@ -157,7 +157,7 @@ func TestPluginReadHandlersPreserveFreshAuthorizationFailure(t *testing.T) {
 	}
 	defer manager.Close()
 	s := &Server{config: Config{Plugins: manager}}
-	for _, handler := range []func(http.ResponseWriter, *http.Request, store.Actor) error{s.listPlugins, s.pluginSecrets} {
+	for _, handler := range []func(http.ResponseWriter, *http.Request, store.Actor) error{s.listPlugins, s.pluginSecrets, s.pluginActionStatus} {
 		w := httptest.NewRecorder()
 		err := handler(w, httptest.NewRequest("GET", "/", nil), store.Actor{})
 		if !errors.Is(err, store.ErrUnauthorized) || w.Body.Len() != 0 {

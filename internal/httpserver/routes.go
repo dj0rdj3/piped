@@ -17,8 +17,14 @@ func (s *Server) resourceRoutes() []response.Route {
 	}
 	if s.config.Plugins != nil {
 		routes = append(routes,
+			response.Route{Method: "GET", Path: "/plugins/{plugin}/configurations", Scope: store.ScopePluginsRead, Handler: s.pluginConfigurations},
+			response.Route{Method: "POST", Path: "/plugins/{plugin}/configurations", Scope: store.ScopePluginsWrite, Handler: s.createPluginConfiguration},
+			response.Route{Method: "DELETE", Path: "/plugins/{plugin}/configurations/{configuration}", Scope: store.ScopePluginsWrite, Handler: s.deletePluginConfiguration},
 			response.Route{Method: "GET", Path: "/plugins/{plugin}/secrets", Scope: store.ScopePluginsRead, Handler: s.pluginSecrets},
 			response.Route{Method: "PUT", Path: "/plugins/{plugin}/secrets", Scope: store.ScopePluginsWrite, Handler: s.savePluginSecrets},
+			response.Route{Method: "POST", Path: "/plugins/{plugin}/connection-test", Scope: store.ScopePluginsInvoke, Handler: s.testPluginConnection},
+			response.Route{Method: "POST", Path: "/plugins/{plugin}/actions/{action}/preview", Scope: store.ScopePluginsInvoke, Handler: s.previewPlugin},
+			response.Route{Method: "GET", Path: "/plugins/{plugin}/reports/{action}", Scope: store.ScopePluginsInvoke, Handler: s.pluginActionStatus},
 			response.Route{Method: "GET", Path: "/plugins", Scope: store.ScopePluginsRead, Handler: s.listPlugins},
 			response.Route{Method: "POST", Path: "/plugins/{plugin}/actions/{action}", Scope: store.ScopePluginsInvoke, Handler: s.invokePlugin},
 		)

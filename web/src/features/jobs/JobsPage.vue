@@ -1,6 +1,16 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { Copy, History, Pencil, Play, Plus, RefreshCw, Search, Trash2 } from '@lucide/vue';
+import {
+  Copy,
+  History,
+  Pencil,
+  Play,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  TriangleAlert,
+} from '@lucide/vue';
 import JobDialog from './JobDialog.vue';
 import ExecutionDialog from '../executions/ExecutionDialog.vue';
 import AppButton from '../../components/ui/AppButton.vue';
@@ -135,15 +145,17 @@ async function refreshSummaries() {
   summaryController = controller;
   const ids = jobs.value.map((job) => job.id);
   try {
-    const results = await Promise.all(
-      Array.from({ length: Math.ceil(ids.length / 100) }, (_, index) =>
+    const [hostResult, ...results] = await Promise.all([
+      api('/hosts', { signal: controller.signal }),
+      ...Array.from({ length: Math.ceil(ids.length / 100) }, (_, index) =>
         api(
           `/jobs?ids=${encodeURIComponent(ids.slice(index * 100, (index + 1) * 100).join(','))}`,
           { signal: controller.signal },
         ),
       ),
-    );
+    ]);
     if (!controller.signal.aborted && !loading.value) {
+      hosts.value = hostResult.hosts;
       const updates = new Map(results.flatMap((result) => result.jobs).map((job) => [job.id, job]));
       jobs.value = jobs.value.map((job) => updates.get(job.id) || job);
     }
@@ -172,7 +184,7 @@ function closeExecution() {
   void load();
 }
 async function start(job) {
-  if (starting.value) {
+  if (starting.value || !jobHostIDs.value.get(job.id)?.length) {
     return;
   }
   starting.value = true;
@@ -375,6 +387,15 @@ async function saved() {
                   class="text-muted"
                 >
                   {{ jobHostIDs.get(job.id).length }} hosts
+                  <TriangleAlert
+                    v-if="!jobHostIDs.get(job.id).length"
+                    :size="16"
+                    class="ml-1 inline-block text-warning"
+                    role="img"
+                    aria-label="No hosts match this job. Running and scheduling are disabled."
+                  >
+                    <title>No hosts match this job. Running and scheduling are disabled.</title>
+                  </TriangleAlert>
                 </span>
                 <span
                   v-if="job.host_tags?.length"
@@ -428,7 +449,7 @@ async function saved() {
                 <div class="flex justify-end gap-1.5">
                   <AppButton
                     variant="icon"
-                    :disabled="starting"
+                    :disabled="starting || !jobHostIDs.get(job.id).length"
                     :aria-label="`Run ${job.name}`"
                     title="Run job"
                     @click="start(job)"

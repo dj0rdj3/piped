@@ -100,7 +100,7 @@ func TestFeatureJourneyCredentialTargetsCopyAdmissionAndRevocation(t *testing.T)
 	staleCopy["name"] = "Conflicting copy"
 	staleCopy["copy_from"] = map[string]any{"id": job.ID, "version": job.Version + 1}
 	call("POST", "/jobs", staleCopy, 409)
-	call("DELETE", "/hosts/"+hosts[0].ID, map[string]any{"version": hosts[0].Version}, 409)
+	call("DELETE", "/hosts/"+hosts[0].ID, map[string]any{"version": hosts[0].Version + 1}, 409)
 	call("DELETE", "/notifications/"+notification.Target.ID, map[string]any{"version": notification.Target.Version}, 409)
 
 	request := map[string]any{"version": copy.Version, "request_id": "reviewed-feature-start"}
@@ -131,9 +131,10 @@ func TestFeatureJourneyCredentialTargetsCopyAdmissionAndRevocation(t *testing.T)
 	request["version"] = copy.Version + 1
 	call("POST", "/jobs/"+copy.ID+"/run", request, 409)
 	call("DELETE", "/jobs/"+job.ID, map[string]any{"version": job.Version}, 204)
-	call("DELETE", "/hosts/"+hosts[0].ID, map[string]any{"version": hosts[0].Version}, 409)
-	call("DELETE", "/jobs/"+copy.ID, map[string]any{"version": copy.Version}, 204)
-	for _, host := range hosts {
+	call("DELETE", "/hosts/"+hosts[0].ID, map[string]any{"version": hosts[0].Version}, 204)
+	call("DELETE", "/jobs/"+copy.ID, map[string]any{"version": copy.Version}, 409)
+	call("DELETE", "/jobs/"+copy.ID, map[string]any{"version": copy.Version + 1}, 204)
+	for _, host := range hosts[1:] {
 		call("DELETE", "/hosts/"+host.ID, map[string]any{"version": host.Version}, 204)
 	}
 	call("DELETE", "/credentials/"+credential.Credential.ID, map[string]any{}, 204)

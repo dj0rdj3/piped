@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
@@ -23,6 +25,7 @@ import (
 )
 
 type Config struct {
+	Notify        func(context.Context, store.NotificationTarget, string, string) error
 	DataDirectory string
 	Store         *store.Store
 	Vault         *secrets.Vault
@@ -33,23 +36,30 @@ type Config struct {
 }
 
 type entry struct {
+	defaultRemoved bool
 	*Package
 	compiled wazero.CompiledModule
 	failures int
 	storage  *os.Root
-	active   bool
+	active   int
 }
 
 type Manager struct {
-	mu      sync.Mutex
-	entries []*entry
-	runtime wazero.Runtime
-	config  Config
-	ctx     context.Context
-	cancel  context.CancelFunc
-	closed  bool
-	workers sync.WaitGroup
-	slots   chan struct{}
+	notificationSlots  chan struct{}
+	runtimeID          string
+	mu                 sync.Mutex
+	entries            []*entry
+	httpClient         *http.Client
+	insecureHTTPClient *http.Client
+	lookupIP           func(context.Context, string) ([]netip.Addr, error)
+	runtime            wazero.Runtime
+	config             Config
+	ctx                context.Context
+	cancel             context.CancelFunc
+	started            bool
+	closed             bool
+	workers            sync.WaitGroup
+	slots              chan struct{}
 }
 
 type Request struct {
@@ -77,7 +87,17 @@ func New(ctx context.Context, config Config) (*Manager, error) {
 		return nil, errors.New("plugin authorization is required")
 	}
 	lifetime, cancel := context.WithCancel(ctx)
-	m := &Manager{config: config, ctx: lifetime, cancel: cancel, slots: make(chan struct{}, 4)}
+	m := &Manager{
+		notificationSlots:  make(chan struct{}, 4),
+		runtimeID:          reportID(),
+		httpClient:         httpClient(false),
+		insecureHTTPClient: httpClient(true),
+		lookupIP:           systemLookup,
+		config:             config,
+		ctx:                lifetime,
+		cancel:             cancel,
+		slots:              make(chan struct{}, 4),
+	}
 	// Interpreter mode avoids executable mappings and bounds the platform surface.
 	// No files, environment, sockets or host process functions are supplied.
 	m.runtime = wazero.NewRuntimeWithConfig(lifetime, wazero.NewRuntimeConfigInterpreter().WithDebugInfoEnabled(false).WithMemoryLimitPages(1024).WithCloseOnContextDone(true))
@@ -131,7 +151,7 @@ func (m *Manager) initialize(lifetime context.Context, packages []*Package) erro
 			}
 		}
 	}
-	return nil
+	return m.loadConfigurations(lifetime)
 }
 
 func (m *Manager) Close() {
@@ -160,10 +180,13 @@ func (m *Manager) List(ctx context.Context, actor store.Actor) ([]Package, error
 	defer m.mu.Unlock()
 	result := []Package{}
 	for _, e := range m.entries {
-		// Do not let an HTTP caller mutate the runtime's manifest slices.
-		data, _ := json.Marshal(e.Package)
-		var p Package
-		_ = json.Unmarshal(data, &p)
+		if e.ConfigurationID != "" {
+			continue
+		}
+		p := e.Package.publicCopy()
+		if p.Manifest.Configurations && e.compiled != nil {
+			p.Enabled, p.State = true, "enabled"
+		}
 		result = append(result, p)
 	}
 	return result, nil
@@ -171,7 +194,7 @@ func (m *Manager) List(ctx context.Context, actor store.Actor) ([]Package, error
 
 func (m *Manager) find(id string) *entry {
 	for _, e := range m.entries {
-		if e.Manifest.ID == id {
+		if e.id() == id {
 			return e
 		}
 	}
@@ -185,7 +208,7 @@ func (m *Manager) Document(ctx context.Context, actor store.Actor, id, viewID, c
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.find(id)
-	if e == nil || !e.Enabled || m.closed {
+	if e == nil || !e.Enabled || e.defaultRemoved || m.closed {
 		return nil, problem.New(problem.Missing, "plugin view not found")
 	}
 	for _, view := range e.Manifest.Views {
@@ -203,16 +226,19 @@ func (m *Manager) Document(ctx context.Context, actor store.Actor, id, viewID, c
 
 type invocationKey struct{}
 type invocation struct {
-	streams    map[uint32]*fileStream
-	staging    *fileStream
-	nextHandle uint32
-	fileCalls  uint32
-	fileBytes  int64
-	fileBuffer []byte
-	entry      *entry
-	actor      store.Actor
-	calls      int
-	depth      int
+	preview           bool
+	connectionTest    bool
+	connectionSecrets map[string][]byte
+	streams           map[uint32]*fileStream
+	staging           *fileStream
+	nextHandle        uint32
+	fileCalls         uint32
+	fileBytes         int64
+	fileBuffer        []byte
+	entry             *entry
+	actor             store.Actor
+	calls             int
+	depth             int
 }
 
 // Guest operand/local stacks are outside linear memory. Bound active guest
@@ -240,20 +266,38 @@ func (callBudget) Abort(context.Context, api.Module, api.FunctionDefinition, err
 	// A trapped invocation is discarded; its counter is never reused.
 }
 
-func (m *Manager) Invoke(ctx context.Context, actor store.Actor, id, action string, input json.RawMessage) (Result, error) {
+func (m *Manager) Invoke(ctx context.Context, actor store.Actor, id, action string, input json.RawMessage) (result Result, resultErr error) {
+	return m.invoke(ctx, actor, id, action, input, nil)
+}
+
+func (m *Manager) invoke(ctx context.Context, actor store.Actor, id, action string, input json.RawMessage, connectionSecrets map[string][]byte) (result Result, resultErr error) {
 	if len(input) > MaxInput || !json.Valid(input) || len(bytes.TrimSpace(input)) == 0 || bytes.TrimSpace(input)[0] != '{' {
 		return Result{}, problem.New(problem.Invalid, "plugin input must be a JSON object of at most 64 KiB")
+	}
+	if actor.SchedulePlugin != "" && actor.ScheduleAction != action {
+		return Result{}, store.ErrForbidden
 	}
 	if err := m.config.Authorize(ctx, actor, store.ScopePluginsInvoke); err != nil {
 		return Result{}, err
 	}
 	m.mu.Lock()
 	e := m.find(id)
-	if e == nil || !e.Enabled || m.closed || e.compiled == nil || !slices.Contains(e.Manifest.Actions, action) {
+	if actor.SchedulePlugin != "" && (e == nil || e.optionsID(action) != actor.SchedulePlugin) {
+		m.mu.Unlock()
+		return Result{}, store.ErrForbidden
+	}
+	if e == nil || !e.Enabled || e.defaultRemoved || m.closed || e.compiled == nil || actor.SchedulePlugin != "" && actor.ScheduleHash != e.SHA256 || !slices.Contains(e.Manifest.Actions, action) {
 		m.mu.Unlock()
 		return Result{}, problem.New(problem.Missing, "plugin action is unavailable")
 	}
-	if e.storage != nil && e.active {
+	connectionTest := action == e.Manifest.ConnectionTest
+	preview := e.Manifest.previewAction(action)
+	// Only dedicated test and preview entry points supply a private host snapshot.
+	if (connectionTest || preview) != (connectionSecrets != nil) {
+		m.mu.Unlock()
+		return Result{}, store.ErrForbidden
+	}
+	if (e.storage != nil || len(e.Manifest.Reports) > 0 || slices.Contains(e.Manifest.Capabilities, "schedule:write")) && e.active != 0 {
 		m.mu.Unlock()
 		return Result{}, problem.New(problem.Unavailable, "plugin execution is busy")
 	}
@@ -263,20 +307,50 @@ func (m *Manager) Invoke(ctx context.Context, actor store.Actor, id, action stri
 		m.mu.Unlock()
 		return Result{}, problem.New(problem.Unavailable, "plugin execution is busy")
 	}
-	e.active = true
+	e.active++
 	m.workers.Add(1)
 	m.mu.Unlock()
 	defer func() {
 		m.mu.Lock()
-		e.active = false
+		e.active--
 		m.mu.Unlock()
 		<-m.slots
 		m.workers.Done()
 	}()
+	if !connectionTest && !preview && slices.Contains(e.Manifest.Reports, action) {
+		if m.config.Store == nil {
+			return Result{}, store.ErrForbidden
+		}
+		attempt := reportID()
+		target, err := m.config.Store.BeginPluginReport(ctx, actor, id, e.optionsID(action), e.SHA256, action, m.runtimeID, attempt)
+		if err != nil {
+			return Result{}, err
+		}
+		labels := notificationContext{job: e.Manifest.Name, host: action}
+		caller := ctx
+		defer func() {
+			if err := m.completeReport(e, action, attempt, target, resultErr != nil || result.Error != "", caller.Err() != nil || m.ctx.Err() != nil, labels); err != nil {
+				resultErr = problem.New(problem.Unavailable, "plugin outcome could not be recorded; refresh status before retrying")
+			}
+		}()
+		if _, declared := e.Manifest.ReportContext[action]; declared {
+			labels = notificationContext{job: e.Manifest.ReportContext[action].Job, host: "Unconfigured endpoint"}
+			if m.config.Vault == nil {
+				return Result{}, store.ErrForbidden
+			}
+			connectionSecrets, err = m.config.Store.PluginSecretsSnapshot(ctx, actor, id, -1)
+			if err != nil {
+				return Result{}, err
+			}
+			defer clearConnectionValues(connectionSecrets)
+			labels = m.notificationContext(e, action, connectionSecrets)
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	stop := context.AfterFunc(m.ctx, cancel)
 	defer func() { stop(); cancel() }()
-	call := &invocation{entry: e, actor: actor}
+	actor.PluginInvocation = true
+	call := &invocation{entry: e, actor: actor, connectionTest: connectionTest, preview: preview, connectionSecrets: connectionSecrets}
 	defer call.closeStreams()
 	ctx = context.WithValue(ctx, invocationKey{}, call)
 	request, _ := json.Marshal(Request{API: 1, Action: action, Input: input})
@@ -285,7 +359,6 @@ func (m *Manager) Invoke(ctx context.Context, actor store.Actor, id, action stri
 	if module != nil {
 		_ = module.Close(context.Background())
 	}
-	var result Result
 	if runErr == nil && !output.exceeded {
 		runErr = decode(output.Bytes(), &result)
 		if result.Data == nil || !textOK(result.Error, 512, true) {
@@ -354,9 +427,20 @@ func (m *Manager) hostCall(ctx context.Context, module api.Module, requestPtr, r
 		return 0
 	}
 	capability := map[string]string{
+		"actions.status":       "storage:read",
+		"actions.configure":    "notifications:send",
+		"notifications.list":   "notifications:send",
 		"hosts.list":           "hosts:read",
+		"hosts.match":          "hosts:read",
 		"hosts.save":           "hosts:write",
 		"hosts.delete":         "hosts:write",
+		"hosts.reconcile":      "hosts:write",
+		"credentials.list":     "credentials:read",
+		"http.request":         "http:request",
+		"http.batch":           "http:request",
+		"dns.lookup":           "dns:lookup",
+		"schedule.get":         "schedule:write",
+		"schedule.set":         "schedule:write",
 		"storage.list":         "storage:read",
 		"storage.read":         "storage:read",
 		"storage.write":        "storage:write",
@@ -370,10 +454,27 @@ func (m *Manager) hostCall(ctx context.Context, module api.Module, requestPtr, r
 	}[request.Method]
 	var result any
 	var err error
-	if capability == "" || !slices.Contains(call.entry.Manifest.Capabilities, capability) {
+	previewRead := slices.Contains([]string{"actions.status", "notifications.list", "hosts.list", "hosts.match", "credentials.list", "http.request", "http.batch", "dns.lookup", "schedule.get", "storage.list", "storage.read", "storage.open-read", "storage.close-read"}, request.Method)
+	if call.connectionTest && request.Method != "http.request" || call.preview && !previewRead || capability == "" || !slices.Contains(call.entry.Manifest.Capabilities, capability) {
 		err = errors.New("plugin capability denied")
 	} else {
 		switch {
+		case strings.HasPrefix(request.Method, "actions.") || request.Method == "notifications.list":
+			result, err = m.reportCall(ctx, call, request.Method, request.Input)
+		case request.Method == "dns.lookup":
+			result, err = m.lookupHosts(ctx, call, request.Input)
+		case request.Method == "http.batch":
+			result, err = m.httpBatch(ctx, call, request.Input)
+		case request.Method == "http.request":
+			result, err = m.httpRequest(ctx, call, request.Input)
+		case request.Method == "hosts.reconcile":
+			result, err = m.reconcileHosts(ctx, call, request.Input)
+		case request.Method == "hosts.match":
+			result, err = m.matchHosts(ctx, call, request.Input)
+		case request.Method == "credentials.list":
+			result, err = m.listCredentials(ctx, call, request.Input)
+		case strings.HasPrefix(request.Method, "schedule."):
+			result, err = m.scheduleCall(ctx, call, request.Method, request.Input)
 		case request.Method == "secrets.read":
 			if err = m.config.Authorize(ctx, call.actor, store.ScopePluginsSecrets); err == nil {
 				var value []byte

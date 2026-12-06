@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci
 COPY web/ ./
 RUN npm run build && npm run check:production
 
-FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS backend-source
 RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /src
 ENV CGO_ENABLED=0
@@ -18,9 +18,12 @@ COPY go.mod go.sum ./
 COPY scripts/govulncheck.version ./scripts/govulncheck.version
 COPY scripts/gosec.version scripts/check-gosec.sh ./scripts/
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY bundled-plugins/ ./bundled-plugins/
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY pluginapi/ ./pluginapi/
+
+FROM backend-source AS build
 COPY web/embed.go ./web/embed.go
 COPY --from=frontend /src/web/dist/ ./web/dist/
 ARG TARGETOS
@@ -39,7 +42,7 @@ RUN mkdir -p /runtime/var/lib/piped /runtime/tmp \
 FROM build AS checked
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    sh scripts/check-gosec.sh ./cmd/... ./internal/... ./pluginapi/... ./web
+    sh scripts/check-gosec.sh ./bundled-plugins/... ./cmd/... ./internal/... ./pluginapi/... ./web
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     go run golang.org/x/vuln/cmd/govulncheck@$(cat scripts/govulncheck.version) -mode=binary /out/piped
@@ -50,6 +53,30 @@ COPY --from=build /usr/local/go/ /usr/local/go/
 ENV PATH="/usr/local/go/bin:${PATH}"
 COPY --from=checked /out/piped /out/piped
 RUN npm run check:production -- /out/piped
+
+# Official plugins are portable WASI packages, exported separately from runtime.
+FROM backend-source AS plugin-packages
+COPY scripts/pack-plugin/ ./scripts/pack-plugin/
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    set -eu; \
+    mkdir -p /out/piped-plugins /tmp/plugin-build; \
+    for plugin in bundled-plugins/*; do \
+      [ -d "$plugin/package" ] || continue; \
+      name="${plugin##*/}"; \
+      mkdir -p "/tmp/plugin-build/$name"; \
+      cp -R "$plugin/package/." "/tmp/plugin-build/$name/"; \
+      GOOS=wasip1 GOARCH=wasm go build -buildvcs=false -trimpath \
+        -o "/tmp/plugin-build/$name/backend.wasm" "./$plugin"; \
+      go run ./scripts/pack-plugin -directory "/tmp/plugin-build/$name" \
+        -output "/out/piped-plugins/$name.piped-plugin" >> /out/piped-plugins/APPROVALS; \
+    done; \
+    cd /out/piped-plugins; \
+    sha256sum ./*.piped-plugin > SHA256SUMS; \
+    tar -czf ../piped-plugins.tar.gz -C .. piped-plugins
+
+FROM scratch AS plugins
+COPY --from=plugin-packages /out/piped-plugins.tar.gz /piped-plugins.tar.gz
 
 # Export just the standalone binary with --target binary --output type=local,dest=bin.
 FROM scratch AS binary

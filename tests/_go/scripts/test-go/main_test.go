@@ -13,7 +13,7 @@ func TestRepositoryKeepsTestsOutOfImplementation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"cmd", "internal", "pluginapi", "scripts", "web/src"} {
+	for _, name := range []string{"bundled-plugins", "cmd", "internal", "pluginapi", "scripts", "web/src"} {
 		err := filepath.WalkDir(filepath.Join(root, name), func(path string, entry fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
@@ -130,7 +130,7 @@ exit "$PIPED_WRAPPER_STATUS"
 func TestScanTreeProvidesPrivateTestsWithoutDeploymentData(t *testing.T) {
 	root, destination := t.TempDir(), t.TempDir()
 	for _, name := range []string{
-		"go.mod", "go.sum", "cmd/piped/main.go", "internal/example/source.go",
+		"go.mod", "go.sum", "bundled-plugins/example/main.go", "cmd/piped/main.go", "internal/example/source.go",
 		"pluginapi/api.go", "scripts/setup.sh", "web/embed.go", "web/dist/index.html",
 		"tests/_go/internal/example/source_test.go",
 	} {

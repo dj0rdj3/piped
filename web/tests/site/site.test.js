@@ -22,6 +22,8 @@ const pages = [
   'docs/configuration/index.html',
   'docs/api/index.html',
   'docs/plugins/index.html',
+  'docs/official-plugins/index.html',
+  'docs/official-plugins/proxmox/index.html',
 ];
 
 async function readDocument(filename) {
@@ -201,7 +203,7 @@ test('every public page is crawlable HTML with unique metadata, structured data,
   const sitemap = await readFile(path.join(siteRoot, 'public/sitemap.xml'), 'utf8');
   const sitemapDocument = new window.DOMParser().parseFromString(sitemap, 'application/xml');
   const indexedURLs = [...sitemapDocument.querySelectorAll('loc')].map((loc) => loc.textContent);
-  expect(indexedURLs).toHaveLength(7);
+  expect(indexedURLs).toHaveLength(9);
 
   for (const page of pages) {
     const document = await readDocument(path.join(siteRoot, page));
@@ -268,7 +270,7 @@ test('every public page is crawlable HTML with unique metadata, structured data,
       ).not.toBeNull();
       expect(
         document.querySelectorAll('nav[aria-label="Documentation"] a[href^="/piped/docs/"]'),
-      ).toHaveLength(6);
+      ).toHaveLength(8);
       expect(
         document.querySelectorAll('nav[aria-label="Documentation"] a[aria-current="page"]'),
       ).toHaveLength(1);
@@ -484,7 +486,7 @@ test('documentation matches supported defaults and preserves installation and tr
   const download = quickstart.getElementById('download').textContent;
   expect(download.split('\n')).toHaveLength(1);
   expect(download).toContain('curl -fL -o /usr/local/bin/piped');
-  expect(download).toContain('releases/download/v1.0.0-beta4/piped-$(uname -m');
+  expect(download).toContain('releases/download/v1.0.0-beta5/piped-$(uname -m');
   const initialize = quickstart.getElementById('initialize-command').textContent;
   expect(initialize).toContain('sha256sum -c - &&');
   expect(initialize.indexOf('sha256sum')).toBeLessThan(initialize.indexOf('chmod'));
@@ -602,7 +604,7 @@ test.each([
     if (expected) {
       await execution;
       expect(await readFile(env.PIPED_TEST_DOWNLOAD_URL, 'utf8')).toBe(
-        `https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta4/piped-${expected}\n`,
+        `https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta5/piped-${expected}\n`,
       );
       expect(await readFile(env.PIPED_TEST_CALLS, 'utf8')).toBe('keygen\nregister\nserve\n');
       expect((await stat(path.join(installBin, 'piped'))).mode & 0o777).toBe(0o755);
@@ -725,3 +727,122 @@ test('the Pages build emits independent HTML routes and local Tailwind assets wi
     await readFile(path.join(siteRoot, 'images/jobs.jpg')),
   );
 }, 40000);
+
+test('official plugins have separate opt-in distribution and a complete Proxmox guide', async () => {
+  const overview = await readDocument(path.join(siteRoot, 'docs/official-plugins/index.html'));
+  expect(overview.querySelector('h1').textContent).toBe('Official plugins');
+  expect(
+    overview.querySelector('article a[href="/piped/docs/official-plugins/proxmox/"]'),
+  ).not.toBeNull();
+  const distribution = normalizedText(overview.getElementById('distribution'));
+  expect(distribution).toContain('separate .piped-plugin packages');
+  expect(distribution).toContain('outside the Piped executable');
+  expect(distribution).toContain('disabled by default');
+  const guide = await readDocument(path.join(siteRoot, 'docs/official-plugins/proxmox/index.html'));
+  expect(guide.querySelector('h1').textContent).toBe('Proxmox plugin');
+  expect(guide.querySelector('a[href="#installation"]').textContent.trim()).toBe(
+    'Download and install',
+  );
+  const installation = normalizedText(guide.getElementById('installation'));
+  for (const value of [
+    'piped-plugins.tar.gz',
+    'proxmox.piped-plugin',
+    'APPROVALS',
+    'PIPED_PLUGIN_APPROVALS',
+    'sha256sum -c SHA256SUMS',
+  ]) {
+    expect(installation).toContain(value);
+  }
+  expect(
+    guide.querySelector('article a[href="https://github.com/dj0rdj3/piped/releases"]'),
+  ).not.toBeNull();
+  expect(guide.querySelector('article').textContent).not.toMatch(
+    /go build|go run|GOOS=|GOARCH=|CGO_ENABLED=/,
+  );
+  const connection = normalizedText(guide.getElementById('connection'));
+  for (const value of [
+    'New server',
+    'Default',
+    'Sync automatically',
+    '32 servers',
+    'VM and container IDs may overlap',
+    'Manual Sync also runs every configured server',
+    'failure are shared across all servers',
+    'occupied name',
+  ]) {
+    expect(connection).toContain(value);
+  }
+  expect(connection).toContain('Token username');
+  expect(connection).toContain('USER@REALM!TOKEN_NAME');
+  expect(connection).toContain('TOKEN_SECRET');
+  expect(connection).toContain('Connection changes are saved together');
+  expect(connection).toContain('Saved connection values stay encrypted and write-only');
+  const permissions = normalizedText(guide.getElementById('permissions'));
+  expect(permissions).toContain('VM.Audit on /vms');
+  expect(permissions).toContain('Sys.Audit on /nodes');
+  const options = normalizedText(guide.getElementById('options'));
+  for (const value of [
+    'Domain',
+    'SSH username',
+    '15 minutes',
+    'Include tags',
+    'Include pools',
+    'Test connection and preview',
+    'Save and sync',
+    'without saving again',
+  ]) {
+    expect(options).toContain(value);
+  }
+  const status = normalizedText(guide.getElementById('status'));
+  for (const value of [
+    'Proxmox sync',
+    'saved Proxmox HTTPS endpoint',
+    'Unconfigured endpoint',
+    'ten seconds',
+    'The default is Disabled',
+    'Successful syncs do not send',
+    'no retries or restart replay',
+  ]) {
+    expect(status).toContain(value);
+  }
+  const manifest = JSON.parse(
+    await readFile(path.join(webRoot, '../bundled-plugins/proxmox/package/manifest.json'), 'utf8'),
+  );
+  const form = manifest.views[0].components.find((component) => component.type === 'form');
+  expect(manifest.connections[0].insecure_skip_verify).toBe(true);
+  expect(connection).toContain('certificate and hostname verification are disabled');
+  expect(connection).toContain('an impersonated endpoint could receive the API token');
+  const guideText = normalizedText(guide.querySelector('article'));
+  for (const field of form.fields) {
+    expect(guideText).toContain(field.section);
+    expect(guideText).toContain(field.label.split(' (')[0]);
+  }
+  for (const label of [form.label, form.clean_label, form.connection_preview_label]) {
+    expect(options).toContain(label);
+  }
+  const ownership = normalizedText(guide.getElementById('ownership'));
+  expect(ownership).toContain('preserve every existing host field, secret and version');
+  expect(ownership).toMatch(
+    /without adopting (?:that|the matching) host or blocking other new imports/,
+  );
+  const columns = manifest.views[0].components.find(
+    (component) => component.type === 'table',
+  ).columns;
+  expect(columns.find((column) => column.key === 'status').label).toBe('Status');
+  for (const decision of [
+    'Will import',
+    'Already exists - skipped',
+    'Skipped - no usable address',
+  ]) {
+    expect(options).toContain(decision);
+  }
+  for (const document of [overview, guide]) {
+    for (const nav of document.querySelectorAll(
+      'nav[aria-label="Documentation"], nav[aria-label="Mobile documentation"]',
+    )) {
+      expect(nav.querySelector('a[aria-current="page"]').getAttribute('href')).toBe(
+        new URL(document.querySelector('link[rel="canonical"]').href).pathname,
+      );
+    }
+  }
+});

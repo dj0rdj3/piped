@@ -205,3 +205,32 @@ func TestMCPCredentialAndNotificationMutationsChangeOnlySelectedResources(t *tes
 		t.Fatal("deleted webhook remained accessible", err)
 	}
 }
+
+func TestMCPHostDeletionCascadesWithoutGrantingJobWriteAuthority(t *testing.T) {
+	h := newHarness(t, false, true)
+	cookie := h.login(t, "admin", testPassword)
+	host := responseHost(t, h.request("POST", "/api/hosts", hostBody(), cookie))
+	input := jobBody(host.ID)
+	input["schedule"] = map[string]any{"cron": "* * * * *", "enabled": true}
+	job := responseJob(t, h.request("POST", "/api/jobs", input, cookie))
+	_, token := h.issueKey(t, store.ScopeHostsWrite, store.ScopeJobsRead)
+	session := mcpSession(t, h, token)
+	// Discovery is scoped: this actor can delete hosts but cannot rewrite scripts.
+	tools, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Name == "save_job" {
+			t.Fatal("host deletion granted arbitrary job writes")
+		}
+	}
+	callLifecycleTool(t, session, "delete_host", map[string]any{"id": host.ID, "version": host.Version}, false)
+	encoded := callLifecycleTool(t, session, "list_jobs", map[string]any{}, false)
+	var result struct {
+		Jobs []store.Job `json:"jobs"`
+	}
+	if err := json.Unmarshal(encoded, &result); err != nil || len(result.Jobs) != 1 || result.Jobs[0].ID != job.ID || result.Jobs[0].Version != 2 || len(result.Jobs[0].HostIDs) != 0 || result.Jobs[0].Schedule.Enabled {
+		t.Fatal("MCP returned stale targets or schedule", string(encoded), err)
+	}
+}

@@ -25,8 +25,13 @@ func (m *Manager) secretEntry(ctx context.Context, actor store.Actor, id, scope 
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.secretEntryLocked(id)
+}
+
+// The caller holds m.mu for the lifetime of any configuration mutation.
+func (m *Manager) secretEntryLocked(id string) (*entry, error) {
 	e := m.find(id)
-	if e == nil || !e.Enabled || m.closed || m.config.Store == nil || m.config.Vault == nil {
+	if e == nil || !e.Enabled || e.defaultRemoved || m.closed || m.config.Store == nil || m.config.Vault == nil {
 		return nil, problem.New(problem.Missing, "plugin secrets unavailable")
 	}
 	return e, nil
@@ -40,9 +45,20 @@ func (m *Manager) SecretMetadata(ctx context.Context, actor store.Actor, id stri
 }
 
 func (m *Manager) SaveSecrets(ctx context.Context, actor store.Actor, id string, version int64, changes []SecretChange) (store.PluginSecrets, error) {
-	e, err := m.secretEntry(ctx, actor, id, store.ScopePluginsWrite)
+	if err := m.config.Authorize(ctx, actor, store.ScopePluginsWrite); err != nil {
+		return store.PluginSecrets{}, err
+	}
+	// Order configuration removal after in-flight connection writes so a stale
+	// version-zero save cannot recreate secrets for a removed configuration.
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, err := m.secretEntryLocked(id)
 	if err != nil {
 		return store.PluginSecrets{}, err
+	}
+	var requiredScopes []string
+	if slices.Contains(e.Manifest.Capabilities, "schedule:write") {
+		requiredScopes = scheduleScopes(e.Manifest.Capabilities)
 	}
 	if version < 0 || len(changes) > 32 {
 		return store.PluginSecrets{}, problem.New(problem.Invalid, "invalid plugin secret changes")
@@ -71,7 +87,7 @@ func (m *Manager) SaveSecrets(ctx context.Context, actor store.Actor, id string,
 		}
 		encrypted = append(encrypted, store.PluginSecretChange{Name: change.Name, Ciphertext: ciphertext})
 	}
-	return m.config.Store.SavePluginSecrets(ctx, actor, id, version, encrypted)
+	return m.config.Store.SavePluginSecrets(ctx, actor, id, version, encrypted, requiredScopes)
 }
 
 func (m *Manager) readSecret(ctx context.Context, call *invocation, input json.RawMessage) ([]byte, error) {
@@ -84,9 +100,9 @@ func (m *Manager) readSecret(ctx context.Context, call *invocation, input json.R
 	if !slices.Contains(call.entry.Manifest.Secrets, request.Name) || m.config.Store == nil || m.config.Vault == nil {
 		return nil, store.ErrForbidden
 	}
-	ciphertext, err := m.config.Store.PluginSecret(ctx, call.actor, call.entry.Manifest.ID, request.Name)
+	ciphertext, err := m.config.Store.PluginSecret(ctx, call.actor, call.entry.id(), request.Name)
 	if err != nil {
 		return nil, err
 	}
-	return m.config.Vault.Open(secretPurpose(call.entry.Manifest.ID, request.Name), ciphertext)
+	return m.config.Vault.Open(secretPurpose(call.entry.id(), request.Name), ciphertext)
 }

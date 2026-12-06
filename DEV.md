@@ -245,10 +245,10 @@ For frontend-only commands, use `npm --prefix web run <script>`; see
 
 ## Releases
 
-Push the first release tag `v1.0.0-beta1` to run `.github/workflows/release.yml`.
-It publishes `piped-amd64`, `piped-arm64`, and
+Push a version tag such as `v1.0.0-beta5` to run `.github/workflows/release.yml`.
+It publishes `piped-amd64`, `piped-arm64`, `piped-plugins.tar.gz`, and
 `SHA256SUMS` to a GitHub prerelease, and the multi-platform image
-`ghcr.io/dj0rdj3/piped:v1.0.0-beta1`. Each beta release also updates
+`ghcr.io/dj0rdj3/piped:v1.0.0-beta5`. Each beta release also updates
 `ghcr.io/dj0rdj3/piped:beta`. Future stable tags such as `v1.0.0` update the
 image's `:latest` tag; prereleases leave it unchanged.
 The workflow uses the built-in `GITHUB_TOKEN`; no additional secrets are needed.
@@ -324,3 +324,13 @@ created on the API Keys page. Internal CLI keys work only with `/api/development
 and `/mcp` when development integrations are enabled; neither key type can access the
 other API. Development fixture cleanup (`DELETE /api/development/v1/runs/{run}`) is
 unavailable in production. See [API.md](API.md) for the production API contract.
+
+## Official plugin release bundle
+
+Run `make plugins` to build `bin/plugins/piped-plugins.tar.gz` with the existing
+Docker toolchain. It contains a `piped-plugins` directory with every official
+`.piped-plugin` package, `SHA256SUMS`, and `APPROVALS`. The release workflow publishes
+this one bundle alongside the application binaries and includes its checksum in
+the release's outer `SHA256SUMS`. Plugin source and per-plugin build instructions
+are in [`bundled-plugins`](bundled-plugins/README.md). Public setup instructions use
+the [official plugin guides](https://dj0rdj3.github.io/piped/docs/official-plugins/).

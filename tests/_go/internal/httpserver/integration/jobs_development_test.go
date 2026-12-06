@@ -78,7 +78,7 @@ func TestJobDevelopmentAPIAndMCP(t *testing.T) {
 		t.Fatal("MCP save lost exclusion")
 	}
 	expect(t, h.bearerRequest("PUT", "/api/development/v1/jobs/"+job.ID, token, jobBody(host.ID), nil), 400)
-	expect(t, h.bearerRequest("DELETE", "/api/development/v1/hosts/"+host.ID, token, map[string]any{"version": 1}, nil), 409)
+	expect(t, h.bearerRequest("DELETE", "/api/development/v1/hosts/"+host.ID, token, map[string]any{"version": 2}, nil), 409)
 	result = h.mcpRequest(t, token, "tools/call", map[string]any{"name": "delete_job", "arguments": map[string]any{"id": job.ID, "version": 2}})
 	encoded, _ = json.Marshal(result)
 	if !strings.Contains(string(encoded), `"removed":true`) {

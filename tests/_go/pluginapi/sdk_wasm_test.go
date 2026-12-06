@@ -200,3 +200,53 @@ func TestWASIStorageHelpersPreserveCopyFailuresAndDecodeSecretBytes(t *testing.T
 		t.Fatal("convenience write changed the committed bytes", err)
 	}
 }
+
+func TestWASIIntegrationHelpersPreserveContracts(t *testing.T) {
+	resetSDKFixture(t)
+	records, err := LookupHosts([]string{"app.test"})
+	if err != nil || len(records) != 1 || records[0].Name != "app.test" || records[0].Status != "resolved" {
+		t.Fatal(records, err)
+	}
+	responses, err := GetMany("provider", []string{"/inventory"}, []string{"data"}, []string{"public"})
+	if err != nil || len(responses) != 1 || string(responses[0].Selected["public"]) != `"inventory"` || responses[0].Source != "origin-fingerprint" {
+		t.Fatal(responses, err)
+	}
+	response, err := Get("provider", "/inventory")
+	if err != nil || string(response.Body) != "inventory" || response.Source != "origin-fingerprint" {
+		t.Fatal(response, err)
+	}
+	schedule, err := GetSchedule()
+	if err != nil || schedule.Version != 2 || schedule.IntervalMinutes != 15 || !schedule.Enabled {
+		t.Fatal(schedule, err)
+	}
+	schedule.IntervalMinutes = 30
+	schedule.Enabled = false
+	schedule, err = SetSchedule(schedule)
+	if err != nil || schedule.Version != 3 || schedule.Enabled {
+		t.Fatal(schedule, err)
+	}
+	matches, err := MatchHosts("origin-fingerprint", []HostCandidate{{RemoteID: "qemu/100", Name: "app"}})
+	if err != nil || len(matches) != 1 || !matches[0] {
+		t.Fatal(matches, err)
+	}
+
+	result, err := ReconcileHosts("origin-fingerprint", []ImportedHost{{RemoteID: "qemu/100", Host: Host{Name: "app", Address: "app.test", Port: 22, Username: "root", CredentialID: "credential", Tags: []string{"linux"}}}}, []string{"qemu/100"}, true)
+	if err != nil || result != (SyncResult{Created: 2, Deleted: 3}) {
+		t.Fatal(result, err)
+	}
+}
+
+func TestWASIActionReportHelpers(t *testing.T) {
+	value, err := GetActionReport("sync")
+	if err != nil || value.State != "failed" || value.Notification != "sent" {
+		t.Fatal(value, err)
+	}
+	value, err = ConfigureActionReport(ReportOptions{Action: "sync", TargetID: "target", TargetVersion: 3, Version: 1})
+	if err != nil || value.Version != 2 {
+		t.Fatal(value, err)
+	}
+	choices, err := ListNotificationTargets()
+	if err != nil || len(choices) != 1 || choices[0].ID != "target" || !choices[0].Enabled {
+		t.Fatal(choices, err)
+	}
+}

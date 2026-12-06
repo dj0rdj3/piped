@@ -33,7 +33,7 @@ func secretFixture(t *testing.T, mft Manifest) (*Manager, *store.Store, store.Ac
 	}
 	actor := store.Actor{User: user, SessionHash: "plugin-session"}
 	vault, _ := secrets.New(bytes.Repeat([]byte{39}, 32))
-	m := fixtureManager(t, mft, guest(t), Config{Store: db, Vault: vault, Authorize: db.Authorize})
+	m := fixtureManager(t, mft, guest(t), Config{Store: db, Vault: vault, Authorize: db.Authorize, DataDirectory: filepath.Join(t.TempDir(), "files")})
 	return m, db, actor, vault
 }
 
@@ -48,7 +48,7 @@ func TestSecretSDKRequiresDeclaredGrantAndCallerScope(t *testing.T) {
 		m, db, actor, vault := secretFixture(t, mft)
 		ctx := context.Background()
 		ciphertext := vault.Seal(secretPurpose("fixture", "token"), []byte("fixture-private-token"))
-		if _, err := db.SavePluginSecrets(ctx, actor, "fixture", 0, []store.PluginSecretChange{{Name: "token", Ciphertext: ciphertext}}); err != nil {
+		if _, err := db.SavePluginSecrets(ctx, actor, "fixture", 0, []store.PluginSecretChange{{Name: "token", Ciphertext: ciphertext}}, nil); err != nil {
 			t.Fatal(err)
 		}
 		for _, scoped := range []bool{false, true} {
@@ -148,7 +148,7 @@ func TestSecretDeclarationUpdateCanAtomicallyReplaceRetiredSlots(t *testing.T) {
 		previous = append(previous, store.PluginSecretChange{Name: retired, Ciphertext: vault.Seal(secretPurpose("fixture", retired), []byte("previous"))})
 		changes = append(changes, SecretChange{Name: retired, Remove: true}, SecretChange{Name: name, Value: &value})
 	}
-	if _, err := db.SavePluginSecrets(ctx, actor, "fixture", 0, previous); err != nil {
+	if _, err := db.SavePluginSecrets(ctx, actor, "fixture", 0, previous, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.SaveSecrets(ctx, actor, "fixture", 1, []SecretChange{{Name: "new-0", Value: &value}}); err == nil {

@@ -160,7 +160,8 @@ export function useJobDraft(props, emit, api, window) {
       !hostError.value &&
       !loadingNotifications.value &&
       !notificationError.value &&
-      (hostIDs.value.length > 0 || targetTags.value.length > 0) &&
+      (props.mode === 'edit' || hostIDs.value.length > 0 || targetTags.value.length > 0) &&
+      (!scheduleEnabled.value || includedHostIDs.value.size > 0) &&
       scriptBytes.value <= 65536,
   );
   onUnmounted(() => {

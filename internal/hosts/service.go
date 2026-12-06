@@ -142,6 +142,9 @@ func validate(input Input) (store.Host, error) {
 	return host, nil
 }
 
+// Normalize validates public host fields without writing or accessing credentials.
+func Normalize(input Input) (store.Host, error) { return validate(input) }
+
 func (s *Service) Save(ctx context.Context, actor store.Actor, id string, input Input) (store.Host, error) {
 	host, err := validate(input)
 	if err != nil {

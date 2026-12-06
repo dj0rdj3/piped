@@ -13,7 +13,6 @@ import (
 	"strings"
 	"syscall"
 
-	"piped/internal/store"
 	"piped/pluginapi"
 )
 
@@ -62,17 +61,17 @@ func (m *Manager) openStorage(e *entry) error {
 		return err
 	}
 	defer base.Close()
-	if err := base.Mkdir(e.Manifest.ID, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+	if err := base.Mkdir(e.id(), 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
-	info, err := base.Lstat(e.Manifest.ID)
+	info, err := base.Lstat(e.id())
 	if err != nil {
 		return err
 	}
 	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
 		return errStorage
 	}
-	e.storage, err = base.OpenRoot(e.Manifest.ID)
+	e.storage, err = base.OpenRoot(e.id())
 	if err != nil {
 		return err
 	}
@@ -177,7 +176,8 @@ func (m *Manager) storageCall(ctx context.Context, call *invocation, method stri
 	}
 	// Each plugin has one active action, keeping quota checks and replacements
 	// serialized. Recheck authority after admission, immediately before disk access.
-	if err := m.config.Authorize(ctx, call.actor, store.ScopePluginsInvoke); err != nil {
+	write := method == "storage.write" || method == "storage.delete" || method == "storage.open-write" || method == "storage.commit-write"
+	if err := m.authorizeStorage(ctx, call, write); err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {

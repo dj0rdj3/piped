@@ -3,7 +3,8 @@ export function resolveJobHostIDs(
   { host_ids = [], host_tags = [], excluded_host_ids = [] },
   hosts,
 ) {
-  const selected = new Set(host_ids);
+  const available = new Set(hosts.map((host) => host.id));
+  const selected = new Set(host_ids.filter((id) => available.has(id)));
   const tags = new Set(host_tags);
   for (const host of hosts) {
     if (host.tags.some((tag) => tags.has(tag))) {

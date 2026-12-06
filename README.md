@@ -13,6 +13,7 @@ Run shell scripts on your servers over SSH from a web interface.
 - Keep run history and compressed logs in SQLite, PostgreSQL, MariaDB, or MySQL.
 - Automate through the [production API](API.md) with scoped personal keys.
 - Extend Piped with approved local [WASM and UI plugins](docs/PLUGINS.md).
+- Sync Proxmox hosts with [an official plugin](https://dj0rdj3.github.io/piped/docs/official-plugins/proxmox/).
 
 ## Screenshots
 
@@ -27,8 +28,8 @@ Run shell scripts on your servers over SSH from a web interface.
 ### Binary (Linux)
 
 ```bash
-sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta4/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
-curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta4/SHA256SUMS |
+sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta5/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
+curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta5/SHA256SUMS |
   sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
   sha256sum -c - &&
 sudo chmod 755 /usr/local/bin/piped &&

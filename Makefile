@@ -1,4 +1,4 @@
-.PHONY: setup frontend frontend-dev web-dev site site-preview build install build-dev docker-binary docker-image lint-docker dev test lint format check check-vuln check-gosec check-setup check-databases check-plugin-browser check-test-contracts coverage coverage-all clean clean-cache
+.PHONY: setup frontend frontend-dev web-dev site site-preview build install build-dev docker-binary docker-image plugins lint-docker dev test lint format check check-vuln check-gosec check-setup check-databases check-plugin-browser check-test-contracts coverage coverage-all clean clean-cache
 
 export GOCACHE := $(CURDIR)/.cache/go-build
 export GOPATH := $(CURDIR)/.cache/go
@@ -6,9 +6,9 @@ export npm_config_cache := $(CURDIR)/.cache/npm
 export CGO_ENABLED := 0
 export PATH := $(CURDIR)/.tools/bin:$(CURDIR)/.tools/go/bin:$(CURDIR)/.tools/node/bin:$(PATH)
 
-GO_PACKAGES := ./cmd/... ./internal/... ./pluginapi/... ./web ./scripts/check-databases ./scripts/coverage-go ./scripts/pack-plugin ./scripts/test-go ./tests/testdatabase ./tests/testsyscall ./tests/_go/internal/httpserver/integration ./tests/_go/scripts/check-plugin-browser/... ./tests/_go/scripts/setup
+GO_PACKAGES := ./bundled-plugins/... ./cmd/... ./internal/... ./pluginapi/... ./web ./scripts/check-databases ./scripts/coverage-go ./scripts/pack-plugin ./scripts/test-go ./tests/testdatabase ./tests/testsyscall ./tests/_go/internal/httpserver/integration ./tests/_go/scripts/check-plugin-browser/... ./tests/_go/scripts/setup
 GO_TEST := go run ./scripts/test-go
-GO_COVER_PACKAGES := ./cmd/...,./internal/...,./pluginapi/...,./web
+GO_COVER_PACKAGES := ./bundled-plugins/...,./cmd/...,./internal/...,./pluginapi/...,./web
 GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@$(shell cat scripts/govulncheck.version)
 DOCKER_PLATFORM ?= linux/amd64
 DOCKER_IMAGE ?= piped:local
@@ -31,6 +31,9 @@ install: build
 
 docker-binary:
 	docker buildx build --no-cache-filter checked --platform $(DOCKER_PLATFORM) --target binary --output type=local,dest=bin .
+
+plugins:
+	docker buildx build --platform $(DOCKER_PLATFORM) --target plugins --output type=local,dest=bin/plugins .
 
 docker-image:
 	docker buildx build --no-cache-filter checked --platform $(DOCKER_PLATFORM) --load --tag $(DOCKER_IMAGE) .
@@ -88,18 +91,18 @@ coverage-all: coverage
 
 lint:
 	shellcheck scripts/*.sh
-	@test -z "$$(gofmt -l cmd internal pluginapi web/embed.go scripts tests)" || (gofmt -l cmd internal pluginapi web/embed.go scripts tests; exit 1)
+	@test -z "$$(gofmt -l bundled-plugins cmd internal pluginapi web/embed.go scripts tests)" || (gofmt -l bundled-plugins cmd internal pluginapi web/embed.go scripts tests; exit 1)
 	CGO_ENABLED=0 $(GO_TEST) vet $(GO_PACKAGES)
 	CGO_ENABLED=0 $(GO_TEST) vet -tags development $(GO_PACKAGES)
 	npm --prefix web run lint
 	npm --prefix web run format:check
 	npm --prefix web exec -- eslint --config web/eslint.config.js internal/httpserver/plugin-bridge.js tests/_go/scripts/check-plugin-browser
-	npm --prefix web exec -- prettier --config web/.prettierrc.json --check internal/httpserver/plugin-bridge.js tests/_go/scripts/check-plugin-browser
+	npm --prefix web exec -- prettier --config web/.prettierrc.json --check bundled-plugins internal/httpserver/plugin-bridge.js tests/_go/scripts/check-plugin-browser
 
 format:
-	gofmt -w cmd internal pluginapi web/embed.go scripts tests
+	gofmt -w bundled-plugins cmd internal pluginapi web/embed.go scripts tests
 	npm --prefix web run format
-	npm --prefix web exec -- prettier --config web/.prettierrc.json --write internal/httpserver/plugin-bridge.js tests/_go/scripts/check-plugin-browser
+	npm --prefix web exec -- prettier --config web/.prettierrc.json --write bundled-plugins internal/httpserver/plugin-bridge.js tests/_go/scripts/check-plugin-browser
 
 check-vuln: frontend
 	npm --prefix web audit --audit-level=high

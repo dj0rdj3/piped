@@ -1,0 +1,160 @@
+{
+  "api": 1,
+  "id": "proxmox",
+  "name": "Proxmox",
+  "version": "0.3.0",
+  "description": "Sync Proxmox VMs and CTs as Piped hosts, manually or on a schedule.",
+  "backend": "backend.wasm",
+  "capabilities": [
+    "hosts:read",
+    "hosts:write",
+    "credentials:read",
+    "secrets:read",
+    "storage:read",
+    "storage:write",
+    "http:request",
+    "schedule:write",
+    "notifications:send",
+    "dns:lookup"
+  ],
+  "secrets": ["address", "token-username", "api-token"],
+  "connections": [
+    {
+      "id": "proxmox",
+      "insecure_skip_verify": true,
+      "origin_secret": "address",
+      "authorization_secret": "api-token",
+      "authorization_prefix": "PVEAPIToken=",
+      "paths": ["/api2/json/cluster/resources", "/api2/json/nodes/"],
+      "authorization_username_secret": "token-username",
+      "authorization_separator": "="
+    }
+  ],
+  "actions": ["status", "test-connection", "preview", "configure", "sync"],
+  "connection_test": "test-connection",
+  "views": [
+    {
+      "id": "main",
+      "title": "Inventory",
+      "load": "status",
+      "components": [
+        {
+          "id": "last-sync",
+          "type": "action-status",
+          "label": "Last sync",
+          "action": "sync"
+        },
+        {
+          "id": "options",
+          "type": "form",
+          "label": "Save and sync",
+          "clean_label": "Sync",
+          "action": "configure",
+          "after_action": "sync",
+          "preview_action": "preview",
+          "save_connection": true,
+          "connection_preview_label": "Test connection and preview",
+          "data": "settings",
+          "fields": [
+            {
+              "id": "username",
+              "type": "text",
+              "label": "SSH username",
+              "required": true,
+              "section": "Default host values"
+            },
+            {
+              "id": "domain",
+              "type": "text",
+              "label": "Domain (empty uses the PVE node's DNS search domain)",
+              "section": "Default host values"
+            },
+            {
+              "id": "credential",
+              "type": "select",
+              "label": "SSH credential",
+              "options": "credentials",
+              "required": true,
+              "section": "Default host values"
+            },
+            {
+              "id": "tags",
+              "type": "text",
+              "label": "Include tags (comma-separated; empty includes all)",
+              "section": "Filters"
+            },
+            {
+              "id": "pools",
+              "type": "text",
+              "label": "Include pools (comma-separated; empty includes all)",
+              "section": "Filters"
+            },
+            {
+              "id": "automatic",
+              "type": "checkbox",
+              "label": "Sync automatically",
+              "section": "Sync (all servers)"
+            },
+            {
+              "id": "interval",
+              "type": "number",
+              "label": "Sync interval in minutes (1-1440)",
+              "required": true,
+              "section": "Sync (all servers)"
+            },
+            {
+              "id": "notification",
+              "type": "select",
+              "label": "Notify on sync failure",
+              "options": "notifications",
+              "required": true,
+              "section": "Sync (all servers)"
+            }
+          ]
+        },
+        {
+          "id": "preview",
+          "type": "table",
+          "label": "Import preview",
+          "data": "hosts",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Name",
+              "warning": "dns-warning"
+            },
+            {
+              "key": "address",
+              "label": "Address",
+              "warning": "address-warning",
+              "warning_emphasis": true
+            },
+            {
+              "key": "tags",
+              "label": "Tags"
+            },
+            {
+              "key": "status",
+              "label": "Status",
+              "warning": "status-warning"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "reports": ["sync"],
+  "secret_placeholders": {
+    "address": "https://pve.example.com:8006",
+    "token-username": "user@realm!token-name",
+    "api-token": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  },
+  "configurations": true,
+  "report_context": {
+    "sync": {
+      "job": "Proxmox sync",
+      "connection": "proxmox"
+    }
+  },
+  "configuration_sync": "sync"
+}

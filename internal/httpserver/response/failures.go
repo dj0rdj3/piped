@@ -31,7 +31,7 @@ func HostFailure(err error) error {
 	switch {
 	case errors.Is(err, hosts.ErrInput), errors.Is(err, store.ErrHostPassword):
 		return PublicError(err)
-	case errors.Is(err, store.ErrHostName), errors.Is(err, store.ErrHostChanged), errors.Is(err, store.ErrHostInUse):
+	case errors.Is(err, store.ErrHostName), errors.Is(err, store.ErrHostChanged):
 		return PublicError(err)
 	case errors.Is(err, store.ErrHostCredential):
 		return Fail(400, "SSH key credential not found")

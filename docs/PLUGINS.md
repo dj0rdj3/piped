@@ -1,7 +1,10 @@
 # Plugin API 1
 
 Piped supports optional local plugins with a WASI backend, predefined UI components,
-and custom isolated HTML/JavaScript views. No product plugins are bundled. Plugins
+and custom isolated HTML/JavaScript views. Source examples live in
+[`bundled-plugins`](../bundled-plugins/README.md), starting with
+[Proxmox](../bundled-plugins/proxmox/README.md). They use the regular SDK and sandbox
+and are disabled until separately packaged, installed, and approved. Plugins
 are installed by the deployment operator; browser uploads, registries and remote
 installation are not supported.
 
@@ -107,8 +110,9 @@ The command writes exactly one result to stdout, then exits successfully:
 For an expected failure, return `{"data":{},"error":"Readable message"}`. Output
 is untrusted data: Piped renders text, never HTML or Vue templates. Diagnostics on
 stderr are discarded so runtime failures cannot leak internal messages. Actions are
-explicit requests, never automatically run, replayed or retried. Background services,
-timers and scheduled plugin actions are not part of API 1.
+explicit requests. A view can optionally declare `load`, naming one declared action
+that runs when opened. Persistent scheduled actions require the separate
+`schedule:write` grant described below. Actions are never automatically retried.
 
 The public Go package `piped/pluginapi` supplies `Request`, `Result`, and `Call`.
 Go-built backends can use `encoding/json` on stdin/stdout and compile with:
@@ -135,10 +139,212 @@ Current host operations:
 Save accepts `name`, `address`, `port`, `username`, `credential_id`, `run_as_sudo`,
 `tags`, and `version`. It cannot accept passwords or sudo secrets; existing secret
 preservation and normal reference checks still apply. These calls use the existing
-host service and fresh transactional authorization. They never expose raw SQL,
+host service and recheck `plugins:invoke` together with their operation scopes
+inside each privileged transaction. They never expose raw SQL,
 private keys, encryption keys or another service's internals. Guest errors are generic.
-No network capability is offered yet: future provider plugins will need a separately
-reviewed connection interface. Do not assume arbitrary HTTP, SSH or shell access.
+`credentials.list` requires the `credentials:read` grant and caller scope and returns
+public credential metadata only. `hosts.reconcile` requires `hosts:read` and
+`hosts:write` package grants and fresh caller scopes plus `plugins:invoke`. Its input
+is `{source, hosts: [{remote_id, host}], present: [remote_id], create_only: false}`; `source` is an opaque
+64-character hex origin fingerprint returned by the HTTPS broker. Host fields match
+`pluginapi.Host`, with no ID/version for import. Every host must use a selected SSH
+credential. The host tracks ownership by plugin, source and remote ID; it never
+adopts manual hosts. `present` includes filtered-out guests so changing filters does
+not delete them. Missing owned hosts are deleted even after local edits. Deletion
+removes their job selections and exclusions and pauses schedules with no effective
+targets; admitted runs and history are preserved.
+Set `create_only` to `true` to preserve all fields, secrets and versions of existing
+owned hosts and skip names already in use, without adopting the matching host.
+Other new hosts are still created, and missing owned hosts are still deleted.
+The host checks ownership and occupied names in the same authorized transaction.
+`pluginapi.ReconcileHosts(source, hosts, present, createOnly)` exposes this option;
+the default wire behavior remains updates when `create_only` is omitted or false.
+`pluginapi.MatchHosts(source, candidates)` (`hosts.match`) returns ordered boolean
+matches for up to 1000 `{remote_id, name}` candidates, within the existing call
+limits. It requires the `hosts:read` grant and fresh caller `hosts:read` and
+`plugins:invoke` scopes. Matching checks this plugin/origin's remote IDs and occupied
+host names in one read-only snapshot, using the same ASCII case rules as sync.
+Names are normalized as host names and limited to 100 characters. It does not
+adopt hosts or expose their IDs, credentials or secrets. Previews may use it;
+connection tests cannot. Sync still rechecks current state in its write transaction.
+All saves, deletions, ownership records and search index updates commit atomically.
+At most 1000 records are accepted, also subject to the normal 64 KiB call limit.
+
+### Brokered HTTPS connections
+
+Declare `http:request`, `secrets:read`, the referenced secret slots, and a connection:
+
+```json
+"connections": [{
+  "id": "provider",
+  "origin_secret": "address",
+  "authorization_secret": "api-token",
+  "authorization_prefix": "Bearer ",
+  "paths": ["/inventory", "/nodes/"]
+}]
+```
+
+Configure the origin and authorization value through **Plugins > Open > Connection**.
+
+A connection may also declare `authorization_username_secret` and
+`authorization_separator` to join a separately stored token identity and value
+inside the host (for example `PVEAPIToken=` + identity + `=` + token). Both named
+slots must be declared, distinct from each other and the origin, and configured;
+the separator must contain 1-16 non-control, nonblank characters. Neither value
+is supplied to the guest. The assembled header is bounded to 8336 bytes and
+rejects control characters.
+
+Manifest `secret_placeholders` maps declared secret names to public example text
+(up to 256 bytes, without control characters). These hints appear in native
+connection fields; they never populate input values or change stored secrets.
+
+Optional `connection_test` names a declared action and adds **Test connection**
+beside **Save connection** in the native connection form. The action requires a
+declared HTTPS connection and cannot also be a tracked report action. Tests use
+current form values, unchanged saved fields, and pending removals without saving.
+The host takes an atomic versioned ciphertext snapshot and overlays temporary
+encrypted values in memory. No drafts enter the action's fixed `{}` input or the
+guest's secret SDK. This action uses the dedicated test endpoint and cannot be
+invoked through the ordinary action API or scheduler. Only `http.request` is
+permitted during the test; host, file, schedule, credential, secret-read, and
+report operations are denied. Streaming
+file I/O is denied too. Guest output is discarded; the native UI receives only
+success or a fixed failure. Normal sandbox, HTTPS, scope, and admission limits
+still apply. Drafts remain in the form for editing or an explicit save.
+
+Forms can declare `preview_action`, `after_action`, `clean_label`,
+`save_connection`, and `connection_preview_label`. The primary `action` saves
+public options; `after_action` runs afterward, or alone when the form is unchanged
+and `clean_label` is present. `save_connection` groups the native connection save
+with this primary action and hides separate connection buttons. A preview button
+uses `connection_preview_label` when connection values have changed, otherwise
+Preview. Changed connection values are tested first when `connection_test` exists.
+Preview uses the dedicated `/actions/{action}/preview` endpoint and never saves
+connection values or options. It can use only read SDK operations and the HTTPS
+broker; it cannot read secrets directly, write files/hosts/options/schedules,
+subscribe notifications, or change sync reports. Returned settings may populate
+fields without clearing the dirty state. See the Proxmox example for this workflow.
+
+The broker reads origin, token identity and token from one atomic saved-secret
+snapshot for each HTTP request, so concurrent connection edits cannot mix versions.
+Temporary connection-test and preview snapshots stay fixed for their invocation.
+
+`dns:lookup` grants `pluginapi.LookupHosts(names)` (`dns.lookup`). It checks names
+using the Piped server's resolver, returning ordered `{name,status}` results:
+`resolved`, `missing`, or `unavailable`. Names are bounded ASCII DNS names, at most
+1000 per call and 253 bytes each. The broker uses at most 16 workers and a shared
+two-second deadline. It returns no resolver diagnostics. Invocation authority is
+checked before and after lookup. Preview can use it; connection-test actions
+cannot. Guests still have no ambient DNS, sockets, environment, or resolver config.
+
+`pluginapi.GetMany(connection, paths, root, fields)` (`http.batch`, `http:request`)
+performs up to 128 GETs, filters the JSON responses, and uses at most 16 workers. The whole path
+list is validated against the declared connection before any request. One encrypted
+snapshot fixes the origin, identity and token for the batch. `root` is a list of up
+to eight nested JSON object keys; `fields` selects up to 128 exact keys from that
+object, each key at most 64 bytes. Responses expose only `selected` fields and the
+opaque `source`; `body` is empty. A failed request has the fixed `error` value
+`request unavailable`. Unselected config values never reach the guest. The existing
+HTTPS limits and 256 KiB aggregate host-response bound remain; larger batches fail
+without exposing partial results. This read-only method is available to previews,
+with fresh invoke/secret checks, but is not available to connection-test actions.
+The Proxmox example batches config and guest-agent reads through this API.
+
+Origins must be HTTPS without user information, path, query or fragment; specify the port
+when needed. The token is sent only to that configured origin. A trailing slash in
+a declared path grants its descendants; otherwise a path must match exactly.
+Decoded traversal, alternate authorities and unsupported paths are rejected.
+
+`pluginapi.Get("provider", "/inventory?type=vm")` returns `{body, source}`. The host
+supplies `Authorization` and `Accept: application/json`; guests cannot supply URLs,
+headers, methods or request bodies. No redirects or ambient proxies are allowed.
+Server certificates and hostnames are verified by default. A connection may declare
+`"insecure_skip_verify": true` in its approved manifest to disable both checks.
+Proxmox enables this setting. HTTPS remains required, but an impersonated endpoint
+could receive the API token. Guest input cannot change the policy, and a connection's
+setting never changes verification for other connections. Each request is bounded
+to three seconds, response headers to
+16 KiB, and body to 128 KiB, within the normal action deadline. Only HTTP 200 is
+accepted. All failures are sanitized. Connection secrets stay in host memory.
+The caller also needs `plugins:secrets`. Declaring storage or secret access alone
+still grants no network access, and custom documents retain empty native network
+allowlists. No raw sockets, SSH or shell capabilities are added.
+
+### Scheduled actions
+
+Declare `schedule:write`. `pluginapi.GetSchedule()` returns the current action,
+interval, enabled flag, version and next Unix timestamp. Pass the current version
+to `pluginapi.SetSchedule(pluginapi.Schedule{Action: "sync", IntervalMinutes: 15, Enabled: true, Version: current.Version})`.
+The interval must be 1-1440 minutes and the action must be manifest-declared.
+One schedule is stored per plugin configuration. Enabling or editing requires `plugins:write`
+and every scope delegated from the package's host/credential/secret grants.
+
+The host stores the approved archive hash and enabling administrator ID, never their
+session or API key. Scheduled authority includes only the delegated scopes, remains
+bound to that exact archive/action/version, and is checked inside privileged
+transactions. Removing the administrator removes its schedules. Package updates
+require re-saving the schedule; disabled, removed, unapproved and quarantined
+packages do not run. Scheduled actions cannot change their own schedules or invoke
+another plugin/action. For a package declaring `schedule:write`, manual file
+and secret mutations additionally require `plugins:write` and every delegated scope. This
+protects configuration read by stronger scheduled invocations. Reads retain the
+usual invocation permission; scheduled state maintenance uses the existing
+schedule delegation. Binary writes and atomic commits recheck the same authority.
+Secret updates check every delegated scope inside the SQL write transaction, so
+an earlier authorization result cannot outlive a scope change. No new permission
+bypass is exposed to API callers.
+
+The scheduler starts after execution ownership, commits each interval watermark
+before executing, skips missed slots and busy packages, and does not retry failures
+or replay work after restart. Delayed timer signals are checked against the current
+time rather than replaying expired slots. Actions receive `{}` and retain all WASI limits.
+Shutdown cancels and joins them with other plugin work.
+
+### Action status and failure notifications
+
+Declare tracked action IDs in `reports`, for example `"reports": ["sync"]`.
+Add a predefined `action-status` component with its `action` set to a tracked ID.
+The host records start/finish Unix times and `never`, `running`, `succeeded`,
+`failed`, or `interrupted` outcomes for manual and scheduled actions, including
+traps, invalid output and resource limits. Status survives restart. An unfinished
+attempt from another runtime is shown as interrupted, without replaying it.
+
+`pluginapi.GetActionReport("sync")` (`actions.status`, `storage:read`) reads the
+same report. `GET /api/v1/plugins/{plugin}/reports/{action}` requires
+`plugins:invoke` and reads without executing the guest. The native component polls
+this route every ten seconds and refreshes after actions, without changing forms.
+
+Declare `notifications:send` to use `pluginapi.ListNotificationTargets()` and
+`pluginapi.ConfigureActionReport(pluginapi.ReportOptions{Action: "sync", TargetID: target.ID, TargetVersion: target.Version, Version: report.Version})`.
+The list requires `notifications:read` and contains only ID, name, enabled flag
+and version. Configuring requires `plugins:invoke`, `plugins:write`,
+`notifications:read` and `notifications:write`; use an empty target ID to disable.
+Scheduled packages also require these notification scopes for schedule delegation
+and manual file/secret mutations. Guests cannot forge status or request delivery.
+
+Subscriptions are opt-in and pinned to the exact approved archive and enabling
+user. After updating a package, review and save the notification options again.
+The host snapshots an enabled target and its encrypted secrets before execution.
+Target edits cannot redirect an admitted event. Deleting an assigned target is
+blocked until its plugin and job assignments are removed. Deleting its enabling
+user disables future notifications. A failure sends once, outside the WASI
+five-second deadline, with at most four concurrent deliveries shared with jobs
+and a ten-second bound including slot admission. No retries or restart replay.
+
+Existing target templates use `$job` for plugin name, `$host` for action ID,
+`$status` for `failed`, and `$output:1` for a fixed safe failure message. Raw guest
+errors, inventory and credentials are never included. An optional `report_context`
+manifest map can override labels per tracked action, for example
+`"report_context": {"sync": {"job": "Proxmox sync", "connection": "proxmox"}}`.
+`job` is a bounded display label and `connection` must name a declared connection.
+For these reports, `$host` is the validated HTTPS origin from that connection's
+saved address. The host snapshots encrypted connection values once per invocation,
+so notifications identify the endpoint used even if settings change during execution.
+Missing or invalid origins use `Unconfigured endpoint`; userinfo, paths, queries
+and fragments are never emitted.
+Delivery status is `disabled`, `not-needed` (success), `skipped` (interrupted),
+`pending`, `sent`, or `failed`. A pending delivery after restart becomes `unknown`;
+it may have reached the receiver. Delivery failures do not change the action outcome.
 
 ## Secrets and persistent files
 
@@ -154,8 +360,8 @@ Declare the slots and grants in `manifest.json`:
 ```
 
 Secret names follow the normal lowercase ID rules and are case-sensitive. At most
-16 slots may be declared/configured per plugin, each containing 1-4096 UTF-8 bytes,
-without NUL. Use **Plugins > Secrets** to configure, replace or remove values in a
+16 slots may be declared/configured per configuration, each containing 1-4096 UTF-8 bytes,
+without NUL. Use **Plugins > Open > Connection** to configure, replace or remove values in a
 trusted Piped dialog. Saved values are never returned by the configuration APIs.
 Blank inputs preserve configured values; removal is explicit. Retired slots can
 be removed after a package changes its declarations. Saves use optimistic versions.
@@ -290,11 +496,17 @@ Piped renders these with its existing Vue controls and theme:
 | `table` | `label`, top-level array `data` key, `columns` with `key`/`label` |
 | `button` | `label`, declared backend `action`; submits an empty object |
 | `form` | `label`, declared `action`, `fields` with `id`/`label`/`type`/optional `required` |
+| `action-status` | `label`, tracked `action`; host-owned outcome and timestamps above connection fields |
 | `custom` | `label`, `document`, integer `height` from 120 to 1200 |
 
-Every component has an `id`. Form field types are `text`, `number`, and `checkbox`;
+Every component has an `id`. Form field types are `text`, `number`, `checkbox`, and `select`;
 the action input uses their field IDs. Results update the current view's data bindings.
-Bindings are literal keys, not expressions or nested property paths. Tables render at
+Bindings are literal keys, not expressions or nested property paths. A form can
+set `data` to a result key containing its saved field values. A `select` field
+sets `options` to a result key containing `{value, label}` choices (at most 1000).
+Only scalar field values and option labels are rendered; no expressions run.
+Action results update their keys without clearing other bindings, so a sync status
+does not remove credential choices or saved option values. Tables render at
 most 1000 result rows. Local form drafts stay in memory and participate in Piped's
 unsaved-change guard. Views do not run backend actions automatically when opened.
 
@@ -398,3 +610,64 @@ bridge exposes only declared actions and never credentials or arbitrary app rout
 
 See [API.md](../API.md) for authenticated action routes. Development transports remain
 separate from production, and custom documents are browser-session-only.
+
+Native form fields may declare a `section` label (up to 100 bytes). Adjacent fields
+with the same label share a fieldset and legend while retaining one form and its
+existing action buttons. A table column may declare `warning`, naming a row key;
+a nonempty scalar value produces an accessible warning triangle with that text as
+its hover title. These values are rendered as text, never HTML.
+
+A warning column may set `warning_emphasis: true` to show its warning prominently
+with a larger red icon and emphasized cell text. It requires a `warning` binding.
+The Proxmox preview uses this for unresolved addresses that will be skipped.
+
+## Named configurations
+
+Set `"configurations": true` to expose named, independent configurations through
+the native Plugins page. This is available to third-party packages without private
+hooks. One Default configuration retains existing settings; up to 32 configurations
+are supported in total. Each inherits the same immutable manifest, archive fingerprint and grants.
+Returned package metadata is detached from the approved runtime manifest.
+No additional package approval is needed. Each has separate encrypted secrets,
+private files, schedule, action reports, host ownership and failure isolation,
+with the existing per-invocation sandbox and per-configuration storage quotas.
+The global four-execution limit remains shared.
+
+`GET /api/v1/plugins/{plugin}/configurations` lists the remaining configurations
+(`plugins:read`). `POST` to that path with `{"name":"Lab"}` creates a configuration
+(`plugins:write`). Returned `configuration_id` values select existing secrets,
+connection-test, preview, action, document and report routes in place of `{plugin}`.
+The manifest ID remains the approved package ID. `configuration_name` is display
+metadata, never a storage path or permission source. Configuration IDs are generated
+by the host and cannot be supplied by a guest.
+
+`DELETE /api/v1/plugins/{plugin}/configurations/{configuration}` removes a
+configuration. It requires `plugins:write` and every delegated capability scope
+and refuses removal until all active invocations finish, including
+overlapping actions from stateless plugins. Default remains permanent unless the manifest declares
+shared sync controls (below). It clears encrypted secrets,
+schedules and notification assignments atomically. Imported hosts, ownership rows
+and private files remain for recovery; a fresh configuration cannot access them.
+The browser and keyed development API expose the same operations under their own
+authentication boundaries. Removing an archive disables all of its configurations;
+reinstalling the same package restores retained configuration metadata and files.
+
+Integrations with shared sync controls use server tabs and New server / Remove server
+labels in the native UI. Every server, including Default, can be removed with its
+confirmation-protected X. Default has no `configuration_id`; use the manifest ID
+as `{configuration}` when deleting it. Removing Default clears its connection and last-sync
+state while retaining the shared schedule and notification subscription. Its
+removal persists across restarts. Removing the last server leaves New server
+available; the approved package remains installed. For shared sync controls,
+declare `"configuration_sync":"sync"`
+(the action must be declared and tracked, with `schedule:write` and a connection).
+`schedule.get/set` then use one package-wide schedule and only that action may be
+scheduled. Its notification target and subscription version are shared, while each
+configuration retains its own attempt, timing, outcome and delivery record. Other
+tracked actions keep their separate options. Native forms invoking this action
+sync all configurations with complete saved connections, with at most four requests
+at a time. Each request keeps the ordinary per-action deadline and sandbox. A
+server failure does not stop the remaining servers. Preview and configuration
+saves remain scoped to the selected server. Direct action API calls still address
+one configuration; callers can list `connection_configured` configurations and
+invoke each one. Removing an added configuration does not change shared options.

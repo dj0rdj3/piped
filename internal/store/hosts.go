@@ -96,6 +96,14 @@ func (s *Store) SaveHost(ctx context.Context, actor Actor, host Host, password, 
 		return Host{}, err
 	}
 	defer tx.Rollback()
+	saved, err := saveHost(ctx, tx, host, password, sudoPassword, create)
+	if err != nil {
+		return Host{}, err
+	}
+	return saved, tx.Commit()
+}
+
+func saveHost(ctx context.Context, tx *authorizedTransaction, host Host, password, sudoPassword []byte, create bool) (Host, error) {
 	affected, err := affectedListJobs(ctx, tx, host.ID, host.Tags)
 	if err != nil {
 		return Host{}, err
@@ -176,7 +184,7 @@ func (s *Store) SaveHost(ctx context.Context, actor Actor, host Host, password, 
 	if err := refreshListJobs(ctx, tx, affected); err != nil {
 		return Host{}, err
 	}
-	return saved, tx.Commit()
+	return saved, nil
 }
 
 func (s *Store) DeleteHost(ctx context.Context, actor Actor, id string, version int64) error {
@@ -185,6 +193,13 @@ func (s *Store) DeleteHost(ctx context.Context, actor Actor, id string, version 
 		return err
 	}
 	defer tx.Rollback()
+	if err := deleteHost(ctx, tx, id, version); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func deleteHost(ctx context.Context, tx *authorizedTransaction, id string, version int64) error {
 	affected, err := affectedListJobs(ctx, tx, id, nil)
 	if err != nil {
 		return err
@@ -200,11 +215,25 @@ func (s *Store) DeleteHost(ctx context.Context, actor Actor, id string, version 
 	if current != version {
 		return ErrHostChanged
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM hosts WHERE id = ?", id); err != nil {
-		if foreignKeyViolation(err) {
-			return ErrHostInUse
-		}
+	// Detach definitions atomically; admitted runs retain their own snapshots.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM job_hosts WHERE host_id = ?", id); err != nil {
 		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM job_host_exclusions WHERE host_id = ?", id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM hosts WHERE id = ?", id); err != nil {
+		return err
+	}
+	for _, jobID := range affected {
+		hasHosts, err := jobHasHosts(ctx, tx, jobID)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE jobs SET version = version + 1,
+			schedule_enabled = CASE WHEN ? = 1 THEN schedule_enabled ELSE 0 END WHERE id = ?`, hasHosts, jobID); err != nil {
+			return err
+		}
 	}
 	if err := refreshListEntry(ctx, tx, "hosts", id); err != nil {
 		return err
@@ -212,5 +241,5 @@ func (s *Store) DeleteHost(ctx context.Context, actor Actor, id string, version 
 	if err := refreshListJobs(ctx, tx, affected); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }

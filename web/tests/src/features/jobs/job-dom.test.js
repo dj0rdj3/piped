@@ -151,3 +151,81 @@ test('expired job choices request reauthentication for both resources', async ()
   });
   assert.deepEqual(view.events, [['auth-error'], ['auth-error']]);
 });
+
+test('empty jobs show a Hosts warning, remain editable, and cannot enable scheduling', async () => {
+  const writes = [];
+  const view = await mountView('features/jobs/JobDialog.vue', {
+    props: {
+      mode: 'edit',
+      target: {
+        ...job,
+        host_ids: [],
+        host_tags: [],
+        schedule: { cron: '* * * * *', enabled: false },
+      },
+    },
+    request(path, options = {}) {
+      if (options.method) {
+        writes.push(options.body);
+        return { job };
+      }
+      return resourceRequest(path, options);
+    },
+  });
+  const warning = view.element.querySelector('legend [role="img"]');
+  assert.match(warning.getAttribute('aria-label'), /No hosts.*disabled/);
+  assert.match(warning.querySelector('title').textContent, /scheduling are disabled/);
+  const schedule = [...view.element.querySelectorAll('input[type="checkbox"]')].find((input) =>
+    input.parentElement.textContent.includes('Run on schedule'),
+  );
+  assert.equal(schedule.disabled, true);
+  assert.equal(view.element.querySelector('button[type="submit"]').disabled, false);
+  await submit(view.element.querySelector('form'));
+  assert.deepEqual(writes[0].host_ids, []);
+  assert.equal(writes[0].schedule.enabled, false);
+  view.unmount();
+});
+
+test('jobs list warns for missing targets and disables Run until refreshed targets return', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  let available = [];
+  const writes = [];
+  const tagged = {
+    ...job,
+    host_ids: ['deleted'],
+    host_tags: ['test'],
+    excluded_host_ids: [],
+    schedule: { cron: '* * * * *', enabled: false },
+  };
+  const view = await mountView('features/jobs/JobsPage.vue', {
+    props: { currentUserId: 1 },
+    request(path, options = {}) {
+      if (options.method) {
+        writes.push(path);
+        return { run: { id: 'fixture', hosts: [] } };
+      }
+      if (path === '/hosts') {
+        return { hosts: available };
+      }
+      if (path.startsWith('/jobs')) {
+        return { jobs: [tagged], total: 1, next_cursor: '' };
+      }
+      return resourceRequest(path, options);
+    },
+  });
+  const run = () => view.element.querySelector(`[aria-label="Run ${job.name}"]`);
+  assert.equal(run().disabled, true);
+  assert.match(
+    view.element.querySelector('td [role="img"]').getAttribute('aria-label'),
+    /No hosts/,
+  );
+  await click(run());
+  assert.deepEqual(writes, []);
+  available = [host];
+  await vi.advanceTimersByTimeAsync(10000);
+  await settle();
+  assert.equal(run().disabled, false);
+  assert.equal(view.element.querySelector('td [role="img"]'), null);
+  view.unmount();
+  vi.useRealTimers();
+});

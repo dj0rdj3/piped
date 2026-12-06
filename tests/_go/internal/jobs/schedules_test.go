@@ -19,7 +19,7 @@ func TestScheduleValidationAndPreservation(t *testing.T) {
 		{Cron: "* * * * *\n"}, {Cron: "*\u00a0* * * *"}, {Cron: strings.Repeat(" ", 257)},
 	} {
 		input.Schedule = &schedule
-		if _, err := validate(input); !errors.Is(err, ErrInput) {
+		if _, err := validate(input, false); !errors.Is(err, ErrInput) {
 			t.Fatalf("invalid schedule accepted: %+v: %v", schedule, err)
 		}
 	}

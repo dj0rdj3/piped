@@ -1,5 +1,13 @@
 <script setup>
-import { ArrowDown, ArrowUp, LoaderCircle, Search, Terminal, Trash2 } from '@lucide/vue';
+import {
+  ArrowDown,
+  ArrowUp,
+  LoaderCircle,
+  Search,
+  Terminal,
+  Trash2,
+  TriangleAlert,
+} from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import AppDialog from '../../components/ui/AppDialog.vue';
 import FormInput from '../../components/ui/FormInput.vue';
@@ -149,6 +157,7 @@ const {
           <label class="inline-flex items-center gap-2 text-sm">
             <input
               v-model="scheduleEnabled"
+              :disabled="loadingHosts || (!includedHostIDs.size && !scheduleEnabled)"
               type="checkbox"
               class="size-4 shrink-0 accent-accent"
             />
@@ -292,6 +301,15 @@ const {
             class="mb-2 flex w-full items-center gap-3 px-0 text-sm font-[550] after:h-px after:flex-1 after:bg-border"
           >
             Hosts ({{ includedHostIDs.size }} selected)
+            <TriangleAlert
+              v-if="!loadingHosts && !hostError && !includedHostIDs.size"
+              :size="16"
+              class="shrink-0 text-warning"
+              role="img"
+              aria-label="No hosts match this job. Running and scheduling are disabled."
+            >
+              <title>No hosts match this job. Running and scheduling are disabled.</title>
+            </TriangleAlert>
           </legend>
           <StatusMessage
             v-if="hostError"

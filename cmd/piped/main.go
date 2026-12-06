@@ -182,6 +182,7 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 		Directory: configuration.PluginDirectory, Approvals: configuration.PluginApprovals,
 		DataDirectory: configuration.PluginDataDirectory, Store: db, Vault: configuration.Vault,
 		Authorize: db.Authorize, Dispatch: httpserver.PluginHostDispatcher(hostService),
+		Notify: notificationService.NotifyPlugin,
 	})
 	if err != nil {
 		return err
@@ -196,7 +197,11 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 	if err != nil {
 		return err
 	}
-	defer engine.Close()
+	// Join plugin actions before the execution controller releases ownership.
+	defer func() {
+		pluginManager.Close()
+		engine.Close()
+	}()
 	// Ownership loss stops HTTP admission as well as the execution workers.
 	engineStopped := make(chan struct{})
 	go func() {
@@ -238,6 +243,7 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 		MaxHeaderBytes:    16 * 1024,
 	}
 	engine.StartScheduler()
+	pluginManager.StartScheduler()
 	cleanupDone := make(chan struct{})
 	go func() {
 		defer close(cleanupDone)

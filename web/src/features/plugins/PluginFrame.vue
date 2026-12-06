@@ -14,7 +14,8 @@ const frame = ref(null);
 const blocked = ref(false);
 const documentToken = window.crypto.randomUUID();
 const source = computed(
-  () => `/api/plugins/${props.plugin.manifest.id}/views/${props.view.id}/${props.component.id}`,
+  () =>
+    `/api/plugins/${props.plugin.configuration_id || props.plugin.manifest.id}/views/${props.view.id}/${props.component.id}`,
 );
 let disconnect = () => {};
 let dirty = false;

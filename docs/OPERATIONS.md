@@ -27,13 +27,13 @@ for builds/Docker commands and [API.md](../API.md) for integration contracts.
 Download the latest Linux beta release (x86_64 or ARM64):
 
 ```bash
-sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta4/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
+sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta5/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
 ```
 
 Verify the download, then prepare the data directory and start Piped:
 
 ```bash
-curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta4/SHA256SUMS |
+curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta5/SHA256SUMS |
   sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
   sha256sum -c - &&
 sudo chmod 755 /usr/local/bin/piped &&
@@ -46,7 +46,7 @@ piped
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in. Piped uses
 `/var/lib/piped/.env` and `/var/lib/piped/piped.db`, regardless of the working
 directory. For an existing installation, skip `keygen` and `register`.
-The binary and checksum links use the same beta release tag, `v1.0.0-beta4`.
+The binary and checksum links use the same beta release tag, `v1.0.0-beta5`.
 
 To use another configuration file, set `PIPED_ENV_FILE` before running any command:
 
@@ -379,8 +379,17 @@ package mount. The data directory and per-plugin directories must be private
 special files are rejected. Empty configuration grants no file access.
 
 Disabling a package or removing its archive preserves state. Delete saved secret
-slots through Plugins > Secrets (or its scoped API); remove file state through the
+slots through the plugin's Connection settings (or its scoped API); remove file state through the
 plugin's SDK actions. To remove an uninstalled package's retained files, stop Piped
-and remove only its `<data-directory>/<plugin-id>` directory after checking backups.
+and remove only directories identified before uninstalling, after checking backups.
+Default uses `<data-directory>/<plugin-id>`; named configurations use
+`<data-directory>/<configuration-id>`. Record the host-generated configuration IDs
+from the plugin configuration API while the package is still installed and approved.
+Host-recorded action reports and notification selections live in SQL and survive
+package removal. Before removing a package, disable its notifications if
+you also plan to delete the selected notification target. After approving an
+updated archive, review and re-save its notification options and schedules;
+subscriptions do not grant authority to a different archive.
+
 Approved replacements with the same plugin ID inherit retained state. Treat backend
 secret access as a grant of trust; plugin files are not encrypted secret storage.

@@ -2173,3 +2173,287 @@ current changes as `v1.0.0-beta4`, using the exact commit message
 "proxy configuration example". Update current installation links and their
 consistency tests to beta4. Publish the matching website through the Pages
 workflow accompanying the push to `main`.
+
+## 2026-12-04: Sandboxed bundled Proxmox example
+
+The Proxmox integration lives under `bundled-plugins/proxmox` and uses the regular
+third-party SDK and WASI archive workflow. It has no native dispatch path, builtin
+approval, or automatic installation. Generic brokered read-only HTTPS connections,
+versioned scheduled actions, native select/form bindings, and transactional owned
+host reconciliation extend the shared runtime. Connection origins and authorization
+come from encrypted trusted configuration; the guest cannot choose another origin.
+VM/CT type and VMID preserve host identity through renames and node migrations.
+Domain defaults come from PVE node DNS search settings and remain editable.
+Tag/pool filters retain excluded guests; only missing plugin-owned guests are
+deleted. Proxmox reads and validation precede one atomic inventory transaction.
+
+## 2026-12-04: Host-owned plugin action reports
+
+Record tracked action outcomes in the shared runtime rather than private guest
+files so traps, timeouts and canceled requests remain observable. Expose the same
+persistent report through the public SDK and scoped HTTP API. A predefined status
+component polls independently of WASI and preserves unsaved options.
+
+Failure subscriptions reuse Piped notification targets with explicit configuration
+and notification authority. Pin them to the archive and enabling user, snapshot
+targets before execution, and retain encrypted values only inside the host. Send a
+fixed safe event once with bounded workers; report delivery separately and never
+retry after restart. Attempt IDs fence stale completions. Runtime IDs distinguish
+interrupted work and uncertain deliveries without writing speculative recovery
+state before acquiring application execution ownership.
+
+## 2026-12-04: Official plugins as one release download
+
+Call project-maintained integrations official plugins. Keep their packages separate
+from the application binary and runtime image, with the same sandbox, capability
+checks and exact archive approvals as third-party packages. Publish all packages
+inside one `piped-plugins.tar.gz` release asset, with a containing directory,
+per-package checksums and approval fingerprints. Users install only the packages
+they choose. Build the portable WASI packages through the existing Docker toolchain;
+no additional build dependencies or installer bypasses are needed.
+
+Public documentation links to release downloads and describes extraction,
+verification, installation and approval. Source compilation instructions remain in
+the developer guides. Keep the official-plugin overview and Proxmox page in both
+mobile and desktop navigation and the site sitemap.
+
+## 2026-12-04: Connection fields in plugin configuration
+
+Show package-declared connection settings inline when opening a plugin instead of
+using a separate Secrets dialog. Reuse the trusted, scoped secret metadata/write
+API and encryption, keep saved values write-only, and keep plaintext out of WASI
+action inputs and plugin file state. Origin fields use URL controls; other values
+use masked inputs. Save updates metadata and versions in place, clears drafts, and
+supports explicit removal and reload. Navigation guards cover unsaved connection
+values. Place Back to plugins above the selected plugin heading at the top left.
+
+## 2026-12-04: Separate Proxmox token identity and value
+
+The Proxmox configuration contains Address, Token username, and Token, with public
+format placeholders and no separate connection-format explanation. Add optional
+shared-broker manifest fields for a username slot and separator, so the host joins
+separately encrypted identity/token values without a native Proxmox integration or
+exposing credentials to the WASI guest. Validate all referenced slots and separator
+bounds, reject header controls, and bound the final authorization header. Public
+placeholder metadata is limited to declared slots and bounded text; hints never
+become input values or stored secrets.
+
+## 2026-12-04: Read-only Proxmox connection test
+
+Declare Test connection as a normal plugin button and WASI action. Use the saved
+broker connection to read inventory and the visible guests' node DNS settings.
+Run independently of saved import options and SSH credentials. Return only a
+fixed success message or sanitized failure; do not write hosts, settings,
+schedules, notification subscriptions, or last-sync reports. Check API access
+independently of host-name validation and import filters, so mapping conflicts
+cannot be mistaken for connection failures. Validate node path segments and keep
+the existing response, inventory, call-count, and execution limits.
+
+## 2026-12-05: Test unsaved connection values
+
+Add a generic manifest `connection_test` action and a trusted native test button
+beside Save connection. Snapshot saved ciphertext and its version atomically,
+overlay current values in encrypted host memory, and honor pending removals.
+Pass only `{}` to the WASI action. During connection tests, allow only the HTTPS
+broker; deny secret reads and every other host capability, including streaming
+file I/O. Discard guest output and use fixed native success/failure responses.
+This keeps drafts out of SQL, plugin state, guest input, and transport responses.
+Keep form drafts and navigation guards after testing. Reuse the public plugin
+contract and sandbox without adding native Proxmox-specific behavior.
+
+## 2026-12-05 - Preview drafts and save with sync
+
+Proxmox uses two native form actions. Connection changes select Test connection
+and preview; otherwise the secondary action is Preview. Testing precedes preview.
+Neither saves drafts. Save and sync groups connection and option persistence before
+sync; unchanged forms use Sync without redundant writes. Generic manifest form
+metadata provides the same workflow to third-party plugins. Preview admission uses
+a private encrypted connection snapshot and a read-only SDK allowlist, with no
+secret SDK reads or sync-report writes. The normal HTTPS broker also snapshots all
+saved connection fields atomically to prevent mixed credentials during edits.
+
+## 2026-12-05 - Compact plugin configuration layout
+
+Place action-status summaries above the native connection form. Integrated forms
+omit the separate Connection heading, and dynamic text messages omit headings and
+empty sections. Keep Last sync outcome and timestamps without repeating the
+notification status row; the notification selector remains among import options
+and delivery metadata remains available through action reports.
+
+The status summary uses an inline label and value, such as Last sync: never,
+without separate Outcome, Started or Finished labels. After an attempt, the
+completion time and outcome share the same value; unfinished attempts use their
+start time. The line wraps naturally on narrow screens. Connection and import controls share field heights, label gaps and row
+spacing; checkbox labels sit beside their controls.
+
+Use a semantic green token for successful outcomes and the existing error token
+for failed outcomes; leave other states neutral. Separate the inline label and
+value with one normal space, without added margin or nonbreaking-space padding.
+
+## 2026-12-05 - DNS-aware Proxmox imports
+
+Keep a hostname when it resolves from the Piped server. For unresolved names,
+prefer a guest-agent IP and then static LXC/VM cloud-init config; keep the guest in the preview with a prominent address warning and skip its
+create/update when neither is usable. Retain skipped remote IDs in the existence
+snapshot so address discovery cannot delete a previous import. Preserve full remote existence for ownership-safe deletes
+regardless of filters or discovery failures. Preview rows retain the original name
+in an accessible warning tooltip, including when an IP fallback is used. Distinguish
+missing records from resolver failures.
+
+The third-party-style example uses an explicit generic DNS broker grant and
+filtered batched HTTPS reads. WASI gets no ambient networking. Keep existing
+runtime and host-call limits, bound workers and batch sizes, fix connection fields
+in one encrypted snapshot, and discard unselected config fields before guest access.
+Use read-only guest-agent audit permissions already included in PVEAuditor, with
+optional failures falling back to config. Group the existing form into Connection,
+Default host values, Filters, and Sync without creating separate save actions.
+
+Manual edits do not detach imported hosts from plugin ownership. A missing remote
+VM/CT still deletes its owned Piped host ID after local edits, while skipped or
+filtered guests stay present and preserve those edits. Manual hosts are never
+adopted or deleted. Normal job-reference protections continue to apply.
+
+
+## 2026-12-05: Cascading host deletion and empty jobs
+
+The user replaced the earlier protection against deleting assigned hosts. Manual
+and plugin-driven deletion now remove job selections and exclusions in the same
+transaction, advance affected job versions and pause schedules with no effective
+targets after tags and exclusions. Keep job definitions editable and preserve run
+history. Show a Hosts warning triangle and disable Run and schedule activation
+until targets exist; schedules do not automatically resume when hosts return.
+
+
+## 2026-12-05: Patch matcher-cache poisoning in development tooling
+
+The required security scan identified GHSA-3924-r96c-gp9w in ESLint's transitive
+`minimatch` dependency. An untrusted `__proto__` option could change the cached
+case-sensitivity used by a later independent caller. Update the existing lockfile
+entry from 11.0.9 to the patched 11.0.10 without adding libraries. A regression
+checks that default matching stays case-sensitive after the malicious call while
+normal exact and explicitly case-insensitive matches still work. The vulnerable
+version reproduces the incorrect match; the patched version rejects it.
+
+Reference: <https://github.com/advisories/GHSA-3924-r96c-gp9w>.
+
+## 2026-12-05 - Review plugin authority and simplify shared paths
+
+Scheduled plugins consume saved connection configuration with delegated authority.
+Recheck every delegated scope in the same SQL transaction as a secret update,
+instead of relying on a preflight check that can precede a key scope change.
+Regressions exercise stale caller scopes and prove the transaction guard rejects
+unauthorized writes without advancing the settings version.
+
+Require node-domain responses to match the inventory origin fingerprint, as guest
+network responses already do. Abort mixed-origin imports before any settings or
+host mutations. Add a mutation check for each security guard.
+
+Reuse the initial ownership snapshot for reconcile versions and sudo policy, and
+use maps for remote-ID membership. Retain authorization, optimistic versions,
+atomic rollback and cascading job cleanup. Remove unused success-message plumbing
+and duplicate HTTP path validation, and share the SDK notification-choice type.
+Keep IP literals intact when qualifying DNS names.
+
+Build portable official plugins from the common Go source stage, independently of
+the frontend and application binary. Preserve the single bundle, package checksums,
+exact archive approvals and the production image's separation from plugin assets.
+
+## 2026-12-05 - General official plugin overview
+
+Use the official-plugin overview for shared distribution, installation, approval
+and lifecycle guidance. Keep configuration requirements and specific behavior in
+each plugin's guide, with only a brief catalog description on the overview. This
+avoids assuming every plugin needs a connection, private storage, schedules or a
+particular notification setup. Proxmox's guide retains its import options and the
+steps for renewing or removing its schedule and failure-notification permissions.
+
+## 2026-12-05 - Preserve existing hosts during Proxmox sync
+
+Proxmox sync creates new hosts without rewriting any existing host fields, secrets
+or versions. Skip occupied names without adopting those hosts or aborting other
+imports. Keep ownership-based deletion when a remote guest disappears, including
+after local edits, and retain the existing job cascade.
+
+Expose creation-only reconciliation through the public SDK and broker. Enforce
+ownership and name checks inside the authorized SQL transaction so concurrent
+manual edits cannot be overwritten. Keep update mode available for other plugins.
+Align the Proxmox guide with the actual fields, checkbox, and two-button workflow;
+import defaults apply only to newly created hosts.
+
+## 2026-12-05 - Show import decisions in the Proxmox preview
+
+Add a Status column for new imports, existing hosts skipped by sync, and guests
+with no usable address. A read-only SDK match checks scoped ownership and occupied
+names with the same snapshot helper and case rules as reconciliation. Renamed
+imports remain recognisable without exposing ownership records or host secrets.
+Sync keeps its transactional checks and refreshes preview statuses afterward. A
+failed status refresh shows an unavailable warning without changing the outcome
+of already committed host writes.
+
+## 2026-12-05 - Independent plugin configurations and failure context
+
+Support independent Proxmox servers through generic opt-in named configurations,
+not private integration hooks or a loop sharing one execution budget. Keep the
+approved manifest and compiled WASI code unchanged; host-generated configuration
+IDs namespace encrypted settings, files, schedules, reports and host ownership.
+Preserve existing state in Default. Added configurations may be removed without
+deleting their imported hosts. Keep the existing occupied-name skip policy.
+
+Tracked actions may declare a notification job label and connection reference.
+The host captures encrypted connection values for the entire invocation and
+emits only a validated HTTPS origin. Proxmox uses `$job = Proxmox sync` and
+`$host = the configured endpoint`, identifying the server whose sync failed.
+
+The multi-server configuration preference shares Proxmox's Sync section rather
+than maintaining one schedule and target per server. Keep independent connection,
+host defaults, filters and last-sync reports; use a shared scheduled action and
+failure subscription. Native Sync fans out to all configured servers through
+ordinary per-configuration requests, bounded to four, preserving independent
+sandbox limits and failure handling. The scheduler uses the same four-worker bound.
+
+## 2026-12-06 - Server tabs and centered plugin settings
+
+Present Proxmox's independent endpoints as servers, using tabs instead of a
+configuration dropdown. Keep generic configuration selection for other plugins.
+Render New server as an accent-colored tab and confirm each removal through its
+per-server X. Use the public shared-sync declaration to select the server presentation, with
+keyboard-accessible tabs and the existing discard guard. Center selected plugin
+settings and align their heading, back button and fields within the same column.
+
+## 2026-12-06 - Plugin lifecycle and scheduling review
+
+Count active invocations rather than using a boolean so configuration removal
+cannot race an overlapping stateless action. Keep stateless parallelism and
+stateful single-flight behavior. Return detached package metadata from every
+catalog and configuration operation, preserving immutable approved grants.
+
+Use one joined worker pool with separate limits for network requests and server
+syncs. Evaluate scheduled work against the current time when consuming timer
+signals, so long batches cannot replay expired slots. Normalize DNS lookup keys
+without changing imported hostname spelling. Keep connection-field autofocus
+local and one-shot, removing the redundant parent acknowledgment event.
+
+## 2026-12-07 - Proxmox certificate policy
+
+Disable server certificate and hostname verification for the Proxmox connection
+at the user's explicit request. Declare this through the public connection
+manifest field `insecure_skip_verify`, so the plugin remains an ordinary approved
+WASI package. Default connections continue to verify certificates. Use separate
+HTTP clients to prevent one connection's policy from affecting another.
+
+HTTPS, origin/path restrictions, protected token injection, redirect/proxy denial
+and request limits remain required. This deliberately accepts untrusted or
+mismatched certificates and permits endpoint impersonation and API-token exposure;
+document that tradeoff alongside the setup instructions. The narrow G402 scanner
+annotation records this intentional exception without disabling the rule elsewhere.
+
+## 2026-12-07 - Beta5 release
+
+Publish the completed Proxmox integration and shared plugin changes as
+`v1.0.0-beta5`, using the exact commit message "proxmox plugin". Update current
+installation links and their executable fixtures to the same beta5 release.
+Publish the separate combined plugin bundle, Linux binaries and beta container
+image through the tag workflow, and deploy the matching documentation through
+Pages on the accompanying push to `main`. Preserve the user-requested omission
+of a new database compatibility matrix; the completed code, race, browser,
+artifact and documentation checks remain the release validation.

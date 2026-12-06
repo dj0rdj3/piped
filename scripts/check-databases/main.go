@@ -235,7 +235,7 @@ func checkImage(ctx context.Context, image, directory string, startup time.Durat
 				name = "development"
 			}
 			filename := strings.ReplaceAll(image, ":", "-") + "-" + name + ".out"
-			arguments = append(arguments, "-coverpkg=./cmd/...,./internal/...,./pluginapi/...,./web", "-coverprofile="+filepath.Join(limits.coverage, filename))
+			arguments = append(arguments, "-coverpkg=./bundled-plugins/...,./cmd/...,./internal/...,./pluginapi/...,./web", "-coverprofile="+filepath.Join(limits.coverage, filename))
 		}
 		if limits.tests != "" {
 			arguments = append(arguments, "-run", limits.tests)

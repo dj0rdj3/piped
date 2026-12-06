@@ -194,3 +194,38 @@ func TestJobHTTPExclusionsAndProductionAPI(t *testing.T) {
 		t.Fatal("rechecking did not clear exclusion")
 	}
 }
+
+func TestHostDeletionHTTPPausesEmptyJobsAndRejectsRunOrSchedule(t *testing.T) {
+	h := newHarness(t, false)
+	cookie := h.login(t, "admin", testPassword)
+	w := h.request("POST", "/api/hosts", hostBody(), cookie)
+	expect(t, w, 201)
+	host := responseHost(t, w)
+	body := jobBody(host.ID)
+	body["schedule"] = map[string]any{"cron": "* * * * *", "enabled": true}
+	w = h.request("POST", "/api/jobs", body, cookie)
+	expect(t, w, 201)
+	job := responseJob(t, w)
+	expect(t, h.request("DELETE", "/api/hosts/"+host.ID, map[string]any{"version": host.Version}, cookie), 204)
+	w = h.request("GET", "/api/jobs", nil, cookie)
+	expect(t, w, 200)
+	var list struct {
+		Jobs []store.Job `json:"jobs"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Jobs) != 1 || len(list.Jobs[0].HostIDs) != 0 || list.Jobs[0].Schedule.Enabled || list.Jobs[0].Version != 2 {
+		t.Fatal("stale targets or enabled schedule", w.Body.String())
+	}
+	path := "/api/jobs/" + job.ID
+	expect(t, h.request("POST", path+"/run", map[string]any{"version": 2, "request_id": "empty-http"}, cookie), 400)
+	body["host_ids"], body["version"] = []string{}, int64(2)
+	expect(t, h.request("PUT", path, body, cookie), 400)
+	body["schedule"] = map[string]any{"cron": "* * * * *", "enabled": false}
+	w = h.request("PUT", path, body, cookie)
+	expect(t, w, 200)
+	if saved := responseJob(t, w); saved.Version != 3 || len(saved.HostIDs) != 0 || saved.Schedule.Enabled {
+		t.Fatal(saved)
+	}
+}

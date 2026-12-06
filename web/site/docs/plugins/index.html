@@ -258,8 +258,16 @@
                 aria-current="page"
                 class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent bg-accent/10 text-accent"
               >
-                Plugins
-              </a>
+                Plugins </a
+              ><a
+                href="/piped/docs/official-plugins/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+                >Official plugins</a
+              ><a
+                href="/piped/docs/official-plugins/proxmox/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted pl-7"
+                >Proxmox</a
+              >
             </div>
           </nav>
         </details>
@@ -307,8 +315,16 @@
               aria-current="page"
               class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent bg-accent/10 text-accent"
             >
-              Plugins
-            </a>
+              Plugins </a
+            ><a
+              href="/piped/docs/official-plugins/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >Official plugins</a
+            ><a
+              href="/piped/docs/official-plugins/proxmox/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted pl-7"
+              >Proxmox</a
+            >
           </div>
         </nav>
       </aside>
@@ -316,7 +332,7 @@
         <h1 class="text-4xl font-medium tracking-tight text-white sm:text-5xl">Plugins</h1>
         <p class="mt-6 text-lg leading-8 text-muted">
           Add features with local WASI plugins and custom views. Plugins must be approved before
-          they can run, and none are bundled with Piped.
+          they can run. Bundled source examples require the same separate installation and approval.
         </p>
         <section
           id="packages"
@@ -387,7 +403,7 @@
           class="mt-12 scroll-mt-8"
         >
           <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">
-            Secrets and file storage
+            Connection settings and file storage
           </h2>
           <p class="my-4 text-base leading-8 text-muted">
             Plugins can declare their own secret slots. Values are encrypted in the database and
@@ -432,6 +448,27 @@
             form, remote marketplace, or bundled integration catalog.
           </p>
         </section>
+        <section
+          id="proxmox-example"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Official plugins</h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            Piped maintains optional plugins as separate packages. The
+            <a
+              class="text-accent underline underline-offset-4"
+              href="/piped/docs/official-plugins/"
+              >official plugin guides</a
+            >
+            cover installation and updates. Start with
+            <a
+              class="text-accent underline underline-offset-4"
+              href="/piped/docs/official-plugins/proxmox/"
+              >Proxmox</a
+            >
+            for VM/CT inventory sync, tags, schedules, last-sync status, and failure notifications.
+          </p>
+        </section>
       </article>
       <aside class="hidden xl:block">
         <nav
@@ -455,13 +492,19 @@
             class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
             href="#secrets"
           >
-            Secrets and file storage
+            Connection settings and file storage
           </a>
           <a
             class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
             href="#develop"
           >
             Plugin development
+          </a>
+          <a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#proxmox-example"
+          >
+            Official plugins
           </a>
         </nav>
       </aside>

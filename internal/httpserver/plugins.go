@@ -152,3 +152,76 @@ func (s *Server) savePluginSecrets(w http.ResponseWriter, r *http.Request, actor
 	response.JSON(w, http.StatusOK, result)
 	return nil
 }
+
+func (s *Server) pluginActionStatus(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
+	value, err := s.config.Plugins.ActionStatus(r.Context(), actor, r.PathValue("plugin"), r.PathValue("action"))
+	if err != nil {
+		return err
+	}
+	response.JSON(w, http.StatusOK, value)
+	return nil
+}
+
+func (s *Server) testPluginConnection(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
+	var input struct {
+		Version int64                  `json:"version"`
+		Secrets []plugins.SecretChange `json:"secrets"`
+	}
+	if err := response.DecodeLimit(w, r, &input, 512*1024); err != nil {
+		return err
+	}
+	if err := s.config.Plugins.TestConnection(r.Context(), actor, r.PathValue("plugin"), input.Version, input.Secrets); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) previewPlugin(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
+	var input struct {
+		Input   json.RawMessage        `json:"input"`
+		Version int64                  `json:"version"`
+		Secrets []plugins.SecretChange `json:"secrets"`
+	}
+	if err := response.DecodeLimit(w, r, &input, 512*1024); err != nil {
+		return err
+	}
+	result, err := s.config.Plugins.Preview(r.Context(), actor, r.PathValue("plugin"), r.PathValue("action"), input.Input, input.Version, input.Secrets)
+	if err != nil {
+		return err
+	}
+	response.JSON(w, http.StatusOK, result)
+	return nil
+}
+
+func (s *Server) pluginConfigurations(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
+	values, err := s.config.Plugins.Configurations(r.Context(), actor, r.PathValue("plugin"))
+	if err != nil {
+		return err
+	}
+	response.JSON(w, 200, map[string]any{"configurations": values})
+	return nil
+}
+
+func (s *Server) createPluginConfiguration(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
+	var input struct {
+		Name string `json:"name"`
+	}
+	if err := response.Decode(w, r, &input); err != nil {
+		return err
+	}
+	value, err := s.config.Plugins.CreateConfiguration(r.Context(), actor, r.PathValue("plugin"), input.Name)
+	if err != nil {
+		return err
+	}
+	response.JSON(w, 201, value)
+	return nil
+}
+
+func (s *Server) deletePluginConfiguration(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
+	if err := s.config.Plugins.DeleteConfiguration(r.Context(), actor, r.PathValue("plugin"), r.PathValue("configuration")); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}

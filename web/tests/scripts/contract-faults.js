@@ -1,6 +1,243 @@
 // Contract oracles stay independent; before/after strings only locate injected faults.
 export const faultCases = [
   {
+    name: 'plugin-tls-default-isolation',
+    source: 'internal/plugins/http.go',
+    before: 'client := m.httpClient',
+    after: 'client := m.insecureHTTPClient',
+    package: './internal/plugins',
+    test: 'TestHTTPSCertificateBypassIsApprovedAndConnectionScoped',
+    oracle:
+      'REQUIREMENTS.md: an approved connection bypass never disables verification for another connection',
+  },
+  {
+    name: 'plugin-tls-approved-bypass',
+    source: 'internal/plugins/http.go',
+    before: 'InsecureSkipVerify: insecureSkipVerify',
+    after: 'InsecureSkipVerify: false',
+    package: './internal/plugins',
+    test: 'TestHTTPSCertificateBypassIsApprovedAndConnectionScoped',
+    oracle:
+      'REQUIREMENTS.md: the approved Proxmox connection accepts untrusted and mismatched certificates',
+  },
+  {
+    name: 'plugin-server-worker-limit',
+    source: 'internal/plugins/workers.go',
+    before: 'for range min(count, parallelism) {',
+    after: 'for range min(count, parallelism + 1) {',
+    package: './internal/plugins',
+    test: 'TestConfigurationWorkersBoundFanoutAndFinishEveryServer',
+    oracle: 'REQUIREMENTS.md: automatic sync admits at most four concurrent server workers',
+  },
+  {
+    name: 'proxmox-dns-case-deduplication',
+    source: 'bundled-plugins/proxmox/addresses.go',
+    before: 'name := strings.ToLower(host.Host.Address)',
+    after: 'name := host.Host.Address',
+    package: './bundled-plugins/proxmox',
+    test: 'TestDNSChecksDeduplicateNamesIgnoringCaseAndKeepHostSpelling',
+    oracle: 'docs/PLUGINS.md: DNS requests reject duplicate names without regard to case',
+  },
+  {
+    name: 'plugin-overlapping-invocation-removal',
+    source: 'internal/plugins/runtime.go',
+    before: 'e.active--',
+    after: 'e.active = 0',
+    package: './internal/plugins',
+    test: 'TestConfigurationRemovalWaitsForEveryStatelessInvocation',
+    oracle:
+      'REQUIREMENTS.md: removing a configuration refuses all active work, including overlapping stateless actions',
+  },
+  {
+    name: 'plugin-created-manifest-alias',
+    source: 'internal/plugins/configurations.go',
+    before: 'return e.Package.publicCopy(), nil',
+    after: 'return *e.Package, nil',
+    package: './internal/plugins',
+    test: 'TestCreatedConfigurationMetadataCannotChangeApprovedManifest',
+    oracle: 'docs/PLUGINS.md: returned metadata cannot mutate immutable approved grants or paths',
+  },
+  {
+    name: 'plugin-delayed-scheduler-tick',
+    source: 'internal/plugins/schedules.go',
+    before:
+      'case <-ticks:\n\t\t\t// Long batches can delay receipt; an old tick is not the current slot.\n\t\t\tm.runSchedules(clock())',
+    after: 'case tick := <-ticks:\n\t\t\tm.runSchedules(tick)',
+    package: './internal/plugins',
+    test: 'TestSchedulerUsesCurrentTimeInsteadOfDelayedTicks',
+    oracle: 'REQUIREMENTS.md: delayed timer signals must not replay missed schedule slots',
+  },
+
+  {
+    name: 'removed-server-document',
+    source: 'internal/plugins/runtime.go',
+    before: 'if e == nil || !e.Enabled || e.defaultRemoved || m.closed {',
+    after: 'if e == nil || !e.Enabled || m.closed {',
+    package: './internal/plugins',
+    test: 'TestSharedSyncDefaultRemovalPersistsAndRetainsPackage',
+    oracle:
+      'docs/PLUGINS.md: removed Default cannot expose its plugin document, including after restart',
+  },
+  {
+    name: 'plugin-shared-sync-schedule',
+    source: 'internal/plugins/schedules.go',
+    before: 'SavePluginSchedule(ctx, call.actor, call.entry.optionsID(""),',
+    after: 'SavePluginSchedule(ctx, call.actor, call.entry.id(),',
+    package: './internal/plugins',
+    test: 'TestSharedSyncOptionsUseOneScheduleAndKeepReportsIndependent',
+    oracle:
+      'REQUIREMENTS.md: Proxmox configurations share automatic sync settings while execution reports remain separate',
+  },
+  {
+    name: 'plugin-shared-sync-fanout-limit',
+    source: 'web/src/features/plugins/sync-configurations.js',
+    before: 'length: Math.min(4, servers.length)',
+    after: 'length: Math.min(5, servers.length)',
+    file: 'tests/src/features/plugins/sync-configurations.test.js',
+    test: 'Sync runs all configured servers with four bounded requests',
+    oracle:
+      'REQUIREMENTS.md: sync all configured servers using at most four concurrent native requests',
+  },
+  {
+    name: 'plugin-configuration-connection-delete-race',
+    source: 'internal/plugins/secrets.go',
+    before: 'defer m.mu.Unlock()\n\te, err := m.secretEntryLocked(id)',
+    after: 'm.mu.Unlock()\n\te, err := m.secretEntryLocked(id)',
+    package: './internal/plugins',
+    test: 'TestConfigurationRemovalOrdersConnectionWrites',
+    oracle:
+      'REQUIREMENTS.md: removing a configuration clears credentials even when an earlier version-zero save is still encrypting',
+  },
+  {
+    name: 'plugin-configuration-inventory-isolation',
+    source: 'internal/plugins/inventory.go',
+    before: 'ReconcilePluginHosts(ctx, call.actor, call.entry.id(),',
+    after: 'ReconcilePluginHosts(ctx, call.actor, call.entry.Manifest.ID,',
+    package: './internal/plugins',
+    test: 'TestConfigurationInventoryBrokerKeepsOwnershipSeparateAtSameOrigin',
+    oracle:
+      'REQUIREMENTS.md: plugin configurations never reconcile or delete another configuration inventory, including restricted views at one origin',
+  },
+  {
+    name: 'plugin-configuration-secret-isolation',
+    source: 'internal/plugins/secrets.go',
+    before: 'PluginSecret(ctx, call.actor, call.entry.id(), request.Name)',
+    after: 'PluginSecret(ctx, call.actor, call.entry.Manifest.ID, request.Name)',
+    package: './internal/plugins',
+    test: 'TestNamedConfigurationsReuseApprovedSandboxAndIsolateSecrets',
+    oracle:
+      'REQUIREMENTS.md: credentials and encrypted secret purposes are isolated by configuration',
+  },
+  {
+    name: 'plugin-notification-origin-validation',
+    source: 'internal/plugins/reports.go',
+    before: 'origin, err := connectionOrigin(data)',
+    after: 'origin, err := string(data), error(nil)',
+    package: './internal/plugins',
+    test: 'TestReportContextOnlyDisclosesValidatedAdmittedOrigin',
+    oracle:
+      'REQUIREMENTS.md: failure notifications disclose only a validated HTTPS endpoint, never userinfo, query or arbitrary secret text',
+  },
+  {
+    name: 'host-match-ownership',
+    source: 'internal/store/plugin_hosts.go',
+    before: 'matches[index] = exists || names[pluginHostNameKey(candidate.Host.Name)]',
+    after: 'matches[index] = false && exists || names[pluginHostNameKey(candidate.Host.Name)]',
+    package: './internal/store',
+    test: 'TestHostMatchesAreReadOnlyAndOwnershipScoped',
+    oracle:
+      'REQUIREMENTS.md: preview recognises locally renamed imports by scoped remote ownership',
+  },
+  {
+    name: 'host-match-read-authority',
+    source: 'internal/store/plugin_hosts.go',
+    before: 'tx, err := s.beginAuthorized(ctx, actor, ScopeHostsRead)',
+    after: 'tx, err := s.beginAuthorized(ctx, actor, ScopePluginsInvoke)',
+    package: './internal/plugins',
+    test: 'TestHostMatchingRequiresGrantAndFreshReadScopeInWASIAndPreview',
+    oracle: 'REQUIREMENTS.md: preview host matching requires fresh host-read authority',
+  },
+  {
+    name: 'plugin-create-only-owned-hosts',
+    source: 'internal/store/plugin_hosts.go',
+    before: 'if createOnly && exists {',
+    after: 'if false && createOnly && exists {',
+    package: './internal/store',
+    test: 'TestCreateOnlyInventoryPreservesExistingHosts',
+    oracle:
+      'REQUIREMENTS.md: Proxmox sync must preserve all existing imported host fields and versions',
+  },
+  {
+    name: 'plugin-create-only-name-conflicts',
+    source: 'internal/store/plugin_hosts.go',
+    before: 'if createOnly && existingNames[pluginHostNameKey(host.Name)] {',
+    after: 'if false && createOnly && existingNames[pluginHostNameKey(host.Name)] {',
+    package: './internal/store',
+    test: 'TestCreateOnlyInventoryPreservesExistingHosts',
+    oracle:
+      'REQUIREMENTS.md: existing host names are skipped without adoption or blocking other imports',
+  },
+  {
+    name: 'scheduled-secret-transaction-authority',
+    source: 'internal/store/plugin_secrets.go',
+    before: 'for _, scope := range requiredScopes {',
+    after: 'for _, scope := range []string{} {',
+    package: './internal/store',
+    test: 'TestPluginSecretWritesRecheckCurrentDelegatedScopes',
+    oracle:
+      'REQUIREMENTS.md: scheduled configuration writes recheck every delegated scope in the same transaction',
+  },
+  {
+    name: 'proxmox-domain-origin-consistency',
+    source: 'bundled-plugins/proxmox/main.go',
+    before: 'if dnsSource != source {',
+    after: 'if dnsSource != source && false {',
+    package: './bundled-plugins/proxmox',
+    test: 'TestInventoryRejectsDomainDataFromAnotherConnectionOrigin',
+    oracle: 'REQUIREMENTS.md: an inventory cannot mix responses from different connection origins',
+  },
+  {
+    name: 'plugin-notification-subscription-authority',
+    source: 'internal/store/plugin_reports.go',
+    before: '[]string{ScopePluginsInvoke, ScopeNotificationsRead, ScopeNotificationsWrite}',
+    after: '[]string{ScopePluginsInvoke, ScopeNotificationsRead}',
+    package: './internal/store',
+    test: 'TestPluginNotificationSubscriptionRequiresAllScopes',
+    oracle:
+      'REQUIREMENTS.md: plugin failure notification subscriptions require notification write authority',
+  },
+  {
+    name: 'scheduled-plugin-state-authority',
+    source: 'internal/plugins/schedules.go',
+    before: 'if !write || !slices.Contains(call.entry.Manifest.Capabilities, "schedule:write") {',
+    after:
+      'if true || !write || !slices.Contains(call.entry.Manifest.Capabilities, "schedule:write") {',
+    package: './internal/plugins',
+    test: 'TestScheduledPluginStateRequiresDelegatedAuthority',
+    oracle:
+      'REQUIREMENTS.md: a restricted caller must not change state consumed with stronger scheduled authority',
+  },
+  {
+    name: 'plugin-invocation-revocation',
+    source: 'internal/store/authorization.go',
+    before: 'if actor.PluginInvocation {',
+    after: 'if actor.PluginInvocation && false {',
+    package: './internal/store',
+    test: 'TestPluginInvocationRevocationRejectsOtherwiseAuthorizedHostWrites',
+    oracle:
+      'REQUIREMENTS.md: privileged SDK operations require fresh invocation authority inside their transactions',
+  },
+  {
+    name: 'plugin-filtered-host-deletion',
+    source: 'internal/store/plugin_hosts.go',
+    before: 'if presentIDs[remote] {',
+    after: 'if presentIDs[remote] && false {',
+    package: './internal/store',
+    test: 'TestPluginInventoryOwnershipFiltersAndAtomicity',
+    oracle:
+      'REQUIREMENTS.md: filtered-out guests are retained; only missing plugin-owned guests may be deleted',
+  },
+  {
     name: 'sqlite-checkpoint-failure',
     source: 'internal/store/sqlite_reclamation.go',
     before:

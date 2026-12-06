@@ -43,6 +43,8 @@ export default defineConfig({
         'docs/configuration/index.html',
         'docs/api/index.html',
         'docs/plugins/index.html',
+        'docs/official-plugins/index.html',
+        'docs/official-plugins/proxmox/index.html',
       ].map((page) => resolve(webDirectory, 'site', page)),
     },
   },
