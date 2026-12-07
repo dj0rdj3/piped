@@ -345,10 +345,10 @@ func (w *controlOutput) Flush() error {
 	return err
 }
 
-// Unknown or changed keys are inspected on a connection that is closed before
-// asking for approval. This avoids SSH servers' login grace periods expiring
-// while the user considers the key. The authenticated reconnect pins exactly
-// the approved key, and a further change starts a fresh approval request.
+// With approval enabled, unknown or changed keys are inspected on a connection
+// closed before prompting, avoiding server login-grace expiry during review.
+// The authenticated reconnect pins the approved key; another change starts a
+// fresh approval request.
 func (e *Engine) connectSSH(ctx context.Context, c store.Connection, auth ssh.AuthMethod, verify func(ssh.PublicKey) error) (*ssh.Client, net.Conn, func() bool, error) {
 	address := net.JoinHostPort(c.Host.Address, strconv.Itoa(c.Host.Port))
 	lookup, cancel := e.operationContext(ctx)
@@ -370,7 +370,7 @@ func (e *Engine) connectSSH(ctx context.Context, c store.Connection, auth ssh.Au
 		}
 		var presented ssh.PublicKey
 		configuration := &ssh.ClientConfig{User: c.Host.Username, Auth: []ssh.AuthMethod{auth}, HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
-			if string(ssh.MarshalAuthorizedKey(key)) == trusted {
+			if e.skipHostKeyApproval || string(ssh.MarshalAuthorizedKey(key)) == trusted {
 				return nil
 			}
 			presented = key

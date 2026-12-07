@@ -46,7 +46,7 @@ func TestPackageFilesystemFaultHelper(t *testing.T) {
 	}
 	monitor := testsyscall.Notify(t, number, at, unix.EIO, nil)
 	defer monitor.Stop()
-	packages, err := loadPackages(directory, nil)
+	packages, err := loadPackages(directory, nil, nil)
 	if err == nil || packages != nil || !monitor.Hit() {
 		t.Fatal("filesystem failure returned installed packages", scenario, monitor.Calls(), err)
 	}

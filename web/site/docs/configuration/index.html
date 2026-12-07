@@ -587,6 +587,37 @@
                   >
                     <code
                       class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_SSH_HOST_KEY_APPROVAL</code
+                    >
+                    <span class="mt-1 block font-mono text-muted">true</span>
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Require approval of unknown or changed SSH fingerprints. Set
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                      >false</code
+                    >
+                    and restart to bypass verification for all runs, permitting server impersonation
+                    and credential exposure. Omitted or empty values require approval; other values
+                    must be
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                      >true</code
+                    >
+                    or
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                      >false</code
+                    >. Saved approvals remain unchanged.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
                       >PIPED_PLUGIN_DIRECTORY</code
                     >
                     <span class="mt-1 block font-mono text-muted"

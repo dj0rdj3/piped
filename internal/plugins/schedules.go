@@ -25,7 +25,7 @@ func (m *Manager) scheduleCall(ctx context.Context, call *invocation, method str
 		return store.PluginSchedule{}, store.ErrForbidden
 	}
 
-	return m.config.Store.SavePluginSchedule(ctx, call.actor, call.entry.optionsID(""), call.entry.SHA256, value, scheduleScopes(call.entry.Manifest.Capabilities))
+	return m.config.Store.SavePluginSchedule(ctx, call.actor, call.entry.optionsID(""), call.entry.approvalFingerprint(), value, scheduleScopes(call.entry.Manifest.Capabilities))
 }
 
 // StartScheduler must follow acquisition of the application's execution ownership.
@@ -79,7 +79,7 @@ func (m *Manager) runSchedules(now time.Time) {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(m.ctx, 15*time.Second)
-		actor, err := m.config.Store.ClaimPluginSchedule(ctx, p.optionsID(""), p.SHA256, now)
+		actor, err := m.config.Store.ClaimPluginSchedule(ctx, p.optionsID(""), p.approvalFingerprint(), now)
 		cancel()
 		if err != nil || actor.SchedulePlugin == "" {
 			continue

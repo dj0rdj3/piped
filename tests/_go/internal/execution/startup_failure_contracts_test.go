@@ -18,11 +18,11 @@ import (
 func TestExecutionStartupRejectsInvalidConfigurationBeforeOpeningStorage(t *testing.T) {
 	f := newFixture(t, "parallel", false)
 	for _, days := range []int{0, 36501} {
-		if engine, err := New(context.Background(), nil, f.vault, nil, days); engine != nil || !errors.Is(err, ErrInput) {
+		if engine, err := New(context.Background(), nil, f.vault, nil, days, false); engine != nil || !errors.Is(err, ErrInput) {
 			t.Fatal("invalid retention accepted", err)
 		}
 	}
-	if engine, err := New(context.Background(), nil, nil, nil, 7); engine != nil || !errors.Is(err, ErrInput) {
+	if engine, err := New(context.Background(), nil, nil, nil, 7, false); engine != nil || !errors.Is(err, ErrInput) {
 		t.Fatal("missing encryption accepted", err)
 	}
 }
@@ -65,7 +65,7 @@ func TestExecutionStartupFailurePreservesHistoryAndReleasesOwnership(t *testing.
 				}
 				defer inspection.Exec("DROP TRIGGER fixture_startup_failure")
 			}
-			failed, err := New(ctx, f.db, vault, slog.New(slog.NewTextHandler(io.Discard, nil)), 7)
+			failed, err := New(ctx, f.db, vault, slog.New(slog.NewTextHandler(io.Discard, nil)), 7, false)
 			if failed != nil {
 				failed.Close()
 			}

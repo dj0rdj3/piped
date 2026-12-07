@@ -426,7 +426,7 @@
                 class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
                 tabindex="0"
                 aria-label="bash example"
-              ><code id="download">sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta5/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"</code></pre>
+              ><code id="download">sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta6/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"</code></pre>
             </div>
             <p class="my-4 text-base leading-8 text-muted">
               Piped keeps its configuration and database in
@@ -465,7 +465,7 @@
                 class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
                 tabindex="0"
                 aria-label="bash example"
-              ><code id="initialize-command">curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta5/SHA256SUMS |
+              ><code id="initialize-command">curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta6/SHA256SUMS |
   sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
   sha256sum -c - &amp;&amp;
 sudo chmod 755 /usr/local/bin/piped &amp;&amp;
@@ -1117,8 +1117,8 @@ curl --fail --cacert /etc/ssl/certs/piped.crt https://piped.example.com/api/heal
               and leave the schedule paused.
             </li>
             <li>
-              Start the job. Check the SSH host-key fingerprint through a trusted channel before
-              approving it, then review the output.
+              Start the job. With the default host-key policy, check the SSH fingerprint through a
+              trusted channel before approving it, then review the output.
             </li>
           </ul>
           <p class="my-4 text-base leading-8 text-muted">
@@ -1171,6 +1171,32 @@ curl --fail --cacert /etc/ssl/certs/piped.crt https://piped.example.com/api/heal
           <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">
             Upgrades and troubleshooting
           </h2>
+          <p class="mt-5 text-sm leading-7 text-muted">
+            Release builds show <strong class="text-[#eef1e9]">Update available</strong> above the
+            navigation links. The update includes already installed official plugins. Open it to
+            install an official release and follow verification, restart, and readiness. Restarting
+            interrupts running jobs. Stable installations stay on stable releases; beta
+            installations can advance to newer prereleases or stable releases. Source builds do not
+            replace themselves.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            Native updates use the existing executable's integrated supervisor and require a
+            dedicated executable directory writable by the service account. Docker updates use
+            updater mode from the same image in a companion container; only that mode receives the
+            Docker socket. The application retains its non-root isolation. Follow the
+            <a
+              href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md#integrated-updates"
+              class="text-accent underline underline-offset-4 hover:text-white"
+              >integrated update setup and recovery instructions</a
+            >.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            Downloads are verified before downtime, and a replacement that fails readiness is rolled
+            back. The previous native binary remains available through recovery, including a
+            repeated interruption. Configuration, keys, data, and container settings are preserved.
+            Releases that change the database schema require a verified backup and a manual upgrade
+            because restoring only an executable cannot undo a migration.
+          </p>
           <ul
             class="my-5 list-disc space-y-3 pl-5 text-base leading-8 text-muted marker:text-accent"
           >

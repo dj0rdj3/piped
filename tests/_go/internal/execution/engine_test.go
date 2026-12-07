@@ -79,7 +79,7 @@ func newFixtureWithDatabase(t *testing.T, mode string, stop bool, configuration 
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine, err := New(ctx, db, vault, slog.New(slog.NewTextHandler(io.Discard, nil)), 7)
+	engine, err := New(ctx, db, vault, slog.New(slog.NewTextHandler(io.Discard, nil)), 7, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -522,7 +522,7 @@ func TestInterruptedRunRecoveryAndCompletedFixtureDeletion(t *testing.T) {
 		t.Fatalf("removed active execution: %v", err)
 	}
 	f.engine.Close()
-	restarted, err := New(ctx, f.db, f.vault, nil, 7)
+	restarted, err := New(ctx, f.db, f.vault, nil, 7, false)
 	if err != nil {
 		t.Fatal(err)
 	}

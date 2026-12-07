@@ -159,7 +159,7 @@ func TestKilledOwnershipSessionFencesAdmissionBeforeHeartbeat(t *testing.T) {
 	if runs := schedulerRuns(t, f); len(runs) != 1 {
 		t.Fatal("stale admission left another run", len(runs))
 	}
-	replacement, err := New(context.Background(), f.db, f.vault, nil, 7)
+	replacement, err := New(context.Background(), f.db, f.vault, nil, 7, false)
 	if err != nil {
 		t.Fatal("replacement could not acquire released SQL ownership", err)
 	}
@@ -195,7 +195,7 @@ func TestCompressionDeadlineRecoversWithHealthyOwnershipConnection(t *testing.T)
 	f := newFixtureWithDatabase(t, "parallel", false, store.Config{Driver: driver, DSN: proxyDSN})
 	var logs persistenceLogs
 	f.engine.Close()
-	engine, err := New(context.Background(), f.db, f.vault, slog.New(slog.NewTextHandler(&logs, nil)), 7)
+	engine, err := New(context.Background(), f.db, f.vault, slog.New(slog.NewTextHandler(&logs, nil)), 7, false)
 	if err != nil {
 		t.Fatal(err)
 	}

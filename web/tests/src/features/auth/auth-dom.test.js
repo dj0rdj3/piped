@@ -27,9 +27,9 @@ test('sign-in renders errors, disables pending submissions, and clears credentia
   await submit(view.element.querySelector('form'));
   assert.equal(view.element.querySelector('#username').disabled, true);
   assert.match(view.element.textContent, /Signing in/);
-  pending.resolve({ user: { id: 1, username: 'fixture' }, development: false });
+  pending.resolve({ user: { id: 1, username: 'fixture' }, development: false, updates: true });
   await settle();
-  assert.deepEqual(view.events, [['authenticated', { id: 1, username: 'fixture' }, false]]);
+  assert.deepEqual(view.events, [['authenticated', { id: 1, username: 'fixture' }, false, true]]);
   assert.equal(request.mock.calls[1][1].body.password, 'replacement-password');
   assert.equal(view.element.querySelector('#password').value, '');
 });

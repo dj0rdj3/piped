@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -44,7 +45,7 @@ func startupConfiguration(t *testing.T) string {
 }
 
 func TestStartupFailuresReturnCauseAndReleaseAcquiredResources(t *testing.T) {
-	for _, stage := range []string{"database", "assets", "credentials", "hosts", "jobs", "notifications", "plugins", "executions", "handler"} {
+	for _, stage := range []string{"database", "assets", "credentials", "hosts", "jobs", "notifications", "official plugins", "plugins", "executions", "handler"} {
 		t.Run(stage, func(t *testing.T) {
 			address := startupConfiguration(t)
 			startup := defaultStartup()
@@ -71,10 +72,12 @@ func TestStartupFailuresReturnCauseAndReleaseAcquiredResources(t *testing.T) {
 				startup.notifications = func(context.Context, *store.Store, *secrets.Vault) (*notifications.Service, error) {
 					return nil, failure
 				}
+			case "official plugins":
+				startup.pluginUpdates = func(string, string) (map[string][]byte, error) { return nil, failure }
 			case "plugins":
 				startup.plugins = func(context.Context, plugins.Config) (*plugins.Manager, error) { return nil, failure }
 			case "executions":
-				startup.executions = func(context.Context, *store.Store, *secrets.Vault, *slog.Logger, int) (*execution.Engine, error) {
+				startup.executions = func(context.Context, *store.Store, *secrets.Vault, *slog.Logger, int, bool) (*execution.Engine, error) {
 					return nil, failure
 				}
 			case "handler":
@@ -103,9 +106,9 @@ func TestExecutionShutdownCancelsServerStartup(t *testing.T) {
 	startup := defaultStartup()
 	start := startup.executions
 	var engineContext context.Context
-	startup.executions = func(ctx context.Context, db *store.Store, vault *secrets.Vault, logger *slog.Logger, days int) (*execution.Engine, error) {
+	startup.executions = func(ctx context.Context, db *store.Store, vault *secrets.Vault, logger *slog.Logger, days int, skipApproval bool) (*execution.Engine, error) {
 		engineContext = ctx
-		engine, err := start(ctx, db, vault, logger, days)
+		engine, err := start(ctx, db, vault, logger, days, skipApproval)
 		if err == nil {
 			engine.Close()
 		}
@@ -146,6 +149,36 @@ func TestRegistrationRefusesNonTerminalAndUnavailableAccountLookup(t *testing.T)
 			}
 			if output.Len() != 0 {
 				t.Fatal("unavailable registration prompted for secrets")
+			}
+		})
+	}
+}
+
+func TestStartupUsesConfiguredSSHHostKeyApproval(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprint(enabled), func(t *testing.T) {
+			startupConfiguration(t)
+			file, err := os.OpenFile(os.Getenv("PIPED_ENV_FILE"), os.O_APPEND|os.O_WRONLY, 0600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = fmt.Fprintf(file, "PIPED_SSH_HOST_KEY_APPROVAL=%t\n", enabled)
+			closeErr := file.Close()
+			if err != nil || closeErr != nil {
+				t.Fatal(err, closeErr)
+			}
+			startup := defaultStartup()
+			stopped := errors.New("fixture stops after checking execution configuration")
+			called := false
+			startup.executions = func(_ context.Context, _ *store.Store, _ *secrets.Vault, _ *slog.Logger, _ int, skip bool) (*execution.Engine, error) {
+				called = true
+				if skip == enabled {
+					t.Error("startup did not propagate configured host-key policy")
+				}
+				return nil, stopped
+			}
+			if err := runWithStartup(nil, strings.NewReader(""), &bytes.Buffer{}, startup); !errors.Is(err, stopped) || !called {
+				t.Fatal("execution policy was not checked", err)
 			}
 		})
 	}

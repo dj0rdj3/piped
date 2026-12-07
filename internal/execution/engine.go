@@ -59,11 +59,12 @@ type Engine struct {
 	schedulerStarted    bool
 	scheduleMinute      int64
 	schedulePending     int // Guarded by mu; count overlapping batches, not just the newest minute.
+	skipHostKeyApproval bool
 	dialSSH             func(context.Context, string, string) (net.Conn, error)
 	runner              sshRunner
 }
 
-func New(ctx context.Context, db *store.Store, vault *secrets.Vault, logger *slog.Logger, retentionDays int) (*Engine, error) {
+func New(ctx context.Context, db *store.Store, vault *secrets.Vault, logger *slog.Logger, retentionDays int, skipHostKeyApproval bool) (*Engine, error) {
 	if vault == nil || retentionDays < 1 || retentionDays > 36500 {
 		return nil, ErrInput
 	}
@@ -125,6 +126,7 @@ func New(ctx context.Context, db *store.Store, vault *secrets.Vault, logger *slo
 		results:             db,
 		maintenance:         db,
 		vault:               vault,
+		skipHostKeyApproval: skipHostKeyApproval,
 		active:              map[string]*runController{},
 		archiveReady:        make(chan struct{}, 1),
 		maintenanceEstimate: store.ServerReclamationBudget,

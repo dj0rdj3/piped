@@ -138,6 +138,32 @@ func TestRegisterRequiresTerminal(t *testing.T) {
 	}
 }
 
+func TestIdlePasswordPromptWaitsForCancellationAndRestoresEcho(t *testing.T) {
+	_, slave := terminalPair(t)
+	original, err := unix.IoctlGetTermios(int(slave.Fd()), unix.TCGETS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 350*time.Millisecond)
+	defer cancel()
+	var output bytes.Buffer
+	prompt, err := newTerminalPrompter(ctx, slave, &output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := prompt.ReadLine("Password: ", true)
+	if !errors.Is(err, context.DeadlineExceeded) || value != "" {
+		t.Fatal("idle password input ended before caller cancellation", value, err)
+	}
+	restored, err := unix.IoctlGetTermios(int(slave.Fd()), unix.TCGETS)
+	if err != nil || *restored != *original {
+		t.Fatal("idle password cancellation did not restore terminal settings", restored, err)
+	}
+	if output.String() != "Password: \n" {
+		t.Fatal("idle password prompt emitted unexpected content", output.String())
+	}
+}
+
 type terminalOutputFailure struct{ close func() }
 
 func (w terminalOutputFailure) Write([]byte) (int, error) {

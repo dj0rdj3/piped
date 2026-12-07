@@ -35,6 +35,39 @@ The first release is v1.0.0-beta1 and must be marked as a prerelease.
 Require production integration-exclusion checks and fresh binary vulnerability scans
 before publishing. Use the built-in GITHUB_TOKEN with only contents/packages writes.
 
+Integrated updates support native Linux amd64/arm64 and Linux Docker installations.
+Use the existing Piped executable for supervision and Docker updater mode; do not
+introduce another updater binary. Show available releases above the navbar links,
+with an update modal that follows download, verification, restart and readiness.
+Require an authenticated browser session and same-origin mutation protections;
+personal/development keys cannot replace software. Only install newer official
+releases, keeping stable installations on stable releases. Beta installations may
+advance to newer prereleases or stable releases. Source/development builds do not
+self-update. Cache release checks and bound network requests and downloads.
+Verify binary SHA-256 checksums before stopping the server; pin Docker replacement
+to the pulled image ID. Preserve configuration, encryption keys, data, mounts,
+ports, networks, restart policy and container security settings. Keep the previous
+executable/container until readiness succeeds, recover interrupted replacements,
+and serialize updates. Recovery must retain its backup and remain repeatable after
+a second interruption. Close update admission before joining workers at shutdown.
+Bound native version-command metadata to 4096 bytes and validate the version and
+schema fingerprint consistently for binaries and images. Download and verify the matching official plugin bundle before
+stopping Piped. Update installed official plugins in the same operation, including
+rollback, while preserving their enabled state, configurations, secrets, files,
+schedules and notification subscriptions. Match official provenance by exact archive
+fingerprints from the running release bundle or verified update history, never by
+ID alone. Keep release-selected snapshots in the private data directory, retain
+the current and previous snapshots, and preserve the installed origin approval
+identity for delegated operations without expanding their scopes. Do not install
+missing plugins, enable disabled plugins or adopt third-party/modified packages.
+Third-party archives still require manual approval for every change.
+Refuse unattended schema changes because executable-only
+rollback cannot safely reverse a database migration. Those releases require a
+verified backup and a manual upgrade. Restarting interrupts running jobs; say so
+before the update. Keep Docker access in the integrated updater mode outside the
+application container, communicating over a private Unix socket. The application
+container must retain its existing non-root isolation without Docker access.
+
 Compatibility with old internal code or application versions is not required. Preserve
 supported compatibility features, including the database families, and existing data.
 
@@ -166,9 +199,14 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
   it never replays scripts. Do not claim exactly-once remote execution over SSH.
 - Join workers before releasing ownership or closing storage. Cancel remote work first,
   flush masking/output with a bounded persistence drain, and keep shutdown bounded.
-- Unknown/changed SSH host keys require explicit exact-fingerprint approval before
-  authentication. Scheduled runs wait too. Accepting trust requires hosts:write plus
-  runs:write; denial requires runs:write. Reconnect pins the approved key/endpoint.
+- By default, unknown/changed SSH host keys require explicit exact-fingerprint approval
+  before authentication. Scheduled runs wait too. Accepting trust requires hosts:write
+  plus runs:write; denial requires runs:write. Reconnect pins the approved key/endpoint.
+  `PIPED_SSH_HOST_KEY_APPROVAL=false` in the private .env explicitly bypasses SSH
+  host-key verification for all runs after restart, including changed keys. Default,
+  omitted and empty values require approval; reject values other than true/false.
+  Bypass does not save or replace approved keys. It permits server impersonation
+  and credential exposure; restoring true requires approval of untrusted keys again.
 - A job elevates only when both job and host enable sudo; root connects directly.
   Separate sudo authentication from script input, support passwordless sudo, preserve
   managed sudo argv behavior, and require no_new_privs/setpriv for non-root scripts.
@@ -299,8 +337,10 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
 - Support a versioned manifest/SDK, sandboxed WASI backends, predefined Vue-rendered
   controls and custom isolated elements, including both kinds in the same view.
 - Install reviewed local ZIP packages, with exact archive SHA-256 approvals in the
-  private .env. Plugin execution defaults off. The package directory defaults to
-  /var/lib/piped/plugins; a missing directory is empty when no packages are approved. Updates require a new approval;
+  private .env. Verified official replacements installed through the integrated
+  Piped updater inherit their installed origin approval; third-party updates still
+  require an exact new approval. Plugin execution defaults off. The package directory defaults to
+  /var/lib/piped/plugins; a missing directory is empty when no packages are approved. Other package updates require a new approval;
   installation/enablement changes take effect on restart. Do not add remote uploads
   or a marketplace. Fingerprints pin contents and grants, not author identity.
 - Keep custom JavaScript out of Piped's application page. Use opaque-origin frames,

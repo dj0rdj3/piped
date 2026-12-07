@@ -6,7 +6,8 @@ and custom isolated HTML/JavaScript views. Source examples live in
 [Proxmox](../bundled-plugins/proxmox/README.md). They use the regular SDK and sandbox
 and are disabled until separately packaged, installed, and approved. Plugins
 are installed by the deployment operator; browser uploads, registries and remote
-installation are not supported.
+installation are not supported. The integrated Piped updater also updates installed
+official plugins from the matching verified release bundle.
 
 ## Install and approve
 
@@ -27,7 +28,17 @@ Approve an exact archive using `id@sha256`, with comma-separated entries for mul
 plugins. `sha256sum inventory.piped-plugin` computes its fingerprint. The fingerprint
 pins code, capabilities, manifest and UI together; it is not an author signature.
 Review the manifest's capabilities and the package source before approving it.
-An update requires reviewing and approving the new fingerprint.
+Third-party and manually replaced archives require reviewing and approving the new
+fingerprint. An integrated Piped update verifies the official release bundle and
+selects its matching packages for already installed official archives. This
+includes rollback and preserves enabled state, configuration, encrypted secrets,
+private files, schedules and notification subscriptions. Missing plugins are not
+installed, and disabled plugins stay disabled. Original installed archives and
+`.env` approvals remain unchanged; verified replacements live in private
+`.piped-plugins-VERSION.json` snapshots under `PIPED_DATA_DIRECTORY`. Retain these
+snapshots with deployment backups. Official provenance requires an exact match to
+the running release bundle or previous verified update history; locally modified
+or unmatched older archives retain manual approval and installation rules.
 
 Restart Piped after installing, updating, enabling or disabling packages. Remove an
 approval to disable a plugin; remove its archive to uninstall it. An approved package

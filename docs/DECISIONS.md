@@ -2457,3 +2457,77 @@ image through the tag workflow, and deploy the matching documentation through
 Pages on the accompanying push to `main`. Preserve the user-requested omission
 of a new database compatibility matrix; the completed code, race, browser,
 artifact and documentation checks remain the release validation.
+
+## 2026-12-07 - Optional SSH host-key approval
+
+Add `PIPED_SSH_HOST_KEY_APPROVAL` to the private `.env` at the user's request.
+Default to `true`; omitted and empty values preserve explicit approval. Accept
+only lowercase `true` and `false` so malformed configuration fails startup.
+Setting `false` bypasses unknown and changed host-key checks for manual and
+scheduled runs after restart, accepting the risk of server impersonation and
+credential exposure. Bypassed connections leave saved approvals untouched, so
+restoring `true` resumes the existing trust policy without trusting bypassed keys.
+
+## 2026-12-07 - Integrated release updates
+
+Support popular Linux distributions through the existing CGO-free amd64/arm64
+executables and Linux Docker image. Keep version checks, native supervision and
+Docker updater mode in the same executable. The authenticated navigation modal
+follows progress and reconnects after restart; update requests select only a
+server-advertised official release. Do not expose replacement through bearer APIs.
+
+Stage and verify downloads before downtime, retain the previous installation,
+and commit only after readiness. Store recovery intent before replacement and
+serialize updater processes with a private socket and process lock. The native
+service account owns only its dedicated executable directory and existing data.
+For Docker, the same image runs updater mode beside the application, keeping
+Docker engine access outside the non-root application container. Recreate the
+selected container with its existing configuration and pinned pulled image ID.
+Do not promise executable-only rollback across database migrations: require a
+backed-up manual upgrade when the embedded migration fingerprint changes.
+
+## 2026-12-07 - Official plugins follow integrated Piped updates
+
+Include the matching checksummed official plugin bundle in the existing native
+and Docker update operation. Verify bounded tar/gzip contents, each package, its
+checksum and approval fingerprint before stopping the application. Match installed
+archives by known official fingerprints, never an ID alone. Preserve third-party
+approval rules, and never install missing packages or enable disabled ones.
+
+Use private version-selected snapshots outside the executable and image. Retaining
+the installed archive and origin approval avoids partial multi-file changes to
+`.env` and plugin archives; selecting the previous executable/container also
+selects its previous plugins. Keep the current and previous snapshots after a
+successful update. Preserve configuration, secrets, storage, delegated schedules
+and notification subscriptions. Official replacements inherit the origin approval
+identity, while every delegated operation still checks its original scopes and
+fresh authority. Unmatched legacy/local packages require a manual upgrade.
+
+## 2026-12-07 - Update lifecycle review and simplification
+
+Keep native recovery repeatable by restoring through a temporary hard link while
+retaining the backup until journal cleanup and readiness. Linux rename is a no-op
+for two names of the same inode, so remove the temporary link explicitly after
+replacement. Close update admission under the worker mutex before joining workers.
+
+Use one metadata validator for native and Docker releases, cap native preflight
+output at 4096 bytes, and share Docker readiness waiting between update and recovery.
+Hash previously validated plugin archives directly instead of parsing them again.
+Recognize retained official approval fingerprints only when they select the exact
+same verified replacement; ordinary and unrelated archives keep their exact pins.
+Ignore retired UI responses and keep the lost-acknowledgement reconciliation path.
+
+References: [Linux rename semantics](https://man7.org/linux/man-pages/man2/rename.2.html)
+and [Go HTTP server shutdown](https://pkg.go.dev/net/http#Server.Close).
+
+## 2026-12-07 - Beta6 release
+
+Publish the reviewed integrated updater, official plugin updates and optional SSH
+host-key approval setting as `v1.0.0-beta6`, using the exact commit message
+"self-updating". Update current installation links and their executable fixtures
+to beta6. Publish Linux binaries, checksums, the matching official plugin bundle
+and multi-platform beta image through the tag workflow. Deploy the matching
+website through Pages on the accompanying push to `main`. The completed full
+checks and coverage matrix remain valid for unchanged runtime code; rerun the
+affected documentation, installation-fixture and website checks for the release
+link changes.

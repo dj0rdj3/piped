@@ -23,6 +23,7 @@ import (
 	"piped/internal/plugins"
 	"piped/internal/secrets"
 	"piped/internal/store"
+	"piped/internal/update"
 )
 
 func main() {
@@ -44,6 +45,18 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 	if err != nil {
 		return err
 	}
+	if options.command == "version" {
+		schema, err := startup.schema()
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(output).Encode(update.Metadata{Version: update.Version, Schema: schema})
+	}
+	if options.command == "updater" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
+		defer stop()
+		return update.DockerUpdater(ctx, options.updateContainer, options.updateDirectory, options.updateStateDirectory, options.dockerSocket)
+	}
 	if options.command == "keygen" {
 		if err := secrets.GenerateEnv(options.envFile); err != nil {
 			return err
@@ -60,6 +73,16 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
 	defer stop()
+	if options.command == "healthcheck" {
+		return update.Healthcheck(ctx, configuration.ListenAddress, update.Version)
+	}
+	if options.command == "serve" && !httpserver.DevelopmentBuild && update.Version != "development" && os.Getenv("PIPED_UPDATE_CHILD") != "1" && os.Getenv("PIPED_CONTAINER") != "1" {
+		binary, err := startup.executable()
+		if err != nil {
+			return err
+		}
+		return startup.supervise(ctx, binary, configuration.DataDirectory, configuration.ListenAddress, args)
+	}
 	db, err := startup.database(ctx, store.Config{
 		Driver: configuration.DatabaseDriver, Path: configuration.DatabasePath, DSN: configuration.DatabaseDSN,
 	})
@@ -178,11 +201,16 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 		return err
 	}
 	cancelSetup()
+	officialUpdates, err := startup.pluginUpdates(configuration.DataDirectory, update.Version)
+	if err != nil {
+		return err
+	}
 	pluginManager, err := startup.plugins(ctx, plugins.Config{
 		Directory: configuration.PluginDirectory, Approvals: configuration.PluginApprovals,
 		DataDirectory: configuration.PluginDataDirectory, Store: db, Vault: configuration.Vault,
 		Authorize: db.Authorize, Dispatch: httpserver.PluginHostDispatcher(hostService),
-		Notify: notificationService.NotifyPlugin,
+		Notify:          notificationService.NotifyPlugin,
+		OfficialUpdates: officialUpdates,
 	})
 	if err != nil {
 		return err
@@ -193,7 +221,7 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 		return err
 	}
 	defer listener.Close()
-	engine, err := startup.executions(ctx, db, configuration.Vault, logger, configuration.LogRetentionDays)
+	engine, err := startup.executions(ctx, db, configuration.Vault, logger, configuration.LogRetentionDays, !configuration.SSHHostKeyApproval)
 	if err != nil {
 		return err
 	}
@@ -217,6 +245,7 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 		<-engineStopped
 	}()
 	handler, err := startup.handler(a, httpserver.Config{
+		Updates:        update.NewClient(configuration.DataDirectory, update.Version),
 		Plugins:        pluginManager,
 		Listen:         configuration.ListenAddress,
 		Origin:         configuration.PublicURL,

@@ -1,6 +1,95 @@
 // Contract oracles stay independent; before/after strings only locate injected faults.
 export const faultCases = [
   {
+    name: 'native-repeatable-recovery',
+    source: 'internal/update/native.go',
+    before: 'os.Link(n.previous, n.staged)',
+    after: 'os.Rename(n.previous, n.staged)',
+    package: './internal/update',
+    test: 'TestNativeRecoveryRetainsItsBackupAndCanBeRepeated',
+    oracle: 'REQUIREMENTS.md: interrupted recovery must retain its backup and remain repeatable',
+  },
+  {
+    name: 'update-shutdown-admission',
+    source: 'internal/update/agent.go',
+    before: 'a.closing || ctx.Err() != nil || a.busy',
+    after: 'a.busy',
+    package: './internal/update',
+    test: 'TestUpdaterRejectsCancelledAndClosedAdmission',
+    oracle:
+      'REQUIREMENTS.md: updater shutdown closes admission before joining privileged update workers',
+  },
+  {
+    name: 'update-metadata-bound',
+    source: 'internal/update/native.go',
+    before: 'if len(data) > 4096-o.buffer.Len() {',
+    after: 'if false && len(data) > 4096-o.buffer.Len() {',
+    package: './internal/update',
+    test: 'TestNativeMetadataOutputIsBoundedAndValidated',
+    oracle: 'REQUIREMENTS.md: native release metadata is limited to 4096 bytes before replacement',
+  },
+  {
+    name: 'official-approval-history',
+    source: 'internal/plugins/packages.go',
+    before:
+      'officialApproval := p.approvalSHA256 != "" && bytes.Equal(replacements[digest], replacements[original])',
+    after: 'officialApproval := false',
+    package: './internal/plugins',
+    test: 'TestKnownOfficialApprovalFollowsLaterUpdatesAndRollback',
+    oracle:
+      'REQUIREMENTS.md: a verified official approval must survive later updates and rollback without widening authority',
+  },
+  {
+    name: 'retired-update-response',
+    source: 'web/src/features/updates/UpdateNotice.vue',
+    before: 'if (stopped) {\n    return;\n  }\n  // A lost acknowledgement',
+    after: 'if (false && stopped) {\n    return;\n  }\n  // A lost acknowledgement',
+    file: 'tests/src/features/updates/updates.test.js',
+    test: 'late update acknowledgements cannot change retired state or restart polling',
+    oracle:
+      'REQUIREMENTS.md: late responses remain isolated after the authenticated component is retired',
+  },
+  {
+    name: 'official-plugin-approval-continuity',
+    source: 'internal/plugins/packages.go',
+    before: 'p.approvalSHA256 = digest',
+    after: 'p.approvalSHA256 = p.SHA256',
+    package: './internal/plugins',
+    test: 'TestOfficialUpdateAndRollbackPreserveConfigurationsSecretsStorageAndSchedules',
+    oracle:
+      'REQUIREMENTS.md: verified official updates and rollback preserve existing delegated schedules and notification subscriptions',
+  },
+  {
+    name: 'official-plugin-bundle-integrity',
+    source: 'internal/update/plugins.go',
+    before: 'p.SHA256 != digest || checksums[id+".piped-plugin"] != digest',
+    after: 'false && p.SHA256 != digest || false && checksums[id+".piped-plugin"] != digest',
+    package: './internal/update',
+    test: 'TestOfficialBundleRejectsCorruptionTraversalAndMismatchedFingerprints',
+    oracle:
+      'REQUIREMENTS.md: an official plugin archive must match both release bundle fingerprints before activation',
+  },
+  {
+    name: 'update-checksum',
+    source: 'internal/update/release.go',
+    before: 'if hex.EncodeToString(actual[:]) != expected {',
+    after: 'if false && hex.EncodeToString(actual[:]) != expected {',
+    package: './internal/update',
+    test: 'TestAssetVerification',
+    oracle:
+      'REQUIREMENTS.md: an official binary must match its release SHA-256 checksum before replacement',
+  },
+  {
+    name: 'update-schema-rollback',
+    source: 'internal/update/native.go',
+    before: 'if metadata.Schema != current.Schema {',
+    after: 'if false && metadata.Schema != current.Schema {',
+    package: './internal/update',
+    test: 'TestNativePreparationRejectsUnsafeOrIncompatibleCandidates',
+    oracle:
+      'REQUIREMENTS.md: refuse unattended schema changes that cannot safely restore the previous executable',
+  },
+  {
     name: 'plugin-tls-default-isolation',
     source: 'internal/plugins/http.go',
     before: 'client := m.httpClient',

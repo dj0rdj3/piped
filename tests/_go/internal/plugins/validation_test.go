@@ -175,22 +175,22 @@ func TestPackageDirectoryRejectsAliasesDuplicatesAndCatalogOverflow(t *testing.T
 					}
 				}
 			}
-			if _, err := loadPackages(directory, nil); err == nil {
+			if _, err := loadPackages(directory, nil, nil); err == nil {
 				t.Fatal("unsafe package directory accepted")
 			}
 		})
 	}
 	missing := filepath.Join(t.TempDir(), "missing")
-	if packages, err := loadPackages(missing, nil); err != nil || len(packages) != 0 {
+	if packages, err := loadPackages(missing, nil, nil); err != nil || len(packages) != 0 {
 		t.Fatal("a fresh installation without plugins could not start", err)
 	}
 	if _, err := os.Stat(missing); !os.IsNotExist(err) {
 		t.Fatal("listing plugins unexpectedly created the directory")
 	}
-	if _, err := loadPackages(missing, map[string]string{"fixture": strings.Repeat("a", 64)}); err == nil {
+	if _, err := loadPackages(missing, map[string]string{"fixture": strings.Repeat("a", 64)}, nil); err == nil {
 		t.Fatal("a missing approved package directory was accepted")
 	}
-	if _, err := loadPackages("", map[string]string{"fixture": strings.Repeat("a", 64)}); err == nil {
+	if _, err := loadPackages("", map[string]string{"fixture": strings.Repeat("a", 64)}, nil); err == nil {
 		t.Fatal("approval without a package directory accepted")
 	}
 }

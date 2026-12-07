@@ -83,14 +83,14 @@ func TestPackageLoadingIgnoresUnrelatedFilesAndSortsIndependentOfFilenames(t *te
 			t.Fatal(err)
 		}
 	}
-	packages, err := loadPackages(directory, nil)
+	packages, err := loadPackages(directory, nil, nil)
 	if err != nil || len(packages) != 2 || packages[0].Manifest.ID != "alpha" || packages[1].Manifest.ID != "zeta" {
 		t.Fatal("unstable package ordering", packages, err)
 	}
 	if err := os.WriteFile(filepath.Join(directory, "bad.piped-plugin"), []byte("corrupt ZIP"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadPackages(directory, nil); err == nil {
+	if _, err := loadPackages(directory, nil, nil); err == nil {
 		t.Fatal("invalid installed archive accepted")
 	}
 	if manager, err := New(context.Background(), Config{Directory: directory}); manager != nil || err == nil {

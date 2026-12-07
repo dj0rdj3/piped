@@ -432,10 +432,30 @@
         >
           <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Host key verification</h2>
           <p class="my-4 text-base leading-8 text-muted">
-            Piped pauses a run before authentication when it sees an unknown or changed SSH host
-            key. Compare the displayed fingerprint with one obtained through a trusted channel.
-            Approve it only if it matches, or deny the connection. Scheduled jobs also wait for
-            approval.
+            By default, Piped pauses a run before authentication when it sees an unknown or changed
+            SSH host key. Compare the displayed fingerprint with one obtained through a trusted
+            channel. Approve it only if it matches, or deny the connection. Scheduled jobs also wait
+            for approval.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Set
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_SSH_HOST_KEY_APPROVAL=false</code
+            >
+            in the private
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >.env</code
+            >
+            and restart Piped to skip verification for manual and scheduled runs, including changed
+            keys. This permits server impersonation and credential exposure. The default is
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >true</code
+            >; omitted or empty values also require approval. Bypassed connections do not save
+            approvals. Restore
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >true</code
+            >
+            and restart to resume verification.
           </p>
           <aside class="my-8 rounded-r-lg border-l-2 border-accent bg-accent/5 px-6 py-5">
             <p class="font-semibold text-white">Changed host keys</p>

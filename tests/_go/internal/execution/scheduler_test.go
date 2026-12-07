@@ -229,7 +229,7 @@ func TestSchedulerDoesNotCatchUpAfterDelayOrRestart(t *testing.T) {
 	}
 	finished(t, f, runs[0].ID)
 	f.engine.Close()
-	restarted, err := New(context.Background(), f.db, f.vault, nil, 7)
+	restarted, err := New(context.Background(), f.db, f.vault, nil, 7, false)
 	if err != nil {
 		t.Fatal(err)
 	}

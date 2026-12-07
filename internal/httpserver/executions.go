@@ -8,6 +8,7 @@ import (
 	"piped/internal/execution"
 	"piped/internal/httpserver/response"
 	"piped/internal/store"
+	"piped/internal/update"
 )
 
 // Execution transports receive only commands and public views, never the
@@ -134,7 +135,7 @@ func (s *Server) readiness(w http.ResponseWriter, _ *http.Request) {
 		response.JSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
 		return
 	}
-	response.JSON(w, http.StatusOK, map[string]string{"status": "ready"})
+	response.JSON(w, http.StatusOK, map[string]string{"status": "ready", "version": update.Version})
 }
 
 func (s *Server) runtimeStatus(w http.ResponseWriter, r *http.Request, actor store.Actor) error {

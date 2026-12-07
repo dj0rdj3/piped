@@ -70,7 +70,7 @@ func TestFailedSQLiteStartupConversionPreservesAllExistingData(t *testing.T) {
 	before := snapshotSQLiteTables(t, inspection)
 	readOnlyReclaimerPath.Store(&f.databasePath)
 	defer readOnlyReclaimerPath.Store(nil)
-	failed, err := New(ctx, f.db, f.vault, slog.New(slog.NewTextHandler(io.Discard, nil)), 7)
+	failed, err := New(ctx, f.db, f.vault, slog.New(slog.NewTextHandler(io.Discard, nil)), 7, false)
 	if failed != nil {
 		failed.Close()
 		t.Fatal("startup succeeded despite forced conversion failure")

@@ -91,10 +91,10 @@ test('sign-in guards duplicate submissions and clears the password on success an
   await fixture.state.submit();
   assert.equal(pending.length, 1);
   assert.equal(pending[0].path, '/auth/login');
-  pending[0].resolve({ user: currentUser, development: true });
+  pending[0].resolve({ user: currentUser, development: true, updates: false });
   await saved;
   assert.equal(fixture.state.password, '');
-  assert.deepEqual(fixture.events, [['authenticated', currentUser, true]]);
+  assert.deepEqual(fixture.events, [['authenticated', currentUser, true, false]]);
   fixture.state.password = 'rejected-password';
   const failed = fixture.state.submit();
   pending[1].reject(new Error('Sign-in failed.'));

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 
 	"piped/internal/auth"
 	"piped/internal/credentials"
@@ -16,12 +17,16 @@ import (
 	"piped/internal/plugins"
 	"piped/internal/secrets"
 	"piped/internal/store"
+	"piped/internal/update"
 	"piped/web"
 )
 
 // Startup owns resource acquisition and cleanup. Constructor dependencies are
 // private so failure tests can check cleanup without process-wide replacements.
 type startupDependencies struct {
+	schema        func() (string, error)
+	executable    func() (string, error)
+	supervise     func(context.Context, string, string, string, []string) error
 	database      func(context.Context, store.Config) (*store.Store, error)
 	assets        func() (fs.FS, error)
 	credentials   func(context.Context, *store.Store, *secrets.Vault) (*credentials.Service, error)
@@ -29,12 +34,16 @@ type startupDependencies struct {
 	jobs          func(context.Context, *store.Store, *secrets.Vault) (*jobs.Service, error)
 	notifications func(context.Context, *store.Store, *secrets.Vault) (*notifications.Service, error)
 	plugins       func(context.Context, plugins.Config) (*plugins.Manager, error)
-	executions    func(context.Context, *store.Store, *secrets.Vault, *slog.Logger, int) (*execution.Engine, error)
+	pluginUpdates func(string, string) (map[string][]byte, error)
+	executions    func(context.Context, *store.Store, *secrets.Vault, *slog.Logger, int, bool) (*execution.Engine, error)
 	handler       func(*auth.Service, httpserver.Config) (http.Handler, error)
 }
 
 func defaultStartup() startupDependencies {
 	return startupDependencies{
+		schema:        store.SchemaFingerprint,
+		executable:    os.Executable,
+		supervise:     update.Supervise,
 		database:      store.OpenDatabase,
 		assets:        web.Assets,
 		credentials:   credentials.New,
@@ -42,6 +51,7 @@ func defaultStartup() startupDependencies {
 		jobs:          jobs.New,
 		notifications: notifications.New,
 		plugins:       plugins.New,
+		pluginUpdates: update.OfficialPluginUpdates,
 		executions:    execution.New,
 		handler:       httpserver.New,
 	}

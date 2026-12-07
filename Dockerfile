@@ -29,10 +29,14 @@ COPY --from=frontend /src/web/dist/ ./web/dist/
 ARG TARGETOS
 ARG TARGETARCH
 ARG TARGETVARIANT
+ARG PIPED_VERSION=development
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" \
-    go build -buildvcs=false -trimpath -o /out/piped ./cmd/piped
+    go build -buildvcs=false -trimpath -ldflags "-X piped/internal/update.Version=$PIPED_VERSION" -o /out/piped ./cmd/piped
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go run -ldflags "-X piped/internal/update.Version=$PIPED_VERSION" ./cmd/piped version > /out/piped-version.json
 RUN mkdir -p /runtime/var/lib/piped /runtime/tmp \
     && chown -R 10001:10001 /runtime/var/lib/piped \
     && chmod 0700 /runtime/var/lib/piped \
@@ -88,6 +92,9 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 COPY --from=build /usr/share/zoneinfo/ /usr/share/zoneinfo/
 COPY --from=build /runtime/ /
 COPY --from=verified /out/piped /usr/local/bin/piped
+COPY --from=build /out/piped-version.json /.piped-version.json
+ENV PIPED_CONTAINER=1
+HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=3 CMD ["/usr/local/bin/piped", "healthcheck"]
 WORKDIR /var/lib/piped
 USER 10001:10001
 EXPOSE 8080

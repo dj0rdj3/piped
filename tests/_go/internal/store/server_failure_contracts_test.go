@@ -258,6 +258,45 @@ func TestClosedOwnerCannotClaimAnotherGeneration(t *testing.T) {
 	}
 }
 
+func TestOwnershipProbeFailureCannotPublishANewGeneration(t *testing.T) {
+	for _, dialect := range []string{"postgres", "mysql", "mariadb"} {
+		t.Run(dialect, func(t *testing.T) {
+			probeReached := false
+			p := &protocolFixture{
+				response: func(query string) []driver.Value {
+					if strings.Contains(query, "SELECT token FROM execution_ownership") {
+						return []driver.Value{""}
+					}
+					return []driver.Value{int64(1)}
+				},
+				failure: func(query string) error {
+					if strings.Contains(query, "pg_locks") || strings.Contains(query, "IS_USED_LOCK") {
+						probeReached = true
+						return errInjectedStorage
+					}
+					return nil
+				},
+			}
+			owner, err := protocolStore(t, dialect, p).AcquireExecutionOwner(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer owner.Close()
+			if _, err := owner.Claim(context.Background()); !errors.Is(err, errInjectedStorage) {
+				t.Fatal("ownership probe failure was not propagated", err)
+			}
+			if !probeReached || owner.claimed.Load() || !slices.Contains(p.calls, "rollback") {
+				t.Fatal("unverified ownership did not roll back its claim", p.calls)
+			}
+			for _, query := range p.calls {
+				if query == "commit" || strings.HasPrefix(query, "UPDATE execution_ownership") {
+					t.Fatal("failed ownership probe published a new generation", query)
+				}
+			}
+		})
+	}
+}
+
 func TestInvalidOwnershipLocationIsRejected(t *testing.T) {
 	db := openTest(t)
 	if db.db.dialect != "sqlite" {

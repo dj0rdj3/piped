@@ -14,19 +14,23 @@ import (
 )
 
 type cliOptions struct {
-	command       string
-	envFile       string
-	database      string
-	listen        string
-	publicURL     string
-	development   bool
-	username      string
-	passwordStdin bool
-	keyName       string
-	keyScopes     string
-	keyLifetime   time.Duration
-	keyJSON       bool
-	keyRevoke     string
+	command              string
+	envFile              string
+	database             string
+	listen               string
+	publicURL            string
+	development          bool
+	username             string
+	passwordStdin        bool
+	keyName              string
+	keyScopes            string
+	keyLifetime          time.Duration
+	keyJSON              bool
+	keyRevoke            string
+	updateContainer      string
+	updateDirectory      string
+	updateStateDirectory string
+	dockerSocket         string
 }
 
 func parseOptions(args []string, output io.Writer) (cliOptions, error) {
@@ -38,7 +42,7 @@ func parseOptions(args []string, output io.Writer) (cliOptions, error) {
 		options.command, args = args[0], args[1:]
 	}
 	switch options.command {
-	case "serve", "register", "keygen":
+	case "serve", "register", "keygen", "version", "healthcheck", "updater":
 	case "init-admin", "api-key":
 		if !httpserver.DevelopmentBuild {
 			return options, errors.New("this setup command is available only in piped-dev")
@@ -49,6 +53,12 @@ func parseOptions(args []string, output io.Writer) (cliOptions, error) {
 
 	flags := flag.NewFlagSet(options.command, flag.ContinueOnError)
 	flags.SetOutput(output)
+	if options.command == "updater" {
+		flags.StringVar(&options.updateContainer, "container", "piped", "Piped container to update")
+		flags.StringVar(&options.updateDirectory, "directory", "/var/lib/piped", "Piped's shared private data directory")
+		flags.StringVar(&options.updateStateDirectory, "state-directory", "/tmp/piped-updater", "private updater recovery directory outside the application's mounts")
+		flags.StringVar(&options.dockerSocket, "docker-socket", "/var/run/docker.sock", "local Docker Engine socket")
+	}
 	flags.Usage = func() {
 		binary := "piped"
 		if httpserver.DevelopmentBuild {

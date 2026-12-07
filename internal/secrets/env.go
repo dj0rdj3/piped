@@ -30,6 +30,7 @@ type Configuration struct {
 	ListenAddress       string
 	PublicURL           string
 	LogRetentionDays    int
+	SSHHostKeyApproval  bool
 	TrustedProxies      []netip.Prefix
 }
 
@@ -62,6 +63,7 @@ func loadSettings(path string, files configurationFiles) (*Configuration, error)
 		ListenAddress:       "127.0.0.1:8080",
 		PublicURL:           "http://127.0.0.1:8080",
 		LogRetentionDays:    7,
+		SSHHostKeyApproval:  true,
 		TrustedProxies:      []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
 	}
 	info, err := files.Lstat(path)
@@ -163,6 +165,15 @@ func loadSettings(path string, files configurationFiles) (*Configuration, error)
 				}
 				configuration.LogRetentionDays = parsed
 			}
+		case "PIPED_SSH_HOST_KEY_APPROVAL":
+			switch string(value) {
+			case "", "true":
+				configuration.SSHHostKeyApproval = true
+			case "false":
+				configuration.SSHHostKeyApproval = false
+			default:
+				return nil, errors.New("PIPED_SSH_HOST_KEY_APPROVAL must be true or false")
+			}
 		case "PIPED_PLUGIN_DATA_DIRECTORY":
 			configuration.PluginDataDirectory = string(value)
 		case "PIPED_PLUGIN_DIRECTORY":
@@ -246,6 +257,7 @@ func generateEnv(path string, files configurationFiles) error {
 		"PIPED_PUBLIC_URL=http://127.0.0.1:8080\n" +
 		"PIPED_TRUSTED_PROXIES=127.0.0.0/8\n" +
 		"PIPED_LOG_RETENTION_DAYS=7\n" +
+		"PIPED_SSH_HOST_KEY_APPROVAL=true\n" +
 		"PIPED_PLUGIN_DATA_DIRECTORY=/var/lib/piped/plugin-data\n" +
 		"PIPED_PLUGIN_DIRECTORY=/var/lib/piped/plugins\n" +
 		"PIPED_PLUGIN_APPROVALS=\n")

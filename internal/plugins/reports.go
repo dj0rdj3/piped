@@ -68,7 +68,7 @@ func (m *Manager) reportCall(ctx context.Context, call *invocation, method strin
 	if err := m.authorizeStorage(ctx, call, true); err != nil {
 		return nil, err
 	}
-	return m.config.Store.SavePluginReport(ctx, call.actor, call.entry.optionsID(value.Action), call.entry.SHA256, value)
+	return m.config.Store.SavePluginReport(ctx, call.actor, call.entry.optionsID(value.Action), call.entry.approvalFingerprint(), value)
 }
 
 func (m *Manager) completeReport(e *entry, action, attempt string, target *store.NotificationTarget, failed, interrupted bool, labels notificationContext) error {

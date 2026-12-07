@@ -27,6 +27,7 @@ type Package struct {
 	Enabled              bool     `json:"enabled"`
 	State                string   `json:"state"`
 	files                map[string][]byte
+	approvalSHA256       string
 }
 
 // Inspect validates package structure without executing code. The returned
@@ -125,7 +126,7 @@ func readPackage(data []byte) (*Package, error) {
 	return p, nil
 }
 
-func loadPackages(directory string, approved map[string]string) ([]*Package, error) {
+func loadPackages(directory string, approved map[string]string, replacements map[string][]byte) ([]*Package, error) {
 	if directory == "" {
 		if len(approved) != 0 {
 			return nil, errors.New("plugin approvals require PIPED_PLUGIN_DIRECTORY")
@@ -179,15 +180,28 @@ func loadPackages(directory string, approved map[string]string) ([]*Package, err
 		if err != nil {
 			return nil, fmt.Errorf("plugin archive %q: %w", entry.Name(), err)
 		}
+		original := p.SHA256
+		if replacement := replacements[original]; replacement != nil {
+			updated, err := readPackage(replacement)
+			if err != nil || updated.Manifest.ID != p.Manifest.ID {
+				return nil, errors.New("official plugin replacement does not match the installed package")
+			}
+			updated.approvalSHA256 = original
+			p = updated
+		}
 		if ids[p.Manifest.ID] {
 			return nil, errors.New("duplicate plugin ID")
 		}
 		ids[p.Manifest.ID] = true
 		if digest := approved[p.Manifest.ID]; digest != "" {
-			if digest != p.SHA256 {
+			officialApproval := p.approvalSHA256 != "" && bytes.Equal(replacements[digest], replacements[original])
+			if digest != original && digest != p.SHA256 && !officialApproval {
 				return nil, fmt.Errorf("plugin %q does not match its approved SHA-256", p.Manifest.ID)
 			}
 			p.Enabled, p.State = true, "enabled"
+			if p.approvalSHA256 != "" {
+				p.approvalSHA256 = digest
+			}
 		}
 		packages = append(packages, p)
 	}
@@ -198,6 +212,16 @@ func loadPackages(directory string, approved map[string]string) ([]*Package, err
 	}
 	slices.SortFunc(packages, func(a, b *Package) int { return strings.Compare(a.Manifest.ID, b.Manifest.ID) })
 	return packages, nil
+}
+
+// Official replacements retain the installed archive's approval identity, so
+// existing schedules and notification subscriptions survive update and rollback. Ordinary
+// packages still require the exact currently approved archive fingerprint.
+func (p *Package) approvalFingerprint() string {
+	if p.approvalSHA256 != "" {
+		return p.approvalSHA256
+	}
+	return p.SHA256
 }
 
 // id identifies private runtime state without changing the approved manifest.

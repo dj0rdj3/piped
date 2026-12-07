@@ -27,13 +27,13 @@ for builds/Docker commands and [API.md](../API.md) for integration contracts.
 Download the latest Linux beta release (x86_64 or ARM64):
 
 ```bash
-sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta5/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
+sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta6/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
 ```
 
 Verify the download, then prepare the data directory and start Piped:
 
 ```bash
-curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta5/SHA256SUMS |
+curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta6/SHA256SUMS |
   sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
   sha256sum -c - &&
 sudo chmod 755 /usr/local/bin/piped &&
@@ -46,7 +46,7 @@ piped
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in. Piped uses
 `/var/lib/piped/.env` and `/var/lib/piped/piped.db`, regardless of the working
 directory. For an existing installation, skip `keygen` and `register`.
-The binary and checksum links use the same beta release tag, `v1.0.0-beta5`.
+The binary and checksum links use the same beta release tag, `v1.0.0-beta6`.
 
 To use another configuration file, set `PIPED_ENV_FILE` before running any command:
 
@@ -66,6 +66,12 @@ connections to `http://127.0.0.1:8080`. Keep the backend listener private.
 [Nginx with a self-signed certificate](#nginx-with-a-self-signed-certificate) provides
 a complete example for binary and Docker installations.
 [.env.example](../.env.example) lists supported settings.
+
+Set `PIPED_SSH_HOST_KEY_APPROVAL=false` in the private `.env` and restart Piped
+to skip SSH fingerprint approval for manual and scheduled runs, including changed
+keys. This permits server impersonation and credential exposure. The default is
+`true`; omitted or empty values also require approval. Bypassed connections do
+not save approvals. Restore `true` and restart to resume verification.
 
 ## Docker installation
 
@@ -301,6 +307,83 @@ set `Environment=PIPED_ENV_FILE=/path/to/.env`, and give the `piped` account acc
 to the configuration and data. Docker's `--restart unless-stopped` handles container
 restarts when Docker starts.
 
+## Integrated updates
+
+Release builds check for newer official releases after sign-in. Stable releases
+stay on the stable channel; prereleases can advance to newer prereleases or stable
+releases. Open **Update available** at the top of the navigation, then **Update**.
+The modal follows verification, restart, readiness and recovery. It can be closed
+and reopened while the update continues. Reload the page when the update succeeds.
+Restarting interrupts running jobs; finish important work first.
+
+The same update downloads and verifies the matching official plugin bundle.
+Already installed official plugins follow the selected Piped version, including
+rollback, with their enabled state, settings, secrets, files, schedules and
+notification subscriptions retained. Missing plugins are not installed and disabled
+plugins stay disabled. Third-party and locally modified archives keep their manual
+approval rules. Official provenance must match the running release bundle or
+previous verified update history. Unmatched older archives need a manual upgrade.
+Verified replacements use private `.piped-plugins-VERSION.json` snapshots under
+`PIPED_DATA_DIRECTORY`; keep the current and previous snapshots with backups. The
+installed archives and `.env` approvals are not rewritten.
+
+Everything is included in `piped`. Native release builds supervise their server
+process automatically. One-click replacement requires an installation directory
+writable by the service account. For the systemd service above, stop Piped, move
+only the executable into a dedicated directory, and preserve its command path:
+
+```bash
+sudo systemctl stop piped
+sudo install -d -m 755 -o piped -g piped /opt/piped
+sudo install -m 755 -o piped -g piped /usr/local/bin/piped /opt/piped/piped
+sudo ln -sfn /opt/piped/piped /usr/local/bin/piped
+sudo systemctl start piped
+```
+
+Keep this directory dedicated to Piped. The configuration and database stay at
+their existing paths. Foreground installations use the same ownership rule with
+their own account. Read-only/package-managed installations retain notifications
+but must be upgraded by their package/deployment manager. Development/source
+builds never replace themselves.
+
+For Docker, run updater mode from the **same image** in a companion container.
+Use the application's UID/GID and shared data directory. For the installation
+commands above:
+
+```bash
+docker run -d --name piped-updater --restart unless-stopped \
+  --no-healthcheck \
+  --user "$(id -u):$(id -g)" \
+  --group-add "$(stat -c %g /var/run/docker.sock)" \
+  --cap-drop ALL --security-opt no-new-privileges=true \
+  -v /var/lib/piped:/var/lib/piped \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/dj0rdj3/piped:beta updater --container piped
+```
+
+Only updater mode receives Docker access, which grants control of the engine.
+The application container must not mount the Docker socket. For rootless Docker,
+mount its local socket at `/var/run/docker.sock` instead. Keep the companion image
+current when updating deployment configuration, after any update has finished.
+Recovery state stays in the companion's private `/tmp/piped-updater` directory
+across ordinary container restarts. To preserve it across companion replacement,
+bind a separate private host directory there; never mount it into the application.
+Use `--state-directory` for another private path. Compose/Swarm/Kubernetes-managed
+deployments should use their own deployment manager instead of this mode, so its
+desired state cannot overwrite a UI update. The configured application container
+must be persistent (`--rm` is unsupported).
+
+Downloads and metadata must pass verification before the running installation is
+stopped. An interrupted replacement is recovered on the next supervisor/updater
+start; a candidate that fails readiness is replaced with the previous version.
+The previous native executable is retained as `piped.previous` beside the installed
+file, including after rollback, so recovery can be repeated after an interruption.
+Keep the application container's Piped healthcheck enabled for update and recovery
+readiness checks. Configuration, encryption keys and database files are never replaced by the
+updater. Releases that change the database schema require a manual upgrade with
+a verified backup, because restoring just an executable cannot undo migrations.
+Use `journalctl -u piped` or `docker logs piped-updater` for failure diagnostics.
+
 ## Back up and restore
 
 Back up the database and separately back up its matching private .env encryption key.
@@ -341,8 +424,8 @@ controlled SSH job. Never initialize a fresh key over an existing deployment.
   Preserve the private configuration and records; use disposable fixtures for faults.
 - API deadlines return retryable errors without invalidating valid sessions/keys.
   Verify connectivity before replacing credentials. Respect Retry-After and versions.
-- SSH requires approved host keys and the documented remote tools. Verify fingerprints
-  through a trusted channel. Unknown/changed keys wait before authentication.
+- SSH requires the documented remote tools. With the default host-key policy, verify
+  fingerprints through a trusted channel; unknown/changed keys wait before authentication.
 - Sudo needs both host and job authorization. Verify target PTY/sudo policy and cleanup
   privileges. Stored authentication stays separate from terminal input.
 - Output storage failures fail executions; persistence retries do not rerun scripts.

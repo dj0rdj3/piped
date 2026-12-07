@@ -245,10 +245,10 @@ For frontend-only commands, use `npm --prefix web run <script>`; see
 
 ## Releases
 
-Push a version tag such as `v1.0.0-beta5` to run `.github/workflows/release.yml`.
+Push a version tag such as `v1.0.0-beta6` to run `.github/workflows/release.yml`.
 It publishes `piped-amd64`, `piped-arm64`, `piped-plugins.tar.gz`, and
 `SHA256SUMS` to a GitHub prerelease, and the multi-platform image
-`ghcr.io/dj0rdj3/piped:v1.0.0-beta5`. Each beta release also updates
+`ghcr.io/dj0rdj3/piped:v1.0.0-beta6`. Each beta release also updates
 `ghcr.io/dj0rdj3/piped:beta`. Future stable tags such as `v1.0.0` update the
 image's `:latest` tag; prereleases leave it unchanged.
 The workflow uses the built-in `GITHUB_TOKEN`; no additional secrets are needed.

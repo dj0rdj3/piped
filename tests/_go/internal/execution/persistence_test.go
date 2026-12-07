@@ -104,7 +104,7 @@ func TestSecondEngineCannotRecoverLiveRuns(t *testing.T) {
 	for range f.hosts {
 		<-started
 	}
-	second, err := New(context.Background(), f.db, f.vault, nil, 7)
+	second, err := New(context.Background(), f.db, f.vault, nil, 7, false)
 	if second != nil {
 		second.Close()
 	}
@@ -241,7 +241,7 @@ func TestShutdownBoundsFinalizationAndRestartPreservesCompletedHosts(t *testing.
 		t.Fatal("shutdown waited indefinitely for completion storage")
 	}
 	restore()
-	restarted, err := New(context.Background(), f.db, f.vault, nil, 7)
+	restarted, err := New(context.Background(), f.db, f.vault, nil, 7, false)
 	if err != nil {
 		t.Fatal("shutdown did not release ownership", err)
 	}

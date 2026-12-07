@@ -25,14 +25,15 @@ import (
 )
 
 type Config struct {
-	Notify        func(context.Context, store.NotificationTarget, string, string) error
-	DataDirectory string
-	Store         *store.Store
-	Vault         *secrets.Vault
-	Directory     string
-	Approvals     map[string]string
-	Authorize     func(context.Context, store.Actor, string) error
-	Dispatch      func(context.Context, store.Actor, string, json.RawMessage) (any, error)
+	Notify          func(context.Context, store.NotificationTarget, string, string) error
+	DataDirectory   string
+	Store           *store.Store
+	Vault           *secrets.Vault
+	Directory       string
+	Approvals       map[string]string
+	OfficialUpdates map[string][]byte
+	Authorize       func(context.Context, store.Actor, string) error
+	Dispatch        func(context.Context, store.Actor, string, json.RawMessage) (any, error)
 }
 
 type entry struct {
@@ -79,7 +80,7 @@ func New(ctx context.Context, config Config) (*Manager, error) {
 			return nil, err
 		}
 	}
-	packages, err := loadPackages(config.Directory, config.Approvals)
+	packages, err := loadPackages(config.Directory, config.Approvals, config.OfficialUpdates)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +287,7 @@ func (m *Manager) invoke(ctx context.Context, actor store.Actor, id, action stri
 		m.mu.Unlock()
 		return Result{}, store.ErrForbidden
 	}
-	if e == nil || !e.Enabled || e.defaultRemoved || m.closed || e.compiled == nil || actor.SchedulePlugin != "" && actor.ScheduleHash != e.SHA256 || !slices.Contains(e.Manifest.Actions, action) {
+	if e == nil || !e.Enabled || e.defaultRemoved || m.closed || e.compiled == nil || actor.SchedulePlugin != "" && actor.ScheduleHash != e.approvalFingerprint() || !slices.Contains(e.Manifest.Actions, action) {
 		m.mu.Unlock()
 		return Result{}, problem.New(problem.Missing, "plugin action is unavailable")
 	}
@@ -322,7 +323,7 @@ func (m *Manager) invoke(ctx context.Context, actor store.Actor, id, action stri
 			return Result{}, store.ErrForbidden
 		}
 		attempt := reportID()
-		target, err := m.config.Store.BeginPluginReport(ctx, actor, id, e.optionsID(action), e.SHA256, action, m.runtimeID, attempt)
+		target, err := m.config.Store.BeginPluginReport(ctx, actor, id, e.optionsID(action), e.approvalFingerprint(), action, m.runtimeID, attempt)
 		if err != nil {
 			return Result{}, err
 		}

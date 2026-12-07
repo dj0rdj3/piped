@@ -49,7 +49,7 @@ func TestRepeatedStartIdentityNeverRelaunchesScripts(t *testing.T) {
 	}
 	finished(t, f, id)
 	f.engine.Close()
-	restarted, err := New(context.Background(), f.db, f.vault, nil, 7)
+	restarted, err := New(context.Background(), f.db, f.vault, nil, 7, false)
 	if err != nil {
 		t.Fatal(err)
 	}

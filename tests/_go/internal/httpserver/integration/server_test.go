@@ -80,7 +80,7 @@ func newHarnessWithDatabase(t *testing.T, secure bool, configuration store.Confi
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine, err := execution.New(context.Background(), s, vault, slog.New(slog.NewTextHandler(io.Discard, nil)), 7)
+	engine, err := execution.New(context.Background(), s, vault, slog.New(slog.NewTextHandler(io.Discard, nil)), 7, false)
 	if err != nil {
 		t.Fatal(err)
 	}

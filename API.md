@@ -4,6 +4,13 @@ Use `/api/v1` on your normal Piped origin. The production API is available in bo
 builds and requires a personal API key. HTTPS is required for network deployments;
 plain HTTP is allowed only on loopback. Cross-origin browser requests are rejected.
 
+Software updates use browser sessions only: `GET /api/update` returns the installed
+version, available official release, updater availability, phase and public message;
+`POST /api/update` accepts `{"version":"vMAJOR.MINOR.PATCH"}` for that advertised
+release and returns `202 {"accepted":true}`. Standard same-origin/header protections
+apply. Personal and development keys cannot access these endpoints. Poll the status
+after a lost acknowledgement instead of repeating the update request.
+
 ## Keys and authentication
 
 Sign in and open **API Keys**. Choose a name, scopes, expiry, and confirm your current

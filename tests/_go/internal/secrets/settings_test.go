@@ -319,3 +319,37 @@ func TestConfigurationByteBoundaryAndLineIteration(t *testing.T) {
 		}
 	}
 }
+
+func TestSSHHostKeyApprovalRequiresExplicitOptOut(t *testing.T) {
+	t.Setenv("PIPED_SSH_HOST_KEY_APPROVAL", "false")
+	for _, fixture := range []struct {
+		name, settings string
+		approval       bool
+	}{
+		{"omitted", "", true},
+		{"empty", "PIPED_SSH_HOST_KEY_APPROVAL=\n", true},
+		{"enabled", "PIPED_SSH_HOST_KEY_APPROVAL=true\n", true},
+		{"disabled", "PIPED_SSH_HOST_KEY_APPROVAL=false\n", false},
+		{"quoted", "PIPED_SSH_HOST_KEY_APPROVAL='false'\n", false},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), ".env")
+			if err := os.WriteFile(path, []byte(fixture.settings), 0600); err != nil {
+				t.Fatal(err)
+			}
+			configuration, err := LoadSettings(path)
+			if err != nil || configuration.SSHHostKeyApproval != fixture.approval {
+				t.Fatalf("host-key policy: %+v, %v", configuration, err)
+			}
+		})
+	}
+	for _, value := range []string{"0", "1", "FALSE", "yes", "flase"} {
+		path := filepath.Join(t.TempDir(), ".env")
+		if err := os.WriteFile(path, []byte("PIPED_SSH_HOST_KEY_APPROVAL="+value+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadSettings(path); err == nil || !strings.Contains(err.Error(), "PIPED_SSH_HOST_KEY_APPROVAL must be true or false") {
+			t.Fatalf("invalid policy %q: %v", value, err)
+		}
+	}
+}

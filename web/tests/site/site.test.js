@@ -486,7 +486,7 @@ test('documentation matches supported defaults and preserves installation and tr
   const download = quickstart.getElementById('download').textContent;
   expect(download.split('\n')).toHaveLength(1);
   expect(download).toContain('curl -fL -o /usr/local/bin/piped');
-  expect(download).toContain('releases/download/v1.0.0-beta5/piped-$(uname -m');
+  expect(download).toContain('releases/download/v1.0.0-beta6/piped-$(uname -m');
   const initialize = quickstart.getElementById('initialize-command').textContent;
   expect(initialize).toContain('sha256sum -c - &&');
   expect(initialize.indexOf('sha256sum')).toBeLessThan(initialize.indexOf('chmod'));
@@ -604,7 +604,7 @@ test.each([
     if (expected) {
       await execution;
       expect(await readFile(env.PIPED_TEST_DOWNLOAD_URL, 'utf8')).toBe(
-        `https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta5/piped-${expected}\n`,
+        `https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta6/piped-${expected}\n`,
       );
       expect(await readFile(env.PIPED_TEST_CALLS, 'utf8')).toBe('keygen\nregister\nserve\n');
       expect((await stat(path.join(installBin, 'piped'))).mode & 0o777).toBe(0o755);

@@ -24,11 +24,13 @@ import (
 	"piped/internal/notifications"
 	"piped/internal/plugins"
 	"piped/internal/store"
+	"piped/internal/update"
 )
 
 const DevelopmentBuild = development.Enabled
 
 type Config struct {
+	Updates        *update.Client
 	Plugins        *plugins.Manager
 	Notifications  *notifications.Service
 	Origin         string
@@ -110,6 +112,10 @@ func New(a *auth.Service, c Config) (http.Handler, error) {
 	mux.HandleFunc("POST /api/auth/login", s.endpoint(s.login, false))
 	mux.HandleFunc("POST /api/auth/logout", s.endpoint(s.logout, false))
 	mux.HandleFunc("GET /api/auth/me", s.endpoint(s.me, true))
+	if c.Updates != nil {
+		mux.HandleFunc("GET /api/update", s.endpoint(s.updateStatus, true))
+		mux.HandleFunc("POST /api/update", s.endpoint(s.startUpdate, true))
+	}
 	mux.HandleFunc("GET /api/api-keys", s.endpoint(s.listAPIKeys, true))
 	mux.HandleFunc("POST /api/api-keys", s.endpoint(s.createAPIKey, true))
 	mux.HandleFunc("DELETE /api/api-keys/{id}", s.endpoint(s.revokeAPIKey, true))

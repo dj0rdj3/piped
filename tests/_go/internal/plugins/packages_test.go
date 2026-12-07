@@ -76,15 +76,15 @@ func TestPackageValidationAndApproval(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		packages, err := loadPackages(directory, approved)
+		packages, err := loadPackages(directory, approved, nil)
 		if err != nil || len(packages) != 1 || packages[0].Enabled != (value != "") {
 			t.Fatalf("approval: %v %#v", err, packages)
 		}
 	}
-	if _, err := loadPackages(directory, map[string]string{"fixture": strings.Repeat("0", 64)}); err == nil {
+	if _, err := loadPackages(directory, map[string]string{"fixture": strings.Repeat("0", 64)}, nil); err == nil {
 		t.Fatal("unapproved replacement accepted")
 	}
-	if _, err := loadPackages(directory, map[string]string{"missing": approval}); err == nil {
+	if _, err := loadPackages(directory, map[string]string{"missing": approval}, nil); err == nil {
 		t.Fatal("missing approved package accepted")
 	}
 	manager, err := New(context.Background(), Config{Directory: directory, Approvals: map[string]string{"fixture": approval}, Authorize: func(context.Context, store.Actor, string) error { return nil }})

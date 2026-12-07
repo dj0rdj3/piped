@@ -795,3 +795,65 @@ func TestScheduledSSHWaitsForApprovalAndSkipsOverlap(t *testing.T) {
 		t.Fatalf("scheduled SSH failed: %+v", result)
 	}
 }
+
+func TestSSHApprovalCanBeDisabledWithoutChangingSavedTrust(t *testing.T) {
+	for _, changed := range []bool{false, true} {
+		t.Run(strconv.FormatBool(changed), func(t *testing.T) {
+			f := newFixture(t, "sequential", true)
+			server := newSSHFixture(t, nil)
+			targetSSH(t, f, server, "printf 'optional-approval-ok\\n'", false, nil, "")
+			target := f.hosts[0]
+			previous := ""
+			if changed {
+				other := newSSHFixture(t, nil)
+				previous = string(ssh.MarshalAuthorizedKey(other.signer.PublicKey()))
+				if err := f.db.ApproveHostKey(context.Background(), f.actor, target.ID, target.Address, target.Port, previous); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.engine.Close()
+			engine, err := New(context.Background(), f.db, f.vault, nil, 7, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(engine.Close)
+			f.engine = engine
+			for range 2 {
+				run := startFixture(t, f)
+				result := finished(t, f, run.ID)
+				if result.Status != "succeeded" || !strings.Contains(outputText(t, f, run.ID), "optional-approval-ok") {
+					t.Fatalf("bypassed approval failed: %+v", result)
+				}
+				keys, err := engine.Pending(context.Background(), f.actor, run.ID)
+				if err != nil || len(keys) != 0 {
+					t.Fatalf("bypass requested approval: %+v, %v", keys, err)
+				}
+				trusted, err := f.db.TrustedHostKey(context.Background(), target.ID, target.Address, target.Port)
+				if err != nil || trusted != previous {
+					t.Fatal("bypass changed saved trust", err)
+				}
+			}
+			if server.authentications.Load() != 2 {
+				t.Fatal("bypass did not authenticate both executions")
+			}
+			engine.Close()
+			engine, err = New(context.Background(), f.db, f.vault, nil, 7, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(engine.Close)
+			f.engine = engine
+			run := startFixture(t, f)
+			key := pendingKey(t, f, run.ID)
+			if key.Fingerprint != ssh.FingerprintSHA256(server.signer.PublicKey()) || server.authentications.Load() != 2 {
+				t.Fatal("restoring approval failed to gate authentication")
+			}
+			if err := engine.Cancel(context.Background(), f.actor, HostRequest{RunID: run.ID, HostID: target.ID}); err != nil {
+				t.Fatal(err)
+			}
+			if result := finished(t, f, run.ID); result.Status != "cancelled" {
+				t.Fatal(result)
+			}
+		})
+	}
+}

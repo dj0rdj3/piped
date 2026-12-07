@@ -31,7 +31,7 @@ async function submit() {
       body: { username: username.value, password: password.value },
     });
     if (mounted) {
-      emit('authenticated', result.user, result.development);
+      emit('authenticated', result.user, result.development, result.updates);
     }
   } catch (err) {
     if (mounted) {

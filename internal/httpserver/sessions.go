@@ -48,7 +48,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, _ store.Actor) er
 		MaxAge:   int(auth.SessionLifetime.Seconds()),
 		Expires:  time.Now().Add(auth.SessionLifetime),
 	})
-	response.JSON(w, 200, map[string]any{"user": u, "development": s.config.Development})
+	response.JSON(w, 200, map[string]any{"user": u, "development": s.config.Development, "updates": s.config.Updates != nil})
 	return nil
 }
 
@@ -76,7 +76,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request, _ store.Actor) e
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
-	response.JSON(w, 200, map[string]any{"user": actor.User, "development": s.config.Development})
+	response.JSON(w, 200, map[string]any{"user": actor.User, "development": s.config.Development, "updates": s.config.Updates != nil})
 	return nil
 }
 

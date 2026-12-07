@@ -25,6 +25,7 @@ import CredentialsPage from './features/credentials/CredentialsPage.vue';
 import HostsPage from './features/hosts/HostsPage.vue';
 import JobsPage from './features/jobs/JobsPage.vue';
 import PluginsPage from './features/plugins/PluginsPage.vue';
+import UpdateNotice from './features/updates/UpdateNotice.vue';
 import AppButton from './components/ui/AppButton.vue';
 import PageHeading from './components/ui/PageHeading.vue';
 import StatusMessage from './components/ui/StatusMessage.vue';
@@ -53,6 +54,7 @@ const loginNotice = ref('');
 const loggingOut = ref(false);
 const sidebarOpen = ref(false);
 const development = ref(false);
+const updatesEnabled = ref(false);
 const credentialAction = ref(null);
 const hostAction = ref(null);
 const jobAction = ref(null);
@@ -100,9 +102,10 @@ function navigate(event, path) {
   navigation.push(path);
 }
 
-function authenticated(account, developmentEnabled = false) {
+function authenticated(account, developmentEnabled = false, updates = false) {
   user.value = account;
   development.value = developmentBuild && developmentEnabled;
+  updatesEnabled.value = updates;
   phase.value = 'ready';
   loginNotice.value = '';
   syncRoute();
@@ -111,6 +114,7 @@ function authenticated(account, developmentEnabled = false) {
 function signedOut(message, rememberPage = true) {
   user.value = null;
   development.value = false;
+  updatesEnabled.value = false;
   sidebarOpen.value = false;
   userMenu.value?.close();
   error.value = '';
@@ -156,7 +160,7 @@ async function initialize() {
   error.value = '';
   try {
     const result = await api('/auth/me');
-    authenticated(result.user, result.development);
+    authenticated(result.user, result.development, result.updates);
   } catch (err) {
     if (err.status === 401) {
       signedOut('');
@@ -324,6 +328,11 @@ if (developmentBuild) {
         class="px-3"
         aria-label="Main navigation"
       >
+        <UpdateNotice
+          v-if="updatesEnabled"
+          :key="user.id"
+          @signed-out="signedOut('Session expired. Sign in again.')"
+        />
         <a
           class="flex w-full items-center gap-[.7rem] rounded-lg border-0 p-3 text-left text-sm no-underline cursor-pointer focus-visible:outline-3 focus-visible:outline-focus focus-visible:outline-offset-4"
           href="/jobs"
