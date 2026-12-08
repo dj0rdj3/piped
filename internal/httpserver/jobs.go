@@ -18,7 +18,7 @@ func (s *Server) schedulePreview(w http.ResponseWriter, r *http.Request, actor s
 }
 
 func (s *Server) listJobs(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
-	return listResponse(w, r, actor, "jobs", s.auth.Store.JobsPage, map[string]any{"server_timezone": jobs.ServerTimezone()})
+	return listResponse(w, r, actor, "jobs", s.config.Jobs.Page, map[string]any{"server_timezone": jobs.ServerTimezone()})
 }
 
 func (s *Server) saveJob(w http.ResponseWriter, r *http.Request, actor store.Actor) error {

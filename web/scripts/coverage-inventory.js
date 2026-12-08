@@ -7,7 +7,11 @@ export async function applicationSources(directory) {
     const filename = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       result.push(...(await applicationSources(filename)));
-    } else if (entry.isFile() && /\.(js|vue)$/.test(entry.name)) {
+    } else if (
+      entry.isFile() &&
+      !entry.name.endsWith('.d.ts') &&
+      /\.(js|ts|vue)$/.test(entry.name)
+    ) {
       result.push(path.resolve(filename));
     } else if (entry.isSymbolicLink()) {
       throw new Error('Application source must not be a symbolic link: ' + filename);

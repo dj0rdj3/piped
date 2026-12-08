@@ -9,6 +9,8 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"piped/internal/access"
+	"piped/tests/testidentity"
 	"strings"
 	"sync"
 	"testing"
@@ -57,7 +59,7 @@ func newFixtureWithDatabase(t *testing.T, mode string, stop bool, configuration 
 	if err := db.CreateSession(ctx, user, "session", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	actor := store.Actor{User: user, SessionHash: "session"}
+	actor := access.Authenticated(user, access.SessionIdentity{Hash: "session"})
 	vault, err := secrets.New(bytes.Repeat([]byte{11}, 32))
 	if err != nil {
 		t.Fatal(err)
@@ -406,7 +408,7 @@ func TestExecutionScopesRevocationAndStaleVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.CreateLocalAPIKey(ctx, f.actor.User, key, auth.TokenHash(token)); err != nil {
+	if err := f.db.CreateLocalAPIKey(ctx, testidentity.Account(t, f.db, f.actor.User), key, auth.TokenHash(token)); err != nil {
 		t.Fatal(err)
 	}
 	actor, err := f.db.ResolveAPIKey(ctx, auth.TokenHash(token), time.Now().Unix())
@@ -423,7 +425,7 @@ func TestExecutionScopesRevocationAndStaleVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.CreateLocalAPIKey(ctx, f.actor.User, key, auth.TokenHash(token)); err != nil {
+	if err := f.db.CreateLocalAPIKey(ctx, testidentity.Account(t, f.db, f.actor.User), key, auth.TokenHash(token)); err != nil {
 		t.Fatal(err)
 	}
 	actor, err = f.db.ResolveAPIKey(ctx, auth.TokenHash(token), time.Now().Unix())
@@ -474,9 +476,22 @@ func TestOutputPaginationRetentionAndShutdown(t *testing.T) {
 	for _, chunk := range chunks {
 		all = append(all, chunk.Data...)
 	}
-	chunks, err = f.db.RunOutput(context.Background(), f.actor, run.ID, f.hosts[0].ID, chunks[len(chunks)-1].ID)
-	if err != nil || len(chunks) != 4 {
-		t.Fatalf("cursor: %d %v", len(chunks), err)
+	// Partial batches become visible after their short flush interval. Keep the
+	// cursor fixed while waiting; no page may be skipped or acknowledged early.
+	after := chunks[len(chunks)-1].ID
+	deadline := time.Now().Add(time.Second)
+	for {
+		chunks, err = f.db.RunOutput(context.Background(), f.actor, run.ID, f.hosts[0].ID, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(chunks) == 4 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("committed tail did not arrive: %d chunks", len(chunks))
+		}
+		time.Sleep(time.Millisecond)
 	}
 	for _, chunk := range chunks {
 		all = append(all, chunk.Data...)

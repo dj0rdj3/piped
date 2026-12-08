@@ -1,19 +1,21 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { Job, Run } from '../../lib/contracts.d.ts';
 import { computed, inject, ref } from 'vue';
 import { ChevronDown, ShieldCheck, X } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import AppDialog from '../../components/ui/AppDialog.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
 import TerminalOutput from './TerminalOutput.vue';
-import { api } from '../../lib/api.js';
-import { formatTimestamp } from '../../lib/date-time.js';
-import { useExecutionSession } from './useExecutionSession.js';
-import { defaultSettings, terminalStyle, userSettingsKey } from '../settings/terminal-settings.js';
+import { api } from '../../lib/api.ts';
+import { formatTimestamp } from '../../lib/date-time.ts';
+import { useExecutionSession } from './useExecutionSession.ts';
+import { defaultSettings, terminalStyle, userSettingsKey } from '../settings/terminal-settings.ts';
 const settings = inject(userSettingsKey, ref(defaultSettings));
 const terminalTypography = computed(() => terminalStyle(settings.value));
 const props = defineProps({
-  job: { type: Object, required: true },
-  initialRun: { type: Object, default: null },
+  job: { type: Object as PropType<Job>, required: true },
+  initialRun: { type: Object as PropType<Run>, default: null },
   initialRunId: { type: String, default: '' },
   initialHostId: { type: String, default: '' },
 });

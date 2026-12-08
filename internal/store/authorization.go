@@ -35,31 +35,15 @@ func (s *Store) beginAuthorized(ctx context.Context, actor Actor, scope string) 
 	return &authorizedTransaction{transaction: tx}, nil
 }
 
-// Actor binds privileged changes to the session and password checked by the caller.
-type Actor struct {
-	PluginInvocation bool   `json:"-"`
-	SchedulePlugin   string `json:"-"`
-	ScheduleHash     string `json:"-"`
-	ScheduleAction   string `json:"-"`
-	ScheduleVersion  int64  `json:"-"`
-	User
-	SessionHash   string   `json:"-"`
-	APIKeyPurpose string   `json:"-"`
-	APIKeyHash    string   `json:"-"`
-	Scopes        []string `json:"-"`
-}
-
 func authorize(ctx context.Context, tx writeTransaction, actor Actor, scope string) error {
-	if actor.PluginInvocation {
-		invocation := actor
-		invocation.PluginInvocation = false
+	if invocation, plugin := actor.PluginCaller(); plugin {
 		if err := authorize(ctx, tx, invocation, ScopePluginsInvoke); err != nil {
 			return err
 		}
 	}
-	if actor.SchedulePlugin != "" {
+	if actor.Schedule().Configuration != "" {
 		var scopes string
-		err := tx.QueryRowContext(ctx, `SELECT p.scopes FROM plugin_schedules p JOIN users u ON u.id = p.owner_id WHERE p.plugin_id = ? AND p.package_hash = ? AND p.action = ? AND p.version = ? AND p.owner_id = ? AND p.enabled = 1`, actor.SchedulePlugin, actor.ScheduleHash, actor.ScheduleAction, actor.ScheduleVersion, actor.ID).Scan(&scopes)
+		err := tx.QueryRowContext(ctx, `SELECT p.scopes FROM plugin_schedules p JOIN users u ON u.id = p.owner_id WHERE p.plugin_id = ? AND p.package_hash = ? AND p.action = ? AND p.version = ? AND p.owner_id = ? AND p.enabled = 1`, actor.Schedule().Configuration, actor.Schedule().Approval, actor.Schedule().Action, actor.Schedule().Version, actor.ID).Scan(&scopes)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrUnauthorized
 		}
@@ -71,31 +55,37 @@ func authorize(ctx context.Context, tx writeTransaction, actor Actor, scope stri
 		}
 		return nil
 	}
-	if actor.APIKeyHash != "" {
-		var scopes string
+	if actor.APIKeyHash() != "" {
+		var scopes, passwordHash string
 		err := tx.QueryRowContext(ctx, `
-			SELECT k.scopes FROM api_keys k JOIN users u ON u.id = k.user_id
-			WHERE k.token_hash = ? AND k.purpose = ? AND u.id = ? AND u.password_hash = ? AND (k.expires_at IS NULL OR k.expires_at > ?)
-		`, actor.APIKeyHash, actor.APIKeyPurpose, actor.ID, actor.PasswordHash, time.Now().Unix()).Scan(&scopes)
+			SELECT k.scopes, u.password_hash FROM api_keys k JOIN users u ON u.id = k.user_id
+			WHERE k.token_hash = ? AND k.purpose = ? AND u.id = ? AND (k.expires_at IS NULL OR k.expires_at > ?)
+		`, actor.APIKeyHash(), actor.APIKeyPurpose(), actor.ID, time.Now().Unix()).Scan(&scopes, &passwordHash)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrUnauthorized
 		}
 		if err != nil {
 			return err
 		}
+		if !actor.MatchesPasswordVersion(passwordHash) {
+			return ErrUnauthorized
+		}
 		if !HasScope(strings.Split(scopes, ","), scope) {
 			return ErrForbidden
 		}
 		return nil
 	}
-	var n int
-	err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users u JOIN sessions s ON s.user_id = u.id
-		WHERE u.id = ? AND u.password_hash = ? AND s.token_hash = ? AND s.expires_at > ?`,
-		actor.ID, actor.PasswordHash, actor.SessionHash, time.Now().Unix()).Scan(&n)
+	var passwordHash string
+	err := tx.QueryRowContext(ctx, `SELECT u.password_hash FROM users u JOIN sessions s ON s.user_id = u.id
+		WHERE u.id = ? AND s.token_hash = ? AND s.expires_at > ?`,
+		actor.ID, actor.SessionHash(), time.Now().Unix()).Scan(&passwordHash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrUnauthorized
+	}
 	if err != nil {
 		return err
 	}
-	if n != 1 {
+	if !actor.MatchesPasswordVersion(passwordHash) {
 		return ErrUnauthorized
 	}
 	return nil

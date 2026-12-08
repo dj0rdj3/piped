@@ -128,7 +128,7 @@ func TestPersonalKeyExpiryAndInternalKeyIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Existing internal keys remain hidden and unusable without development enablement.
-	internal, internalToken, err := auth.NewAPIKey(owner, "Internal", []string{store.ScopeUsersRead}, time.Hour)
+	internal, internalToken, err := auth.NewAPIKey(owner.User, "Internal", []string{store.ScopeUsersRead}, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestPersonalKeyExpiryAndInternalKeyIsolation(t *testing.T) {
 		t.Fatal("internal key visible")
 	}
 	expect(t, h.request("DELETE", "/api/api-keys/"+internal.ID, map[string]string{"current_password": testPassword}, cookie), 404)
-	expired, token, err := auth.NewUserAPIKey(owner, "Expired", []string{store.ScopeUsersRead}, time.Hour)
+	expired, token, err := auth.NewUserAPIKey(owner.User, "Expired", []string{store.ScopeUsersRead}, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,7 +3,7 @@ import { test } from 'vitest';
 import {
   readExecutionView,
   writeExecutionView,
-} from '../../../../src/features/executions/execution-view.js';
+} from '../../../../src/features/executions/execution-view.ts';
 
 function storage() {
   const values = new Map();

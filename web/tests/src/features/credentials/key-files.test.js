@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { readKeyFile } from '../../../../src/features/credentials/key-files.js';
+import { readKeyFile } from '../../../../src/features/credentials/key-files.ts';
 
 test('cancelling a key picker leaves existing pasted content untouched', async () => {
   let content = 'already pasted key';

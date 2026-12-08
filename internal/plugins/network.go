@@ -117,18 +117,21 @@ func (m *Manager) httpBatch(ctx context.Context, call *invocation, input json.Ra
 		}
 	}
 	values := call.connectionSecrets
+	verification := call.connectionTrust
 	if values == nil {
 		if m.config.Store == nil || m.config.Vault == nil {
 			return nil, errNetwork
 		}
 		var err error
-		values, err = m.config.Store.PluginSecretsSnapshot(ctx, call.actor, call.entry.id(), -1)
+		snapshot, snapshotErr := m.config.Store.PluginConnectionSnapshot(ctx, call.actor, call.entry.id(), -1)
+		err = snapshotErr
+		values, verification = snapshot.Secrets, snapshot.VerifyCertificates
 		if err != nil {
 			return nil, err
 		}
 		defer clearConnectionValues(values)
 	}
-	snapshot := &invocation{entry: call.entry, actor: call.actor, connectionSecrets: values}
+	snapshot := &invocation{entry: call.entry, actor: call.actor, connectionSecrets: values, connectionTrust: verification}
 	result := make([]pluginapi.HTTPResponse, len(request.Paths))
 	runWorkers(len(result), 16, func(index int) {
 		encoded, _ := json.Marshal(struct {

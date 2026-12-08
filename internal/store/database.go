@@ -25,7 +25,14 @@ type Config struct {
 // OpenDatabase retains Open's SQLite file protections and selects pure-Go server
 // drivers. Opening another engine does not transfer data between databases.
 func OpenDatabase(ctx context.Context, config Config) (*Store, error) {
+	return openDatabase(ctx, config, "")
+}
+
+func openDatabase(ctx context.Context, config Config, restoreOperation string) (*Store, error) {
 	if config.Driver == "" || config.Driver == "sqlite" {
+		if restoreOperation != "" {
+			return nil, errors.New("server restore requires postgres, mariadb, or mysql")
+		}
 		if config.DSN != "" {
 			return nil, errors.New("SQLite uses a database path, not a DSN")
 		}
@@ -45,7 +52,7 @@ func OpenDatabase(ctx context.Context, config Config) (*Store, error) {
 	db.SetMaxOpenConns(8)
 	db.SetMaxIdleConns(4)
 	db.SetConnMaxLifetime(5 * time.Minute)
-	s := &Store{db: &database{DB: db, dialect: config.Driver}}
+	s := &Store{db: &database{DB: db, dialect: config.Driver}, restoreOperation: restoreOperation}
 	if err := s.initialize(ctx); err != nil {
 		_ = db.Close()
 		return nil, err

@@ -27,13 +27,13 @@ for builds/Docker commands and [API.md](../API.md) for integration contracts.
 Download the latest Linux beta release (x86_64 or ARM64):
 
 ```bash
-sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta6/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
+sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta7/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
 ```
 
 Verify the download, then prepare the data directory and start Piped:
 
 ```bash
-curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta6/SHA256SUMS |
+curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta7/SHA256SUMS |
   sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
   sha256sum -c - &&
 sudo chmod 755 /usr/local/bin/piped &&
@@ -46,7 +46,7 @@ piped
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in. Piped uses
 `/var/lib/piped/.env` and `/var/lib/piped/piped.db`, regardless of the working
 directory. For an existing installation, skip `keygen` and `register`.
-The binary and checksum links use the same beta release tag, `v1.0.0-beta6`.
+The binary and checksum links use the same beta release tag, `v1.0.0-beta7`.
 
 To use another configuration file, set `PIPED_ENV_FILE` before running any command:
 
@@ -75,17 +75,103 @@ not save approvals. Restore `true` and restart to resume verification.
 
 ## Docker installation
 
-Install [Docker Engine](https://docs.docker.com/engine/install/). Run the following
-as your normal user with Docker access:
+Install [Docker Engine](https://docs.docker.com/engine/install/) and its
+[Compose plugin](https://docs.docker.com/compose/install/). Run these commands as
+your normal user with Docker access, in a separate deployment directory:
 
 ```bash
-piped_image=ghcr.io/dj0rdj3/piped:beta
-docker pull "$piped_image"
+mkdir -p ~/piped-compose
+cd ~/piped-compose
+export PIPED_UID="$(id -u)" PIPED_GID="$(id -g)"
+export PIPED_DOCKER_GID="$(stat -c %g "${PIPED_DOCKER_SOCKET:-/var/run/docker.sock}")"
+mkdir -m 700 -p .piped-updater-state
 sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /var/lib/piped
-docker run --rm --user "$(id -u):$(id -g)" \
-  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
-  "$piped_image" keygen
 ```
+
+Save the following as `compose.yaml`, also available in the repository's
+[Compose example](../compose.yaml):
+
+```yaml
+services:
+  piped:
+    image: ${PIPED_IMAGE:-ghcr.io/dj0rdj3/piped:beta}
+    container_name: piped
+    user: '${PIPED_UID:?Set PIPED_UID}:${PIPED_GID:?Set PIPED_GID}'
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/piped', 'healthcheck']
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 3
+    labels:
+      io.piped.compose.updates: 'true'
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - /var/lib/piped:/var/lib/piped
+      - /etc/localtime:/etc/localtime:ro
+    logging:
+      driver: local
+      options:
+        max-size: '10m'
+        max-file: '3'
+  piped-updater:
+    container_name: piped-updater
+    image: ${PIPED_IMAGE:-ghcr.io/dj0rdj3/piped:beta}
+    user: '${PIPED_UID:?Set PIPED_UID}:${PIPED_GID:?Set PIPED_GID}'
+    restart: unless-stopped
+    stop_grace_period: 2m
+    depends_on:
+      - piped
+    command:
+      - updater
+      - --container
+      - piped
+      - --updater-container
+      - piped-updater
+      - --compose-directory
+      - '${PWD:?Run Compose from the deployment directory}'
+      - --state-directory
+      - '${PWD:?Run Compose from the deployment directory}/.piped-updater-state'
+    group_add:
+      - '${PIPED_DOCKER_GID:?Set PIPED_DOCKER_GID}'
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      disable: true
+    volumes:
+      - /var/lib/piped:/var/lib/piped
+      - '${PIPED_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock'
+      - '${PWD:?Run Compose from the deployment directory}:${PWD:?Run Compose from the deployment directory}'
+    logging:
+      driver: local
+      options:
+        max-size: '10m'
+        max-file: '3'
+```
+
+```bash
+docker compose pull piped
+docker compose run --rm --no-deps piped keygen
+```
+
+Run Compose commands from this deployment directory. Export `PIPED_UID` and
+`PIPED_GID` and `PIPED_DOCKER_GID` again in a new shell, or save those non-secret IDs in Compose's `.env`
+next to `compose.yaml`. That interpolation file is separate from Piped's private
+`/var/lib/piped/.env`; do not copy the deployment key into it or use the private
+file as Compose's `env_file`. `PIPED_IMAGE` optionally selects another image;
+it defaults to the official beta image. The companion alone mounts the Docker
+socket and Compose project, granting it engine control; the application does not.
+For rootless Docker, set `PIPED_DOCKER_SOCKET` to its local Unix socket before
+computing the socket group. Keep the project and `.piped-updater-state` outside
+all directories mounted into the application.
 
 ### Docker configuration
 
@@ -102,30 +188,31 @@ to `http://127.0.0.1:8080` that preserves the Host header and forwards WebSocket
 connections. Leave trusted proxies empty unless forwarded client IPs are needed;
 then trust only the actual proxy peer IP or a narrow CIDR.
 The [Nginx example](#nginx-with-a-self-signed-certificate) works with the loopback
-port published below.
+port published by the Compose file.
 
-### Start Docker
+### Start Docker Compose
 
 ```bash
-docker run --rm -it --user "$(id -u):$(id -g)" \
-  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
-  "$piped_image" register
-
-docker run -d --name piped --restart unless-stopped \
-  --user "$(id -u):$(id -g)" \
-  --cap-drop ALL --security-opt no-new-privileges=true \
-  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
-  --mount type=bind,src=/etc/localtime,dst=/etc/localtime,readonly \
-  -p 127.0.0.1:8080:8080 "$piped_image"
+docker compose run --rm --no-deps piped register
+docker compose up -d
 ```
 
 Open your HTTPS hostname. The bind mount preserves `.env` and `piped.db`;
-back up both. Settings are read from `/var/lib/piped/.env`. `PIPED_ENV_FILE` can select another
-mounted file; other process environment variables do not override its settings. The localtime mount uses the host timezone for
+back up both. Supported process variables override values in `/var/lib/piped/.env`; unset
+variables fall back to the file and then defaults. `PIPED_ENV_FILE` selects another
+mounted file. Add runtime overrides under the service's `environment` mapping;
+Compose does not automatically forward exported host variables into the container.
+Explicit CLI options have highest precedence. Empty process values
+use each setting's empty-value behavior; they do not fall back to the file. The localtime mount uses the host timezone for
 cron; without it the image uses UTC. Skip registration for an existing account.
 
 `:beta` follows the latest beta release; `:latest` follows stable releases.
-Use `docker logs -f piped` for logs and `docker stop piped` to stop the service.
+Use `docker compose logs -f piped` for logs and `docker compose stop piped` to stop
+the service. `docker compose down` removes containers and the Compose network;
+the bind-mounted data remains on the host.
+The commands use Docker's compressed, rotating [`local` logs](https://docs.docker.com/engine/logging/drivers/local/), capped at three
+10 MB files per container. Adjust those limits to your diagnostic retention needs.
+Native systemd installations use the host's journald retention policy.
 
 ## Nginx with a self-signed certificate
 
@@ -145,11 +232,11 @@ PIPED_TRUSTED_PROXIES=
 ```
 
 For Docker, keep `PIPED_LISTEN=0.0.0.0:8080` inside the container and publish only
-`-p 127.0.0.1:8080:8080`. Leave trusted proxies empty unless you need forwarded
+`127.0.0.1:8080:8080` in Compose's `ports`. Leave trusted proxies empty unless you need forwarded
 client IPs for rate limiting. For a host binary, trust only `127.0.0.1/32`; for
 Docker, trust only the actual proxy peer address seen by Piped, which may be the
 bridge gateway. Never trust all addresses. Restart Piped after editing the file:
-`sudo systemctl restart piped` for the system service or `docker restart piped`
+`sudo systemctl restart piped` for the system service or `docker compose restart piped`
 for Docker.
 
 ### Create the certificate
@@ -304,7 +391,7 @@ sudo systemctl enable --now piped
 Use `sudo journalctl -u piped -f` for logs and `sudo systemctl stop piped` before
 replacing the binary. For custom paths, update `ExecStart` and `WorkingDirectory`,
 set `Environment=PIPED_ENV_FILE=/path/to/.env`, and give the `piped` account access
-to the configuration and data. Docker's `--restart unless-stopped` handles container
+to the configuration and data. Compose's `restart: unless-stopped` handles container
 restarts when Docker starts.
 
 ## Integrated updates
@@ -346,12 +433,70 @@ their own account. Read-only/package-managed installations retain notifications
 but must be upgraded by their package/deployment manager. Development/source
 builds never replace themselves.
 
-For Docker, run updater mode from the **same image** in a companion container.
-Use the application's UID/GID and shared data directory. For the installation
-commands above:
+The Compose installation above starts the same integrated updater in the
+`piped-updater` service. Use **Update available** in the UI as for a native
+installation. Only the companion receives Docker access; the app communicates
+over its private Unix socket. Keep its project directory mounted at the same
+absolute path as on the host, and retain the private `.piped-updater-state`
+directory across companion replacement.
+
+The application's initial Compose healthcheck runs `piped healthcheck`, verifying local
+`/api/ready` and the running release version. It runs every ten seconds with a
+three-second timeout, a thirty-second startup period and three retries. The
+companion disables the image's inherited HTTP probe because it serves a Unix
+socket. Its startup must not depend on application health: it needs to recover
+an unhealthy application after an interrupted update.
+
+Before downtime, the updater verifies the selected release, matching plugins,
+schema fingerprint and official registry image digest. It records recovery
+intent, then publishes a private, generated `compose.override.yaml` that pins
+both services' images. Your `compose.yaml` and interpolation `.env` remain
+unchanged. A temporary worker, started from the trusted installed companion image,
+then replaces the companion itself. Both previous containers remain available
+until the application passes its healthcheck and the new companion proves readiness
+through its private recovery state. The worker removes itself after completion. A second update remains blocked until
+Docker confirms that worker has been removed.
+The entire update finishes from the UI; no subsequent `docker compose up -d` is needed.
+Failed readiness restores both previous containers and their pinned images.
+An interrupted worker resumes the recorded operation when Docker restarts it.
+Each subsequent UI update replaces the same managed override; manifests do not
+accumulate. Failed updates restore the pins from immediately before that update.
+
+Use normal `docker compose` commands from the project directory, so its automatic
+override is included. Do not omit it with an explicit `-f compose.yaml`. Keep the
+generated override with the deployment and its backups; do not edit it or combine
+other settings into it. Existing custom `compose.override.yaml` files are refused
+rather than overwritten. This integration supports the supplied, single-instance
+layout; Swarm and Kubernetes remain deployment-manager operations. Use fixed published
+host ports, as in the example. Automatically allocated ports are refused before
+stopping either service because restarting the retained container could change
+its address. The companion must be a persistent, independently named container;
+`--updater-container piped-updater` enables its coordinated replacement.
+
+Wait for a UI update or recovery to finish before editing manifests or running
+Compose reconciliation. The updater refuses changed image pins, unrelated
+projects, unsafe files and mounts exposing its project/recovery state to the app.
+If verification or recovery fails, retain the private recovery directory, temporary
+worker and previous containers. Inspect `docker compose logs piped-updater` and
+`docker logs piped-update-handoff-NONCE` (using the worker's actual name), then
+resolve the cause before retrying. Do not remove recovery records or manually
+reconcile Compose while a worker owns the operation.
+Releases with schema changes still require a verified backup and manual upgrade.
+
+For manual deployment changes, stop the updater before changing its managed pin.
+Select the desired official version in `PIPED_IMAGE` and retain it in Compose's
+interpolation `.env`. Remove only the generated image override after any update
+has finished, then pull and recreate through Compose using that selected version.
+Keep the matching database backup when moving to an older schema.
+
+For an existing **standalone container not managed by Compose**, updater mode can
+run from the same image in a companion container. The following example assumes
+that application container is named `piped`, with the UID/GID and data directory
+shown above:
 
 ```bash
 docker run -d --name piped-updater --restart unless-stopped \
+  --log-driver local --log-opt max-size=10m --log-opt max-file=3 \
   --no-healthcheck \
   --user "$(id -u):$(id -g)" \
   --group-add "$(stat -c %g /var/run/docker.sock)" \
@@ -368,13 +513,17 @@ current when updating deployment configuration, after any update has finished.
 Recovery state stays in the companion's private `/tmp/piped-updater` directory
 across ordinary container restarts. To preserve it across companion replacement,
 bind a separate private host directory there; never mount it into the application.
-Use `--state-directory` for another private path. Compose/Swarm/Kubernetes-managed
-deployments should use their own deployment manager instead of this mode, so its
-desired state cannot overwrite a UI update. The configured application container
-must be persistent (`--rm` is unsupported).
+Use `--state-directory` for another private path. The example above updates only the
+application. To update the standalone companion from the UI too, bind a separate
+private host directory at the same absolute path in the companion, select it with
+`--state-directory`, and add `--updater-container piped-updater`. Keep that state
+outside application mounts. Preflight resolves the companion bind mount to its
+host source and refuses missing persistence or overlap with any application mount.
+Both containers must be persistent (`--rm` is unsupported)
+and any published host ports must be fixed.
 
-Downloads and metadata must pass verification before the running installation is
-stopped. An interrupted replacement is recovered on the next supervisor/updater
+For integrated updates, downloads and metadata must pass verification before the
+running installation is stopped. An interrupted replacement is recovered on the next supervisor/updater
 start; a candidate that fails readiness is replaced with the previous version.
 The previous native executable is retained as `piped.previous` beside the installed
 file, including after rollback, so recovery can be repeated after an interruption.
@@ -382,22 +531,113 @@ Keep the application container's Piped healthcheck enabled for update and recove
 readiness checks. Configuration, encryption keys and database files are never replaced by the
 updater. Releases that change the database schema require a manual upgrade with
 a verified backup, because restoring just an executable cannot undo migrations.
-Use `journalctl -u piped` or `docker logs piped-updater` for failure diagnostics.
+Use `journalctl -u piped`, `docker compose logs piped`, or, for the standalone
+companion, `docker logs piped-updater` for failure diagnostics.
 
 ## Back up and restore
 
-Back up the database and separately back up its matching private .env encryption key.
-Keep both backups access-controlled. Losing the key makes encrypted values unrecoverable.
+Stop Piped before exporting. Run the command as the service account with its private
+configuration selected. Choose a destination outside the live data and plugin
+directories. The encrypted export includes the logical database, matching
+effective configuration and encryption key (including environment values),
+installed plugin archives, plugin storage, and
+retained official plugin snapshots. Keep the separate recovery passphrase somewhere
+safe; neither the archive nor the passphrase alone can recover the installation.
 
-For a simple SQLite backup, stop Piped cleanly, ensure no process is using the database,
-then copy the data directory including any remaining WAL files. Do not copy just the
-main file while the database is running. For server databases, use the vendor's consistent
-backup/snapshot procedure with matching schema/history and preserve the deployment key.
+```sh
+PIPED_ENV_FILE=/var/lib/piped/.env /usr/local/bin/piped export /secure/installation.piped-backup
+```
 
-To restore, stop the service, retain the failed installation for diagnosis, restore a
-consistent backup plus its matching configuration/key and private ownership/permissions,
-and start the matching application version. Verify login, public metadata and a harmless
-controlled SSH job. Never initialize a fresh key over an existing deployment.
+The terminal hides and confirms the export passphrase. Existing destinations are
+never replaced. `piped database-version` reports validated applied migration
+checksums, the executable's schema fingerprint and pending migrations without
+modifying the database.
+
+Restore into a new, absent or empty installation directory. Keep the old installation
+for diagnosis, and use a binary that recognizes the archive's migration history.
+Its parent directory must be writable by the service account. Publication renames
+a private staged directory, so the destination itself must not be a mount point.
+Use a child of the writable data directory, including inside a Docker data mount.
+
+```sh
+PIPED_ENV_FILE=/var/lib/piped/restored/.env /usr/local/bin/piped restore /secure/installation.piped-backup
+```
+
+The terminal asks for the recovery passphrase and destination database family.
+SQLite is the default. PostgreSQL, MariaDB and MySQL require a **new DSN**, entered
+with input hidden, for an empty destination database. The archived DSN is never
+reused. Configuration and plugin paths are relocated to the new installation;
+the original encryption key and public record IDs are preserved. Browser sessions
+and development keys are revoked; personal keys remain valid. Verify login, plugin
+files and a harmless SSH job before replacing the old service configuration.
+Retain the selected `PIPED_ENV_FILE` path in that service configuration.
+An existing server database is checked before migrations; populated or unrelated
+databases are refused. Recovery may reopen populated data only when its committed
+transaction identity matches the pending restore journal.
+
+A bare installation can restore and then start in one command:
+
+```sh
+PIPED_ENV_FILE=/var/lib/piped/restored/.env /usr/local/bin/piped --restore /secure/installation.piped-backup
+```
+
+For automation, `--passphrase-stdin` reads one passphrase from standard input.
+Restore also requires `--target-config /private/destination.env`, a private regular
+configuration file containing the destination `PIPED_DATABASE_DRIVER` and, for a
+server database, `PIPED_DATABASE_DSN`. Keep this file outside the empty restore
+directory. Never put passphrases or DSNs in command arguments. Restores have no
+browser or HTTP endpoint. Before starting the restored service, align any
+environment overrides with the selected database, key and relocated paths. A bare
+or pending restore refuses conflicting overrides before connecting; after fixing
+them, start normally rather than repeating an already completed restore.
+
+For Docker, stop the service with `docker compose stop piped` and prepare the
+owner-writable data mount as in the installation steps,
+then restore into its `restored` child. The archive mount is read-only:
+
+```sh
+docker run --rm -it --user "$(id -u):$(id -g)" \
+  --cap-drop ALL --security-opt no-new-privileges=true \
+  --env PIPED_ENV_FILE=/var/lib/piped/restored/.env \
+  --mount type=bind,src=/var/lib/piped,dst=/var/lib/piped \
+  --mount type=bind,src=/secure/installation.piped-backup,dst=/restore.piped-backup,readonly \
+  ghcr.io/dj0rdj3/piped:beta restore /restore.piped-backup
+```
+
+Use the destination database's Docker network when needed. Review the restored
+listener and public URL using the Docker configuration instructions, then start
+the normal Compose service after adding `PIPED_ENV_FILE` under the application's `environment`:
+
+```yaml
+    environment:
+      PIPED_ENV_FILE: /var/lib/piped/restored/.env
+```
+
+Also set the companion's `--directory` to `/var/lib/piped/restored` so its private
+updater socket uses the restored data root. Run `docker compose up -d` and retain
+both settings whenever the containers are recreated. A bare container can use `--restore` in the same way,
+continuing into server startup after restoration.
+
+Recovery authenticates and validates files, migration history, database rows and
+the encryption key in private staging before publication. Interrupted server
+restores retain a recovery journal; restart with the published configuration to
+reconcile the SQL commit before services start. Do not remove that journal manually.
+Restore syncs files and nested directories before publication so acknowledged
+plugin files survive a power loss without adding syncs to ordinary reads.
+The complete compressed logical snapshot is staged on disk, so allow space for it,
+the restored database and plugin files. Export and restore stream bounded chunks;
+large installations still need an appropriate maintenance window and free capacity.
+Export stages its compressed snapshot beside the destination archive, avoiding
+memory-backed temporary storage for large exports.
+Failed commands remove their private staging files. An abrupt process termination
+before publication can leave a sibling `.piped-restore-*` directory; remove an
+abandoned stage only after stopping restore commands and retaining the encrypted
+archive. A published restore journal must instead be reconciled by Piped.
+
+Vendor database backups remain useful. For SQLite file copies, stop Piped and copy
+the data directory including any remaining WAL files. For server databases, use the
+vendor's consistent backup procedure. Preserve the matching configuration, key,
+plugin files and migration history. Never initialize a new key over restored data.
 
 ## Upgrade and recover
 

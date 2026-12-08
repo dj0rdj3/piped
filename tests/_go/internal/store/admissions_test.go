@@ -99,7 +99,7 @@ func TestAdmissionReplayRechecksAuthorityAndFingerprint(t *testing.T) {
 			t.Fatal("request identity was rebound to a different execution", err)
 		}
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if admitted, err := db.AdmitRun(ctx, actor, input); !errors.Is(err, ErrUnauthorized) || admitted != nil {

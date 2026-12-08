@@ -22,7 +22,7 @@ func (h *harness) issueKey(t *testing.T, scopes ...string) (store.APIKey, string
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, token, err := auth.NewAPIKey(user, "Test development", scopes, time.Hour)
+	key, token, err := auth.NewAPIKey(user.User, "Test development", scopes, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -25,24 +24,16 @@ import (
 )
 
 type Config struct {
+	CAFile          string
 	Notify          func(context.Context, store.NotificationTarget, string, string) error
 	DataDirectory   string
-	Store           *store.Store
+	Store           Repository
 	Vault           *secrets.Vault
 	Directory       string
 	Approvals       map[string]string
 	OfficialUpdates map[string][]byte
 	Authorize       func(context.Context, store.Actor, string) error
 	Dispatch        func(context.Context, store.Actor, string, json.RawMessage) (any, error)
-}
-
-type entry struct {
-	defaultRemoved bool
-	*Package
-	compiled wazero.CompiledModule
-	failures int
-	storage  *os.Root
-	active   int
 }
 
 type Manager struct {
@@ -80,6 +71,10 @@ func New(ctx context.Context, config Config) (*Manager, error) {
 			return nil, err
 		}
 	}
+	roots, err := trustedRoots(config.CAFile)
+	if err != nil {
+		return nil, err
+	}
 	packages, err := loadPackages(config.Directory, config.Approvals, config.OfficialUpdates)
 	if err != nil {
 		return nil, err
@@ -99,6 +94,7 @@ func New(ctx context.Context, config Config) (*Manager, error) {
 		cancel:             cancel,
 		slots:              make(chan struct{}, 4),
 	}
+	m.httpClient.Transport.(*http.Transport).TLSClientConfig.RootCAs = roots
 	// Interpreter mode avoids executable mappings and bounds the platform surface.
 	// No files, environment, sockets or host process functions are supplied.
 	m.runtime = wazero.NewRuntimeWithConfig(lifetime, wazero.NewRuntimeConfigInterpreter().WithDebugInfoEnabled(false).WithMemoryLimitPages(1024).WithCloseOnContextDone(true))
@@ -120,7 +116,7 @@ func (m *Manager) initialize(lifetime context.Context, packages []*Package) erro
 		return err
 	}
 	for _, p := range packages {
-		e := &entry{Package: p}
+		e := newEntry(p)
 		m.entries = append(m.entries, e)
 		if err := m.openStorage(e); err != nil {
 			return errors.New("plugin storage could not be initialized; check PIPED_PLUGIN_DATA_DIRECTORY, private files and quotas")
@@ -152,7 +148,22 @@ func (m *Manager) initialize(lifetime context.Context, packages []*Package) erro
 			}
 		}
 	}
-	return m.loadConfigurations(lifetime)
+	if err := m.loadConfigurations(lifetime); err != nil {
+		return err
+	}
+	for _, e := range m.entries {
+		if !e.Enabled || m.config.Store == nil {
+			continue
+		}
+		verification := map[string]bool{}
+		for _, connection := range e.Manifest.Connections {
+			verification[connection.ID] = !connection.InsecureSkipVerify
+		}
+		if err := m.config.Store.InheritPluginConnectionTrust(lifetime, e.id(), verification); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (m *Manager) Close() {
@@ -184,7 +195,7 @@ func (m *Manager) List(ctx context.Context, actor store.Actor) ([]Package, error
 		if e.ConfigurationID != "" {
 			continue
 		}
-		p := e.Package.publicCopy()
+		p := e.publicCopy()
 		if p.Manifest.Configurations && e.compiled != nil {
 			p.Enabled, p.State = true, "enabled"
 		}
@@ -230,6 +241,7 @@ type invocation struct {
 	preview           bool
 	connectionTest    bool
 	connectionSecrets map[string][]byte
+	connectionTrust   map[string]bool
 	streams           map[uint32]*fileStream
 	staging           *fileStream
 	nextHandle        uint32
@@ -271,11 +283,11 @@ func (m *Manager) Invoke(ctx context.Context, actor store.Actor, id, action stri
 	return m.invoke(ctx, actor, id, action, input, nil)
 }
 
-func (m *Manager) invoke(ctx context.Context, actor store.Actor, id, action string, input json.RawMessage, connectionSecrets map[string][]byte) (result Result, resultErr error) {
+func (m *Manager) invoke(ctx context.Context, actor store.Actor, id, action string, input json.RawMessage, connectionSnapshot *store.PluginConnectionSnapshot) (result Result, resultErr error) {
 	if len(input) > MaxInput || !json.Valid(input) || len(bytes.TrimSpace(input)) == 0 || bytes.TrimSpace(input)[0] != '{' {
 		return Result{}, problem.New(problem.Invalid, "plugin input must be a JSON object of at most 64 KiB")
 	}
-	if actor.SchedulePlugin != "" && actor.ScheduleAction != action {
+	if actor.Schedule().Configuration != "" && actor.Schedule().Action != action {
 		return Result{}, store.ErrForbidden
 	}
 	if err := m.config.Authorize(ctx, actor, store.ScopePluginsInvoke); err != nil {
@@ -283,18 +295,18 @@ func (m *Manager) invoke(ctx context.Context, actor store.Actor, id, action stri
 	}
 	m.mu.Lock()
 	e := m.find(id)
-	if actor.SchedulePlugin != "" && (e == nil || e.optionsID(action) != actor.SchedulePlugin) {
+	if actor.Schedule().Configuration != "" && (e == nil || e.optionsID(action) != actor.Schedule().Configuration) {
 		m.mu.Unlock()
 		return Result{}, store.ErrForbidden
 	}
-	if e == nil || !e.Enabled || e.defaultRemoved || m.closed || e.compiled == nil || actor.SchedulePlugin != "" && actor.ScheduleHash != e.approvalFingerprint() || !slices.Contains(e.Manifest.Actions, action) {
+	if e == nil || !e.Enabled || e.defaultRemoved || m.closed || e.compiled == nil || actor.Schedule().Configuration != "" && actor.Schedule().Approval != e.approvalFingerprint() || !slices.Contains(e.Manifest.Actions, action) {
 		m.mu.Unlock()
 		return Result{}, problem.New(problem.Missing, "plugin action is unavailable")
 	}
 	connectionTest := action == e.Manifest.ConnectionTest
 	preview := e.Manifest.previewAction(action)
 	// Only dedicated test and preview entry points supply a private host snapshot.
-	if (connectionTest || preview) != (connectionSecrets != nil) {
+	if (connectionTest || preview) != (connectionSnapshot != nil) {
 		m.mu.Unlock()
 		return Result{}, store.ErrForbidden
 	}
@@ -318,6 +330,12 @@ func (m *Manager) invoke(ctx context.Context, actor store.Actor, id, action stri
 		<-m.slots
 		m.workers.Done()
 	}()
+	var connectionSecrets map[string][]byte
+	var connectionTrust map[string]bool
+	if connectionSnapshot != nil {
+		connectionSecrets = connectionSnapshot.Secrets
+		connectionTrust = connectionSnapshot.VerifyCertificates
+	}
 	if !connectionTest && !preview && slices.Contains(e.Manifest.Reports, action) {
 		if m.config.Store == nil {
 			return Result{}, store.ErrForbidden
@@ -339,7 +357,9 @@ func (m *Manager) invoke(ctx context.Context, actor store.Actor, id, action stri
 			if m.config.Vault == nil {
 				return Result{}, store.ErrForbidden
 			}
-			connectionSecrets, err = m.config.Store.PluginSecretsSnapshot(ctx, actor, id, -1)
+			snapshot, snapshotErr := m.config.Store.PluginConnectionSnapshot(ctx, actor, id, -1)
+			err = snapshotErr
+			connectionSecrets, connectionTrust = snapshot.Secrets, snapshot.VerifyCertificates
 			if err != nil {
 				return Result{}, err
 			}
@@ -350,8 +370,8 @@ func (m *Manager) invoke(ctx context.Context, actor store.Actor, id, action stri
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	stop := context.AfterFunc(m.ctx, cancel)
 	defer func() { stop(); cancel() }()
-	actor.PluginInvocation = true
-	call := &invocation{entry: e, actor: actor, connectionTest: connectionTest, preview: preview, connectionSecrets: connectionSecrets}
+	actor = actor.ForPlugin()
+	call := &invocation{entry: e, actor: actor, connectionTest: connectionTest, preview: preview, connectionSecrets: connectionSecrets, connectionTrust: connectionTrust}
 	defer call.closeStreams()
 	ctx = context.WithValue(ctx, invocationKey{}, call)
 	request, _ := json.Marshal(Request{API: 1, Action: action, Input: input})

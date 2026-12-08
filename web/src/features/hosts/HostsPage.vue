@@ -1,30 +1,34 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { Host, DialogSelection, RequestedAction } from '../../lib/contracts.d.ts';
 import { ref, watch } from 'vue';
 import { Pencil, Plus, RefreshCw, Search, Server, Trash2 } from '@lucide/vue';
 import HostDialog from './HostDialog.vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import PageHeading from '../../components/ui/PageHeading.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { useInfiniteTable } from '../../composables/useInfiniteTable.js';
+import { api } from '../../lib/api.ts';
+import { useInfiniteTable } from '../../composables/useInfiniteTable.ts';
 import TableLoadState from '../../components/ui/TableLoadState.vue';
 
-const props = defineProps({ requestedAction: { type: Object, default: null } });
+const props = defineProps({
+  requestedAction: { type: Object as PropType<RequestedAction | null>, default: null },
+});
 const emit = defineEmits(['signed-out', 'auth-error', 'open-navigation']);
 const query = ref('');
 const tag = ref('');
 const notice = ref('');
-const dialog = ref(null);
+const dialog = ref<DialogSelection<Host, 'create' | 'edit' | 'delete'> | null>(null);
 watch(
   () => props.requestedAction,
   (action) => {
     if (action) {
-      dialog.value = { mode: 'create', target: { name: action.name } };
+      dialog.value = { mode: 'create', target: { name: action.name } as Host };
     }
   },
   { immediate: true },
 );
-const tags = ref([]);
+const tags = ref<string[]>([]);
 
 const {
   rows: hosts,
@@ -51,7 +55,7 @@ const {
 
 async function saved() {
   notice.value = { create: 'Host added.', edit: 'Host updated.', delete: 'Host removed.' }[
-    dialog.value.mode
+    dialog.value!.mode
   ];
   dialog.value = null;
   await load();

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"piped/internal/access"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -121,7 +122,7 @@ func notificationFixture(t *testing.T) (*Service, *store.Store, store.Actor, *se
 	if err != nil {
 		t.Fatal(err)
 	}
-	return service, db, store.Actor{User: user, SessionHash: "fixture-session"}, vault
+	return service, db, access.Authenticated(user, access.SessionIdentity{Hash: "fixture-session"}), vault
 }
 
 func TestUnsafeOrOversizedBodyNeverReachesWebhook(t *testing.T) {

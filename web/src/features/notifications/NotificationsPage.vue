@@ -1,26 +1,29 @@
-<script setup>
+<script setup lang="ts">
+import type { NotificationTarget, DialogSelection } from '../../lib/contracts.d.ts';
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { Bell, ChevronDown, Pencil, Plus, RefreshCw, Search, Trash2, Webhook } from '@lucide/vue';
 import WebhookDialog from './WebhookDialog.vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import PageHeading from '../../components/ui/PageHeading.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { useInfiniteTable } from '../../composables/useInfiniteTable.js';
+import { api } from '../../lib/api.ts';
+import { useInfiniteTable } from '../../composables/useInfiniteTable.ts';
 import TableLoadState from '../../components/ui/TableLoadState.vue';
 
 const emit = defineEmits(['signed-out', 'auth-error', 'open-navigation']);
 const query = ref('');
 
 const notice = ref('');
-const dialog = ref(null);
+const dialog = ref<
+  (DialogSelection<NotificationTarget, 'create' | 'edit' | 'delete'> & { type?: string }) | null
+>(null);
 const addMenuOpen = ref(false);
-const addControl = ref(null);
+const addControl = ref<HTMLElement | null>(null);
 
 async function showAddMenu(last = false) {
   addMenuOpen.value = true;
   await nextTick();
-  const items = addControl.value?.querySelectorAll('[role="menuitem"]');
+  const items = addControl.value?.querySelectorAll<HTMLElement>('[role="menuitem"]');
   const item = last ? items?.[items.length - 1] : items?.[0];
   item?.focus();
 }
@@ -28,23 +31,23 @@ async function showAddMenu(last = false) {
 function closeAddMenu(restoreFocus = false) {
   addMenuOpen.value = false;
   if (restoreFocus) {
-    addControl.value?.querySelector('[aria-haspopup="menu"]')?.focus();
+    addControl.value?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus();
   }
 }
 
-function dismissAddMenu(event) {
-  if (!addControl.value?.contains(event.target)) {
+function dismissAddMenu(event: PointerEvent) {
+  if (!addControl.value?.contains(event.target as Node)) {
     closeAddMenu();
   }
 }
 
-function moveMenuFocus(event) {
+function moveMenuFocus(event: KeyboardEvent) {
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
     return;
   }
   event.preventDefault();
-  const items = [...addControl.value.querySelectorAll('[role="menuitem"]')];
-  const current = items.indexOf(event.target);
+  const items = [...addControl.value!.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  const current = items.indexOf(event.target as HTMLElement);
   let next = (current + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
   if (event.key === 'Home') {
     next = 0;
@@ -54,7 +57,7 @@ function moveMenuFocus(event) {
   items[next]?.focus();
 }
 
-function createTarget(type) {
+function createTarget(type: string) {
   closeAddMenu();
   dialog.value = { mode: 'create', type };
 }
@@ -97,7 +100,10 @@ function saved() {
         ref="addControl"
         class="relative"
         @keydown.esc.stop.prevent="closeAddMenu(true)"
-        @focusout="!$event.currentTarget.contains($event.relatedTarget) && closeAddMenu()"
+        @focusout="
+          !($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node) &&
+          closeAddMenu()
+        "
       >
         <AppButton
           variant="primary"

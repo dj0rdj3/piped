@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { formatScheduleTime, formatTimestamp } from '../../../src/lib/date-time.js';
+import { formatScheduleTime, formatTimestamp } from '../../../src/lib/date-time.ts';
 
 test('local timestamps use DD MMM [YYYY], HH:MM with the client year omitted', () => {
   for (const [date, currentYear, expected] of [

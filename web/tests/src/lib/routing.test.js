@@ -6,7 +6,7 @@ import {
   routeForPath,
   safeReturnPath,
   sessionPath,
-} from '../../../src/lib/routing.js';
+} from '../../../src/lib/routing.ts';
 
 test('workspace entry URLs select the correct page and canonical path', () => {
   for (const [path, page] of [
@@ -136,7 +136,7 @@ test('jobs direct entry survives login redirects and canonicalization', () => {
 });
 
 test('cancelled navigation preserves forms and Back/Forward history', async () => {
-  const { createPageNavigation } = await import('../../../src/lib/routing.js');
+  const { createPageNavigation } = await import('../../../src/lib/routing.ts');
   const entries = [{ url: 'https://piped.invalid/jobs', state: null }];
   let index = 0;
   let changes = 0;
@@ -200,7 +200,7 @@ test('cancelled navigation preserves forms and Back/Forward history', async () =
 });
 
 test('unknown browser history entries cannot discard a guarded form', async () => {
-  const { createPageNavigation } = await import('../../../src/lib/routing.js');
+  const { createPageNavigation } = await import('../../../src/lib/routing.ts');
   const location = new URL('https://piped.invalid/jobs');
   const pushed = [];
   let changes = 0;

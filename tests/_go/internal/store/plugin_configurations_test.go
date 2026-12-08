@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"piped/tests/testidentity"
 	"reflect"
 	"testing"
 	"time"
@@ -93,7 +94,7 @@ func TestPluginConfigurationLimitsAndFreshAuthority(t *testing.T) {
 		t.Fatal("configuration limit exceeded")
 	}
 	key := APIKey{ID: "configuration-key", UserID: actor.ID, Name: "Limited", Scopes: []string{ScopePluginsWrite}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, actor.User, key, "configuration-hash"); err != nil {
+	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, "configuration-hash"); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := db.ResolveAPIKey(ctx, "configuration-hash", time.Now().Unix())
@@ -106,7 +107,7 @@ func TestPluginConfigurationLimitsAndFreshAuthority(t *testing.T) {
 	if err := db.DeletePluginConfiguration(ctx, caller, "fixture", "fixture", []string{ScopeHostsWrite}); !errors.Is(err, ErrForbidden) {
 		t.Fatal("default removal used unowned delegation", err)
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.CreatePluginConfiguration(ctx, actor, PluginConfiguration{}); !errors.Is(err, ErrUnauthorized) {

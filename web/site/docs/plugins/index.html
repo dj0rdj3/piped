@@ -56,11 +56,23 @@
     />
     <meta
       property="og:image"
-      content="https://dj0rdj3.github.io/piped/social.jpg"
+      content="https://dj0rdj3.github.io/piped/github-social-preview.jpg"
+    />
+    <meta
+      property="og:image:type"
+      content="image/jpeg"
+    />
+    <meta
+      property="og:image:width"
+      content="1280"
+    />
+    <meta
+      property="og:image:height"
+      content="640"
     />
     <meta
       property="og:image:alt"
-      content="Piped's Jobs page with SSH jobs, host targets, and schedules"
+      content="Piped SSH job runner with cron schedules, live terminals, encrypted secrets, plugins and API"
     />
     <meta
       name="twitter:card"
@@ -76,7 +88,11 @@
     />
     <meta
       name="twitter:image"
-      content="https://dj0rdj3.github.io/piped/social.jpg"
+      content="https://dj0rdj3.github.io/piped/github-social-preview.jpg"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="Piped SSH job runner with cron schedules, live terminals, encrypted secrets, plugins and API"
     />
     <link
       rel="icon"
@@ -381,6 +397,19 @@
               fingerprint prevents Piped from starting.
             </p>
           </aside>
+          <p class="my-4 text-base leading-8 text-muted">
+            New HTTPS connections verify server certificates by default. For Proxmox with a
+            self-signed certificate, you may explicitly clear
+            <strong>Verify server certificate</strong>
+            in that connection's settings. HTTPS remains encrypted, but the server's identity is not
+            verified. The exception applies only to that connection. Local DNS is optional.
+            Alternatively, set
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_PLUGIN_CA_FILE</code
+            >
+            to an operator-owned PEM CA file and retain verification. Existing approved connections
+            inherit their previous policy once.
+          </p>
         </section>
         <section
           id="isolation"

@@ -5,7 +5,7 @@ import {
   confirmDiscardChanges,
   formChanges,
   registerUnsavedChanges,
-} from '../../../src/lib/unsaved-changes.js';
+} from '../../../src/lib/unsaved-changes.ts';
 
 function browserHarness() {
   const listeners = new Map();

@@ -104,7 +104,7 @@ func TestIndependentConnectionsSerializeBootstrapAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash = ?", actor.SessionHash); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash = ?", actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)

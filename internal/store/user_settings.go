@@ -6,12 +6,6 @@ import (
 	"piped/internal/problem"
 )
 
-type UserSettings struct {
-	AccentColor      string `json:"accent_color"`
-	TerminalFont     string `json:"terminal_font"`
-	TerminalFontSize int    `json:"terminal_font_size"`
-}
-
 func DefaultUserSettings() UserSettings {
 	return UserSettings{AccentColor: "lime", TerminalFont: "system", TerminalFontSize: 12}
 }

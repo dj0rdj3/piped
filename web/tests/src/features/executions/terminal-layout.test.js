@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { createTerminalLayout } from '../../../../src/features/executions/terminal-layout.js';
+import { createTerminalLayout } from '../../../../src/features/executions/terminal-layout.ts';
 
 test('windowed output indexes large short-line logs without rendering all rows', () => {
   const layout = createTerminalLayout();

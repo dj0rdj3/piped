@@ -421,3 +421,124 @@ test('connection autofocus runs only once even when metadata is reloaded', async
   assert.equal(requests, 2);
   assert.notEqual(document.activeElement, address);
 });
+
+test('certificate verification defaults on and a scoped exception follows drafts, previews and saves', async () => {
+  const requests = [];
+  const fixture = await mountComponent('features/plugins/PluginConnectionForm.vue', {
+    props: {
+      plugin: {
+        manifest: {
+          ...connectionPlugin.manifest,
+          connections: [
+            {
+              id: 'proxmox',
+              origin_secret: 'address',
+              authorization_secret: 'token',
+              insecure_skip_verify: true,
+            },
+          ],
+        },
+      },
+    },
+    request: (path, options) => {
+      requests.push({ path, body: options.body });
+      if (!options.method) {
+        return { version: 7, secret_names: ['address', 'token'] };
+      }
+      if (options.method === 'PUT') {
+        return {
+          version: 8,
+          secret_names: ['address', 'token'],
+          verify_certificates: { proxmox: false },
+        };
+      }
+      return { data: {} };
+    },
+  });
+  await settle();
+  assert.equal(fixture.state.certificates[0].verify, true);
+  assert.equal(fixture.state.dirty, false);
+  fixture.state.certificates[0].verify = false;
+  assert.equal(fixture.state.dirty, true);
+  await fixture.state.testConnection();
+  assert.deepEqual(requests.at(-1).body, {
+    version: 7,
+    secrets: [],
+    verify_certificates: { proxmox: false },
+  });
+  assert.equal(fixture.state.version, 7);
+  assert.equal(fixture.state.dirty, true);
+  await fixture.state.previewAction('preview', {}, new AbortController().signal);
+  assert.deepEqual(requests.at(-1).body, {
+    version: 7,
+    secrets: [],
+    verify_certificates: { proxmox: false },
+    input: {},
+  });
+  assert.equal(await fixture.state.submit(), true);
+  assert.equal(fixture.state.version, 8);
+  assert.equal(fixture.state.certificates[0].verify, false);
+  assert.equal(fixture.state.dirty, false);
+  fixture.state.certificates[0].verify = true;
+  assert.equal(fixture.state.dirty, true);
+  fixture.unmount();
+});
+
+test('multiple connection certificate controls identify and preserve their own policies', async () => {
+  let saved;
+  const fixture = await mountView('features/plugins/PluginConnectionForm.vue', {
+    props: {
+      plugin: {
+        manifest: {
+          ...connectionPlugin.manifest,
+          id: 'multiple',
+          secrets: ['address', 'token'],
+          connections: [
+            {
+              id: 'primary',
+              origin_secret: 'address',
+              authorization_secret: 'token',
+              insecure_skip_verify: true,
+            },
+            {
+              id: 'secondary',
+              origin_secret: 'address',
+              authorization_secret: 'token',
+              insecure_skip_verify: true,
+            },
+          ],
+        },
+      },
+    },
+    request: (_path, options) => {
+      if (!options.method) {
+        return {
+          version: 2,
+          secret_names: [],
+          verify_certificates: { primary: true, secondary: false },
+        };
+      }
+      saved = options.body;
+      return { version: 3, secret_names: [], verify_certificates: saved.verify_certificates };
+    },
+  });
+  assert.match(fixture.element.textContent, /Verify server certificate.*primary/);
+  assert.match(fixture.element.textContent, /Verify server certificate.*secondary/);
+  const checkboxes = fixture.element.querySelectorAll('input[type="checkbox"]');
+  assert.equal(checkboxes.length, 2);
+  assert.equal(checkboxes[0].checked, true);
+  assert.equal(checkboxes[1].checked, false);
+  checkboxes[1].checked = true;
+  checkboxes[1].dispatchEvent(new Event('change', { bubbles: true }));
+  await settle();
+  fixture.element
+    .querySelector('form')
+    .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await settle();
+  assert.deepEqual(saved, {
+    version: 2,
+    secrets: [],
+    verify_certificates: { primary: true, secondary: true },
+  });
+  fixture.unmount();
+});

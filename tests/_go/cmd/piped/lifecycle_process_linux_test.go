@@ -10,11 +10,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"piped/internal/access"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"piped/internal/config"
 	"piped/internal/hosts"
 	"piped/internal/jobs"
 	"piped/internal/secrets"
@@ -34,7 +36,7 @@ func pendingStartupFixture(t *testing.T, address string) startupFixture {
 	t.Helper()
 	directory := t.TempDir()
 	path := filepath.Join(directory, ".env")
-	if err := secrets.GenerateEnv(path); err != nil {
+	if err := config.GenerateEnv(path); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
@@ -44,7 +46,7 @@ func pendingStartupFixture(t *testing.T, address string) startupFixture {
 	if err := os.WriteFile(path, []byte(strings.NewReplacer("127.0.0.1:8080", address, "PIPED_DATA_DIRECTORY=/var/lib/piped", "PIPED_DATA_DIRECTORY="+filepath.Join(directory, "data"), "PIPED_PLUGIN_DIRECTORY=/var/lib/piped/plugins", "PIPED_PLUGIN_DIRECTORY=", "PIPED_PLUGIN_DATA_DIRECTORY=/var/lib/piped/plugin-data", "PIPED_PLUGIN_DATA_DIRECTORY=").Replace(string(data))), 0600); err != nil {
 		t.Fatal(err)
 	}
-	configuration, err := secrets.LoadConfiguration(path)
+	configuration, err := config.LoadConfiguration(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +64,7 @@ func pendingStartupFixture(t *testing.T, address string) startupFixture {
 	if err := db.CreateSession(ctx, user, "fixture-session", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	fixture.actor = store.Actor{User: user, SessionHash: "fixture-session"}
+	fixture.actor = access.Authenticated(user, access.SessionIdentity{Hash: "fixture-session"})
 	hostService, err := hosts.New(ctx, db, fixture.vault)
 	if err != nil {
 		t.Fatal(err)

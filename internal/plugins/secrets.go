@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	pluginmodel "piped/internal/plugins/model"
 	"piped/internal/problem"
 	"piped/internal/store"
 )
@@ -45,6 +46,17 @@ func (m *Manager) SecretMetadata(ctx context.Context, actor store.Actor, id stri
 }
 
 func (m *Manager) SaveSecrets(ctx context.Context, actor store.Actor, id string, version int64, changes []SecretChange) (store.PluginSecrets, error) {
+	return m.SaveConnection(ctx, actor, id, version, ConnectionChanges{Secrets: changes})
+}
+
+// ConnectionChanges is decoded only by trusted host controls, never the guest SDK.
+type ConnectionChanges struct {
+	Secrets            []SecretChange                      `json:"secrets"`
+	VerifyCertificates pluginmodel.CertificateVerification `json:"verify_certificates,omitempty"`
+}
+
+func (m *Manager) SaveConnection(ctx context.Context, actor store.Actor, id string, version int64, input ConnectionChanges) (store.PluginSecrets, error) {
+	changes := input.Secrets
 	if err := m.config.Authorize(ctx, actor, store.ScopePluginsWrite); err != nil {
 		return store.PluginSecrets{}, err
 	}
@@ -56,9 +68,16 @@ func (m *Manager) SaveSecrets(ctx context.Context, actor store.Actor, id string,
 	if err != nil {
 		return store.PluginSecrets{}, err
 	}
+	verification, err := connectionVerification(e, input.VerifyCertificates)
+	if err != nil {
+		return store.PluginSecrets{}, err
+	}
 	var requiredScopes []string
+	if len(verification) != 0 {
+		requiredScopes = append(requiredScopes, store.ScopePluginsSecrets)
+	}
 	if slices.Contains(e.Manifest.Capabilities, "schedule:write") {
-		requiredScopes = scheduleScopes(e.Manifest.Capabilities)
+		requiredScopes = append(requiredScopes, scheduleScopes(e.Manifest.Capabilities)...)
 	}
 	if version < 0 || len(changes) > 32 {
 		return store.PluginSecrets{}, problem.New(problem.Invalid, "invalid plugin secret changes")
@@ -87,7 +106,7 @@ func (m *Manager) SaveSecrets(ctx context.Context, actor store.Actor, id string,
 		}
 		encrypted = append(encrypted, store.PluginSecretChange{Name: change.Name, Ciphertext: ciphertext})
 	}
-	return m.config.Store.SavePluginSecrets(ctx, actor, id, version, encrypted, requiredScopes)
+	return m.config.Store.SavePluginConnection(ctx, actor, id, version, encrypted, verification, requiredScopes)
 }
 
 func (m *Manager) readSecret(ctx context.Context, call *invocation, input json.RawMessage) ([]byte, error) {

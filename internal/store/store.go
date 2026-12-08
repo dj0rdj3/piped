@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"piped/internal/access"
 	"piped/internal/problem"
 )
 
@@ -19,19 +20,20 @@ import (
 var migrations embed.FS
 
 var (
-	ErrNotFound     = problem.New(problem.Missing, "record not found")
+	ErrNotFound     = problem.ErrNotFound
 	ErrConflict     = problem.New(problem.Conflict, "username already exists")
 	ErrInitialized  = errors.New("administrator already initialized")
-	ErrUnauthorized = problem.New(problem.Unauthorized, "session or credentials changed")
-	ErrForbidden    = problem.New(problem.Forbidden, "API key does not permit this operation")
+	ErrUnauthorized = access.ErrUnauthorized
+	ErrForbidden    = access.ErrForbidden
 	ErrLastUser     = problem.New(problem.Conflict, "cannot delete the last user")
 )
 
 type Store struct {
-	db             *database
-	sqliteDSN      string
-	runListenersMu sync.Mutex
-	runListeners   map[runWatchKey]map[chan struct{}]struct{}
+	db               *database
+	sqliteDSN        string
+	restoreOperation string
+	runListenersMu   sync.Mutex
+	runListeners     map[runWatchKey]map[chan struct{}]struct{}
 }
 
 func Open(ctx context.Context, filename string) (*Store, error) {

@@ -1,10 +1,10 @@
-<script setup>
+<script setup lang="ts">
 import { onUnmounted, ref } from 'vue';
 import { LoaderCircle, Terminal } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import FormInput from '../../components/ui/FormInput.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
+import { api } from '../../lib/api.ts';
 
 defineProps({ notice: { type: String, default: '' } });
 const emit = defineEmits(['authenticated']);
@@ -33,7 +33,8 @@ async function submit() {
     if (mounted) {
       emit('authenticated', result.user, result.development, result.updates);
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (mounted) {
       error.value = err.message;
     }

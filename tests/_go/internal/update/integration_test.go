@@ -19,12 +19,18 @@ import (
 	"time"
 
 	"piped/internal/auth"
-	"piped/internal/secrets"
+	"piped/internal/config"
 	"piped/internal/store"
 	"piped/web"
 )
 
-func buildReleaseFixture(t *testing.T, version string) string {
+type releaseBuildOverride struct {
+	path   string
+	before string
+	after  string
+}
+
+func buildReleaseFixture(t *testing.T, version string, overrides ...releaseBuildOverride) string {
 	t.Helper()
 	directory := privateDirectory(t)
 	root, err := filepath.Abs("../..")
@@ -35,6 +41,19 @@ func buildReleaseFixture(t *testing.T, version string) string {
 	// assets. A concurrent Vite build may replace web/dist in the live checkout.
 	for _, input := range []string{"go.mod", "go.sum", "cmd", "internal", "pluginapi", "web/embed.go"} {
 		copyBuildInput(t, root, directory, input)
+	}
+	for _, override := range overrides {
+		path := filepath.Join(directory, override.path)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(string(data), override.before) != 1 {
+			t.Fatal("fixture override no longer identifies exactly one source location", override.path)
+		}
+		if err := os.WriteFile(path, []byte(strings.Replace(string(data), override.before, override.after, 1)), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	assets, err := web.Assets()
 	if err != nil {
@@ -106,7 +125,7 @@ func initializedDataFixture(t *testing.T, listen, origin string) (string, []byte
 	t.Helper()
 	directory := privateDirectory(t)
 	envFile := filepath.Join(directory, ".env")
-	if err := secrets.GenerateEnv(envFile); err != nil {
+	if err := config.GenerateEnv(envFile); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(envFile)

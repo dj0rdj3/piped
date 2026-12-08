@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import css from '../../../../src/style.css?raw';
 import { test } from 'vitest';
-import { accentColors } from '../../../../src/features/settings/accent-colors.js';
+import { accentColors } from '../../../../src/features/settings/accent-colors.ts';
 
 function luminance(hex) {
   const channels = [1, 3, 5].map((offset) => {

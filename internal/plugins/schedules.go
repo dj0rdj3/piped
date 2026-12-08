@@ -66,7 +66,7 @@ func (m *Manager) runSchedules(now time.Time) {
 	packages := []Package{}
 	for _, e := range m.entries {
 		if (e.Enabled && !e.defaultRemoved && e.active == 0 || e.ConfigurationID == "" && e.Manifest.ConfigurationSync != "" && e.compiled != nil) && slices.Contains(e.Manifest.Capabilities, "schedule:write") {
-			value := *e.Package
+			value := e.packageSnapshot()
 			if e.defaultRemoved {
 				value.Enabled = false
 			}
@@ -81,7 +81,7 @@ func (m *Manager) runSchedules(now time.Time) {
 		ctx, cancel := context.WithTimeout(m.ctx, 15*time.Second)
 		actor, err := m.config.Store.ClaimPluginSchedule(ctx, p.optionsID(""), p.approvalFingerprint(), now)
 		cancel()
-		if err != nil || actor.SchedulePlugin == "" {
+		if err != nil || actor.Schedule().Configuration == "" {
 			continue
 		}
 		if p.Manifest.ConfigurationSync == "" {
@@ -122,7 +122,7 @@ func (m *Manager) authorizeStorage(ctx context.Context, call *invocation, write 
 	if !write || !slices.Contains(call.entry.Manifest.Capabilities, "schedule:write") {
 		return nil
 	}
-	if call.actor.SchedulePlugin == "" {
+	if call.actor.Schedule().Configuration == "" {
 		if err := m.config.Authorize(ctx, call.actor, store.ScopePluginsWrite); err != nil {
 			return err
 		}
@@ -152,5 +152,5 @@ func (m *Manager) runScheduledConfiguration(actor store.Actor, p Package, requir
 			return
 		}
 	}
-	_, _ = m.Invoke(ctx, actor, p.id(), actor.ScheduleAction, json.RawMessage(`{}`))
+	_, _ = m.Invoke(ctx, actor, p.id(), actor.Schedule().Action, json.RawMessage(`{}`))
 }

@@ -1,6 +1,215 @@
 // Contract oracles stay independent; before/after strings only locate injected faults.
 export const faultCases = [
   {
+    name: 'companion-cleanup-serializes-updates',
+    source: 'internal/update/companion.go',
+    before:
+      'if workerErr == nil {\n\t\t\treturn nil\n\t\t}\n\t\tif !errors.As(workerErr, &workerStatus) || workerStatus != http.StatusNotFound {',
+    after:
+      'if workerErr != nil && (!errors.As(workerErr, &workerStatus) || workerStatus != http.StatusNotFound) {',
+    package: './internal/update',
+    test: 'TestCompanionStartupReadinessAndCompletionKeepAdmissionClosed',
+    oracle: 'REQUIREMENTS.md: a new update must not overlap unfinished worker cleanup',
+  },
+  {
+    name: 'companion-private-persistent-storage',
+    source: 'internal/update/companion.go',
+    before: 'if err := d.companionStorage(info); err != nil {',
+    after: 'if err := error(nil); err != nil {',
+    package: './internal/update',
+    test: 'TestCompanionRecoveryStorageCannotDisappearOrEnterApplicationMounts',
+    oracle:
+      'REQUIREMENTS.md: recovery control records stay in persistent storage outside application mounts',
+  },
+  {
+    name: 'companion-transfer-ownership',
+    source: 'internal/update/agent.go',
+    before: 'if errors.Is(err, errHandoff) {',
+    after: 'if false && errors.Is(err, errHandoff) {',
+    package: './internal/update',
+    test: 'TestOriginalAgentDoesNotRollbackOrAdmitUpdatesAfterHandoff',
+    oracle: 'REQUIREMENTS.md: the original agent must not race a worker with rollback',
+  },
+  {
+    name: 'companion-private-readiness',
+    source: 'internal/update/companion.go',
+    before: 'if labels[label] != d.journal.Nonce || info.Image != image {',
+    after: 'if false && (labels[label] != d.journal.Nonce || info.Image != image) {',
+    package: './internal/update',
+    test: 'TestCompanionOwnershipFailuresRetainRecoveryAndUnrelatedContainers',
+    oracle: 'REQUIREMENTS.md: recovery must refuse unrelated companion containers',
+  },
+  {
+    name: 'companion-retained-pair',
+    source: 'internal/update/companion.go',
+    before:
+      'if strings.TrimPrefix(retained.Name, "/") != name+"-previous-"+id[:12] || retained.State.Running {',
+    after:
+      'if false && (strings.TrimPrefix(retained.Name, "/") != name+"-previous-"+id[:12] || retained.State.Running) {',
+    package: './internal/update',
+    test: 'TestCompanionCompletionNeverDeletesChangedContainers',
+    oracle: 'REQUIREMENTS.md: both retained containers remain protected until verified commitment',
+  },
+  {
+    name: 'companion-version-readiness',
+    source: 'internal/update/companion.go',
+    before:
+      'if Version != expected {\n\t\treturn errors.New("companion executable version does not match the handoff")',
+    after:
+      'if false && Version != expected {\n\t\treturn errors.New("companion executable version does not match the handoff")',
+    package: './internal/update',
+    test: 'TestCompanionFollowingRejectsForeignOrUnavailableRecovery',
+    oracle: 'REQUIREMENTS.md: only the expected companion executable can follow a pending handoff',
+  },
+  {
+    name: 'companion-fixed-ui-address',
+    source: 'internal/update/docker.go',
+    before: 'if !stable {',
+    after: 'if false && !stable {',
+    package: './internal/update',
+    test: 'TestUnstablePortMappingsAreRefusedBeforeStoppingTheApp',
+    oracle: 'REQUIREMENTS.md: rollback must preserve the published UI address',
+  },
+  {
+    name: 'compose-subsequent-managed-updates',
+    source: 'internal/update/compose.go',
+    before: 'if err := change.validateDocument(change.Before); err != nil {',
+    after: 'if err := errors.New("managed overrides cannot update again"); err != nil {',
+    package: './internal/update',
+    test: 'TestComposeSubsequentUpdatesReplaceAndRecoverAnExistingManagedPin',
+    oracle:
+      'REQUIREMENTS.md: managed image overrides remain usable for subsequent UI updates and rollback',
+  },
+  {
+    name: 'compose-durable-image-intent',
+    source: 'internal/update/docker.go',
+    before: 'return d.saveJournal()',
+    after: 'return nil',
+    package: './internal/update',
+    test: 'TestComposeUpdatePinsBothImagesWithoutEditingTheBaseManifest',
+    oracle: 'REQUIREMENTS.md: verified Compose desired images are journaled before downtime',
+  },
+  {
+    name: 'compose-operator-edit-protection',
+    source: 'internal/update/compose.go',
+    before: 'if !write || !allowed {',
+    after: 'if false && (!write || !allowed) {',
+    package: './internal/update',
+    test: 'TestComposeOperatorEditsAreNeverOverwritten',
+    oracle: 'REQUIREMENTS.md: operator edits cannot be overwritten by update or rollback',
+  },
+  {
+    name: 'compose-rollback-image-pin',
+    source: 'internal/update/docker.go',
+    before:
+      'if d.journal.Compose != nil {\n\t\tif err := d.composeState(d.journal.Compose.Rollback, true, true); err != nil {',
+    after:
+      'if false && d.journal.Compose != nil {\n\t\tif err := d.composeState(d.journal.Compose.Rollback, true, true); err != nil {',
+    package: './internal/update',
+    test: 'TestComposeRollbackRestoresThePreviousDesiredImageAcrossInterruption',
+    oracle: 'REQUIREMENTS.md: interruption restores both the previous container and Compose images',
+  },
+  {
+    name: 'compose-official-image-digest',
+    source: 'internal/update/compose.go',
+    before: 'if officialImageDigest(digest) {',
+    after: 'if true {',
+    package: './internal/update',
+    test: 'TestComposeImagePinsRequireMatchingOfficialRegistryIdentities',
+    oracle:
+      'REQUIREMENTS.md: automatic desired-image pins are restricted to official registry digests',
+  },
+  {
+    name: 'compose-project-mount-isolation',
+    source: 'internal/update/compose.go',
+    before:
+      'if err != nil || relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {',
+    after:
+      'if false && (err != nil || relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))) {',
+    package: './internal/update',
+    test: 'TestComposePreparationRejectsUnmanagedProjectsAndUnsafeOverridesBeforeStopping',
+    oracle: 'REQUIREMENTS.md: the application cannot access Compose project or recovery files',
+  },
+  {
+    name: 'environment-settings-override-private-file',
+    source: 'internal/config/load.go',
+    before: 'values[name] = []byte(value)',
+    after: 'if _, exists := values[name]; !exists { values[name] = []byte(value) }',
+    package: './internal/config',
+    test: 'TestEnvironmentOverridesFileAndUnsetSettingsFallBack',
+    oracle: 'REQUIREMENTS.md: supported environment settings override matching private-file values',
+  },
+  {
+    name: 'certificate-exceptions-require-explicit-false',
+    source: 'internal/plugins/model/verification.go',
+    before: 'return errors.New("certificate verification settings must use explicit booleans")',
+    after: 'value = new(bool)',
+    package: './internal/plugins/model',
+    test: 'TestCertificateExceptionsRequireExplicitBooleanValues',
+    oracle: 'REQUIREMENTS.md: only an explicit boolean false can enable a certificate exception',
+  },
+  {
+    name: 'restore-nested-directory-durability',
+    source: 'internal/recovery/durability.go',
+    before: 'if entry.IsDir() {',
+    after: 'if false && entry.IsDir() {',
+    package: './internal/recovery',
+    test: 'TestRestoredDirectoryEntriesAreDurableBeforePublication',
+    oracle: 'REQUIREMENTS.md: acknowledged restores retain nested plugin files after a power loss',
+  },
+  {
+    name: 'restore-official-member-namespace',
+    source: 'internal/recovery/archive.go',
+    before:
+      'return !strings.Contains(name, "/") && strings.HasPrefix(name, ".piped-plugins-") && strings.HasSuffix(name, ".json")',
+    after: 'return name != ""',
+    package: './internal/recovery',
+    test: 'TestArchiveExtractionRejectsTraversalLinksDuplicatesAndUnexpectedFiles',
+    oracle:
+      'REQUIREMENTS.md: restore rejects unexpected members before publishing configuration or control files',
+  },
+  {
+    name: 'restore-journal-durability',
+    source: 'internal/recovery/server.go',
+    before: 'return errors.Join(writeErr, file.Sync(), file.Close())',
+    after: 'return errors.Join(writeErr, file.Close())',
+    package: './internal/recovery',
+    test: 'TestRestoreJournalCannotAcknowledgeFailedDurability',
+    oracle:
+      'REQUIREMENTS.md: recovery intent is durable before publication and survives another interruption',
+  },
+  {
+    name: 'restore-unique-commit-identity',
+    source: 'internal/recovery/server.go',
+    before: 'ID: hex.EncodeToString(random)',
+    after: 'ID: snapshotHash',
+    package: './internal/recovery',
+    test: 'TestRestoreIntentSeparatesOperationIdentityFromSnapshotIntegrity',
+    oracle:
+      'REQUIREMENTS.md: lost SQL commits reconcile the specific restore operation, not an earlier restore of identical data',
+  },
+  {
+    name: 'masked-output-coalescing',
+    source: 'internal/execution/output_buffer.go',
+    before: 'if len(w.data) == 64*1024 {',
+    after: 'if len(w.data) != 0 {',
+    package: './internal/execution',
+    test: 'TestOutputBatchingPreservesEveryByteAndFlushesBeforeCompletion',
+    oracle:
+      'REQUIREMENTS.md: bounded masked output is coalesced before durable writes without changing bytes',
+  },
+  {
+    name: 'new-connection-verification-default',
+    source: 'internal/plugins/http.go',
+    before: 'if connection.InsecureSkipVerify && configured && !verify {',
+    after: 'if connection.InsecureSkipVerify && (!configured || !verify) {',
+    package: './internal/plugins',
+    test: 'TestHTTPSCertificateBypassIsApprovedAndConnectionScoped',
+    oracle:
+      'REQUIREMENTS.md: an archive grant permits a TLS exception but new configurations still verify certificates',
+  },
+
+  {
     name: 'native-repeatable-recovery',
     source: 'internal/update/native.go',
     before: 'os.Link(n.previous, n.staged)',
@@ -140,8 +349,8 @@ export const faultCases = [
   {
     name: 'plugin-created-manifest-alias',
     source: 'internal/plugins/configurations.go',
-    before: 'return e.Package.publicCopy(), nil',
-    after: 'return *e.Package, nil',
+    before: 'return e.publicCopy(), nil',
+    after: 'return e.packageSnapshot(), nil',
     package: './internal/plugins',
     test: 'TestCreatedConfigurationMetadataCannotChangeApprovedManifest',
     oracle: 'docs/PLUGINS.md: returned metadata cannot mutate immutable approved grants or paths',
@@ -179,7 +388,7 @@ export const faultCases = [
   },
   {
     name: 'plugin-shared-sync-fanout-limit',
-    source: 'web/src/features/plugins/sync-configurations.js',
+    source: 'web/src/features/plugins/sync-configurations.ts',
     before: 'length: Math.min(4, servers.length)',
     after: 'length: Math.min(5, servers.length)',
     file: 'tests/src/features/plugins/sync-configurations.test.js',
@@ -309,8 +518,8 @@ export const faultCases = [
   {
     name: 'plugin-invocation-revocation',
     source: 'internal/store/authorization.go',
-    before: 'if actor.PluginInvocation {',
-    after: 'if actor.PluginInvocation && false {',
+    before: 'if invocation, plugin := actor.PluginCaller(); plugin {',
+    after: 'if invocation, plugin := actor.PluginCaller(); plugin && false {',
     package: './internal/store',
     test: 'TestPluginInvocationRevocationRejectsOtherwiseAuthorizedHostWrites',
     oracle:
@@ -327,6 +536,17 @@ export const faultCases = [
       'REQUIREMENTS.md: filtered-out guests are retained; only missing plugin-owned guests may be deleted',
   },
   {
+    name: 'server-reclamation-cancellation-before-settings',
+    source: 'internal/store/server_reclamation.go',
+    before:
+      'for _, setting := range s.db.adapter().maintenanceSettings {\n\t\tif err := interrupt.Err(); err != nil {\n\t\t\treturn err\n\t\t}',
+    after: 'for _, setting := range s.db.adapter().maintenanceSettings {',
+    package: './internal/store',
+    test: 'TestServerReclamationCancelledDuringSessionIdentificationDoesNotBeginMaintenance',
+    oracle:
+      'REQUIREMENTS.md: server reclamation yields to job admission and cannot begin maintenance after interruption',
+  },
+  {
     name: 'sqlite-checkpoint-failure',
     source: 'internal/store/sqlite_reclamation.go',
     before:
@@ -339,7 +559,7 @@ export const faultCases = [
   },
   {
     name: 'unreadable-success-response',
-    source: 'web/src/lib/api.js',
+    source: 'web/src/lib/api.ts',
     before: 'if (response.ok) {',
     after: 'if (false) {',
     file: 'tests/src/lib/api.test.js',
@@ -480,7 +700,7 @@ export const faultCases = [
   },
   {
     name: 'terminal-selection-isolation',
-    source: 'web/src/features/executions/useExecutionSession.js',
+    source: 'web/src/features/executions/useExecutionSession.ts',
     before: 'if (signal.aborted || !mounted || identity !== `${runID.value}/${hostID.value}`)',
     after: 'if (signal.aborted)',
     file: 'tests/src/features/executions/execution-session-lifecycle.test.js',
@@ -507,7 +727,7 @@ export const faultCases = [
   },
   {
     name: 'job-target-count',
-    source: 'internal/store/jobs.go',
+    source: 'internal/jobs/model/types.go',
     before: 'const MaxJobHosts = 1000',
     after: 'const MaxJobHosts = 1001',
     package: './internal/jobs',
@@ -572,8 +792,8 @@ export const faultCases = [
   {
     name: 'optimistic-version',
     source: 'web/src/features/hosts/HostDialog.vue',
-    before: 'const body = { version: props.target?.version || 0 };',
-    after: 'const body = { version: 0 };',
+    before: 'const body: Record<string, unknown> = { version: props.target?.version || 0 };',
+    after: 'const body: Record<string, unknown> = { version: 0 };',
     file: 'tests/src/resource-pages.test.js',
     test: 'hosts/HostsPage renders data',
     oracle: 'API.md: host mutations require the reviewed optimistic version',

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { connectPluginFrame } from '../../../../src/features/plugins/frame-bridge.js';
+import { connectPluginFrame } from '../../../../src/features/plugins/frame-bridge.ts';
 import { deferred, mountComponent, settle } from '../../../support/component.js';
-import { routeForPath, safeReturnPath } from '../../../../src/lib/routing.js';
-import { confirmDiscardChanges } from '../../../../src/lib/unsaved-changes.js';
+import { routeForPath, safeReturnPath } from '../../../../src/lib/routing.ts';
+import { confirmDiscardChanges } from '../../../../src/lib/unsaved-changes.ts';
 
 const plugin = {
   enabled: true,

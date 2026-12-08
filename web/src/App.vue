@@ -1,4 +1,5 @@
-<script setup>
+<script setup lang="ts">
+import type { User, RequestedAction } from './lib/contracts.d.ts';
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue';
 import {
   Bell,
@@ -16,8 +17,8 @@ import {
 import LoginForm from './features/auth/LoginForm.vue';
 import UserMenu from './features/auth/UserMenu.vue';
 import SettingsPage from './features/settings/SettingsPage.vue';
-import { resolveAccentColor } from './features/settings/accent-colors.js';
-import { defaultSettings, userSettingsKey } from './features/settings/terminal-settings.js';
+import { resolveAccentColor } from './features/settings/accent-colors.ts';
+import { defaultSettings, userSettingsKey } from './features/settings/terminal-settings.ts';
 import NotificationsPage from './features/notifications/NotificationsPage.vue';
 import APIKeysPage from './features/api-keys/APIKeysPage.vue';
 import UsersPage from './features/users/UsersPage.vue';
@@ -29,20 +30,20 @@ import UpdateNotice from './features/updates/UpdateNotice.vue';
 import AppButton from './components/ui/AppButton.vue';
 import PageHeading from './components/ui/PageHeading.vue';
 import StatusMessage from './components/ui/StatusMessage.vue';
-import { api } from './lib/api.js';
+import { api } from './lib/api.ts';
 import {
   canonicalPath,
   createPageNavigation,
   isPageNavigation,
   routeForPath,
   sessionPath,
-} from './lib/routing.js';
-import { confirmDiscardChanges } from './lib/unsaved-changes.js';
+} from './lib/routing.ts';
+import { confirmDiscardChanges } from './lib/unsaved-changes.ts';
 
 const developmentBuild = __PIPED_DEVELOPMENT__;
 
-const user = ref(null);
-const userMenu = ref(null);
+const user = ref<User | null>(null);
+const userMenu = ref<{ close(): void } | null>(null);
 const accentColor = computed(() => resolveAccentColor(user.value?.settings?.accent_color));
 provide(
   userSettingsKey,
@@ -55,9 +56,9 @@ const loggingOut = ref(false);
 const sidebarOpen = ref(false);
 const development = ref(false);
 const updatesEnabled = ref(false);
-const credentialAction = ref(null);
-const hostAction = ref(null);
-const jobAction = ref(null);
+const credentialAction = ref<RequestedAction | null>(null);
+const hostAction = ref<RequestedAction | null>(null);
+const jobAction = ref<RequestedAction | null>(null);
 const page = ref(routeForPath(window.location.pathname));
 const pageTitles = {
   plugins: 'Plugins',
@@ -70,7 +71,7 @@ const pageTitles = {
   login: 'Sign in',
   settings: 'Settings',
 };
-const pageTitle = computed(() => pageTitles[page.value] || 'Page not found');
+const pageTitle = computed(() => (page.value ? pageTitles[page.value] : '') || 'Page not found');
 const navigation = createPageNavigation(window, syncRoute, confirmDiscardChanges);
 
 function syncRoute() {
@@ -94,7 +95,7 @@ function syncRoute() {
   navigation.remember();
 }
 
-function navigate(event, path) {
+function navigate(event: MouseEvent, path: string) {
   if (!isPageNavigation(event)) {
     return;
   }
@@ -102,7 +103,7 @@ function navigate(event, path) {
   navigation.push(path);
 }
 
-function authenticated(account, developmentEnabled = false, updates = false) {
+function authenticated(account: User, developmentEnabled = false, updates = false) {
   user.value = account;
   development.value = developmentBuild && developmentEnabled;
   updatesEnabled.value = updates;
@@ -111,7 +112,7 @@ function authenticated(account, developmentEnabled = false, updates = false) {
   syncRoute();
 }
 
-function signedOut(message, rememberPage = true) {
+function signedOut(message: string, rememberPage = true) {
   user.value = null;
   development.value = false;
   updatesEnabled.value = false;
@@ -134,7 +135,8 @@ async function logout() {
   try {
     await api('/auth/logout', { method: 'POST' });
     signedOut('Signed out.', false);
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('./lib/contracts.d.ts').ErrorDetails;
     error.value = err.message;
   } finally {
     loggingOut.value = false;
@@ -148,7 +150,8 @@ async function checkSession() {
   }
   try {
     await api('/auth/me');
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('./lib/contracts.d.ts').ErrorDetails;
     if (err.status === 401 && user.value === account) {
       signedOut('Session expired. Sign in again.');
     }
@@ -161,7 +164,8 @@ async function initialize() {
   try {
     const result = await api('/auth/me');
     authenticated(result.user, result.development, result.updates);
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('./lib/contracts.d.ts').ErrorDetails;
     if (err.status === 401) {
       signedOut('');
       return;
@@ -193,34 +197,34 @@ if (developmentBuild) {
       unregister();
     });
     try {
-      const { registerWebMCP } = await import('./integrations/webmcp.js');
+      const { registerWebMCP } = await import('./integrations/webmcp.ts');
       if (stopped) {
         return;
       }
       const stop = await registerWebMCP(document.modelContext, {
         signal: registration.signal,
         request: api,
-        navigate: async (path) => {
+        navigate: async (path: string) => {
           if (!navigation.push(path)) {
             throw new Error('Navigation cancelled because the form has unsaved changes.');
           }
           await nextTick();
         },
-        openCredential: async (action) => {
+        openCredential: async (action: RequestedAction) => {
           if (!navigation.push('/credentials')) {
             throw new Error('Navigation cancelled because the form has unsaved changes.');
           }
           credentialAction.value = action;
           await nextTick();
         },
-        openHost: async (action) => {
+        openHost: async (action: RequestedAction) => {
           if (!navigation.push('/hosts')) {
             throw new Error('Navigation cancelled because the form has unsaved changes.');
           }
           hostAction.value = action;
           await nextTick();
         },
-        openJob: async (action) => {
+        openJob: async (action: RequestedAction) => {
           if (!navigation.push('/jobs')) {
             throw new Error('Navigation cancelled because the form has unsaved changes.');
           }

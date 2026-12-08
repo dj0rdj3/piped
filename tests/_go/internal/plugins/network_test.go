@@ -160,7 +160,7 @@ func TestHTTPBatchProjectsOnlySelectedChildFields(t *testing.T) {
 	if _, err := m.httpBatch(context.Background(), call, input); !errors.Is(err, store.ErrUnauthorized) {
 		t.Fatal("batch ignored revoked authority", err)
 	}
-	if err := db.DeleteSession(context.Background(), actor.SessionHash); err != nil {
+	if err := db.DeleteSession(context.Background(), actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.httpBatch(context.Background(), call, input); !errors.Is(err, store.ErrUnauthorized) {

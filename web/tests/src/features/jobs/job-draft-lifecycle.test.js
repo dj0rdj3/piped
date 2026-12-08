@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { mountModel, deferred, settle } from '../../../support/component.js';
-import { useJobDraft } from '../../../../src/features/jobs/useJobDraft.js';
+import { useJobDraft } from '../../../../src/features/jobs/useJobDraft.ts';
 
 async function draft(t, { mode = 'edit', request } = {}) {
   const timers = new Map();

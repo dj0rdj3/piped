@@ -1,0 +1,17 @@
+Generated with the built-in imagegen tool. Exported as a 1280 x 640 JPEG.
+
+Use case: ads-marketing
+Asset type: GitHub repository social preview for Piped, landscape 2:1, exactly 1280 x 640 pixels if possible.
+Primary request: A compact polished developer-tool cover with an exceptionally large project name and clear feature highlights. Original graphic design, not an application screenshot.
+Brand: Piped is a self-hosted web app that runs shell scripts on Linux servers over SSH. Its established colors are near-black charcoal and lime #b5e543; its existing simple mark is a terminal prompt >_.
+Composition: generous 48px safe margins. On the left, a small lime terminal-prompt icon above or next to an enormous lowercase word "piped" in beautifully spaced bold modern sans-serif, the most prominent object, occupying about half the composition. Beneath it, two restrained lines of large readable supporting text. On the right, an elegant compact conceptual illustration: a script/terminal glyph connected by thin crisp lime branching lines to three minimal server glyphs, with small lime status dots. This is a symbolic feature illustration, not a fabricated product interface. A fine divider separates the main composition from a neat single bottom row of four equal compact feature groups, each with a simple thin-line icon and readable label.
+Text (verbatim, no extra text):
+"piped"
+"Self-hosted SSH job runner"
+"Run scripts across your servers."
+"Cron schedules"
+"Live terminals"
+"Encrypted secrets"
+"Plugins + API"
+Style: premium minimalist editorial graphic design for an open-source developer tool. Flat crisp shapes, subtle rounded dark panels only where useful, hairline slate borders, clean typographic hierarchy, large readable labels, very subtle dark radial lime glow behind the diagram, ample intentional negative space. Off-white main lettering; lime accent wordmark or accent glyph; restrained gray secondary copy. The massive wordmark must remain readable at thumbnail size. Feature labels substantially larger than typical tiny UI labels. Balanced compact composition, not sparse poster.
+Constraints: opaque dark background. No browser chrome, no app screenshot, no realistic dashboard, no fake controls, no photographs, no 3D objects, no people, no mascots, no external logos, no decorative gibberish/code, no URL, no watermark, no extra slogans. Keep all text accurate and inside the safe margins.

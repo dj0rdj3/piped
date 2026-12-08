@@ -31,9 +31,12 @@ the port, for example `https://pve.example.com:8006`. Set **Token username** to
 Blank unchanged fields use their saved values; pending removals are honored.
 Connection changes are saved together with import options when you sync.
 Connection values are encrypted and never included in plugin input or output.
-HTTPS is required, but certificate and hostname verification are disabled.
-Self-signed certificates work without installing a CA. Use a trusted network:
-an impersonated endpoint could receive the API token.
+HTTPS and certificate verification are enabled by default. For a self-signed
+endpoint, explicitly clear **Verify server certificate** for this connection;
+local DNS or a CA is optional. HTTPS remains encrypted, but the server's identity
+is not verified and an impersonated endpoint could receive the API token.
+Alternatively, configure `PIPED_PLUGIN_CA_FILE` with a trusted PEM CA and keep
+verification enabled. Existing configured connections retain their approved policy.
 
 Use a dedicated read-only Proxmox token with `VM.Audit` on `/vms` and
 `Sys.Audit` on `/nodes`, propagated to their children. Both the user and a

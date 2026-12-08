@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"piped/internal/secrets"
+	"piped/internal/config"
 	"piped/internal/store"
 )
 
@@ -48,7 +48,7 @@ func TestConfigurationLocationDefaultsAndEnvironmentOverride(t *testing.T) {
 	if err := run([]string{"keygen"}, strings.NewReader(""), &output); err != nil {
 		t.Fatal(err)
 	}
-	configuration, err := secrets.LoadConfiguration(path)
+	configuration, err := config.LoadConfiguration(path)
 	if err != nil || configuration.Vault == nil || configuration.DatabasePath != "/var/lib/piped/piped.db" {
 		t.Fatalf("keygen did not create usable configuration at the selected path: %+v, %v", configuration, err)
 	}
@@ -88,14 +88,23 @@ func TestConfigurationOverrideRejectsUnsafeFiles(t *testing.T) {
 func configurationFixture(t *testing.T, settings string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), ".env")
-	if err := secrets.GenerateEnv(path); err != nil {
+	if err := config.GenerateEnv(path); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	keyLine := strings.SplitN(string(data), "\n", 2)[0]
+	var keyLine string
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "PIPED_ENCRYPTION_KEY=") {
+			keyLine = line
+			break
+		}
+	}
+	if keyLine == "" {
+		t.Fatal("generated fixture has no deployment key assignment")
+	}
 	if err := os.WriteFile(path, []byte(keyLine+"\nPIPED_PLUGIN_DIRECTORY=\nPIPED_PLUGIN_DATA_DIRECTORY=\n"+settings), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -152,5 +161,18 @@ func TestInvalidEnvironmentPreventsDatabaseCreation(t *testing.T) {
 				t.Fatal("configuration error exposed a value")
 			}
 		})
+	}
+}
+
+func TestExplicitCLIOverridesRemainAboveEnvironmentAndFile(t *testing.T) {
+	path := configurationFixture(t, "PIPED_LISTEN=127.0.0.1:8080\nPIPED_PUBLIC_URL=http://127.0.0.1:8080\n")
+	t.Setenv("PIPED_LISTEN", "127.0.0.1:9090")
+	t.Setenv("PIPED_PUBLIC_URL", "http://127.0.0.1:9090")
+	t.Setenv("PIPED_DATABASE_DRIVER", "postgres")
+	t.Setenv("PIPED_DATABASE_DSN", "environment-database-selection")
+	database := filepath.Join(t.TempDir(), "private", "chosen.db")
+	settings, err := loadConfiguration(cliOptions{command: "serve", envFile: path, database: database, listen: "127.0.0.1:9091", publicURL: "http://127.0.0.1:9091"})
+	if err != nil || settings.DatabaseDriver != "sqlite" || settings.DatabaseDSN != "" || settings.DatabasePath != database || settings.ListenAddress != "127.0.0.1:9091" || settings.PublicURL != "http://127.0.0.1:9091" {
+		t.Fatal("explicit CLI options lost priority", err)
 	}
 }

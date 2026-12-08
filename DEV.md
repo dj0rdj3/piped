@@ -139,7 +139,7 @@ Run Make commands from the repository root.
 | `make lint`                 | Run ShellCheck, gofmt checks, go vet, ESLint, and Prettier checks.                    |
 | `make format`               | Apply Go and frontend formatting.                                                     |
 | `make test`                 | Run Go tests and race tests in both profiles, plus frontend tests.                    |
-| `make coverage`             | Report backend statement and all frontend JS/Vue source coverage.                     |
+| `make coverage`             | Report backend statement and all frontend JS/TS/Vue source coverage.                     |
 | `make coverage-all`         | Include coverage from disposable PostgreSQL, MariaDB and MySQL fixtures.              |
 | `make check-vuln`           | Scan Go source and tests in both profiles with pinned govulncheck.                    |
 | `make check-gosec`          | Run pinned gosec rules for production, development, and the WASI SDK.                |
@@ -170,7 +170,7 @@ after the scan.
 
 Aim for 100% executable line coverage with meaningful assertions. `make coverage`
 writes profiles and function summaries for both Go profiles under
-`test-results/coverage/`. Vitest/V8 reports all frontend JavaScript and Vue source,
+`test-results/coverage/`. Vitest/V8 reports all frontend JavaScript, TypeScript and Vue source,
 including unimported files, under `test-results/coverage/web/` (HTML, JSON and LCOV).
 Production and development tests share one report; an independent inventory check
 rejects missing application files. DOM fixtures use jsdom, while native browser
@@ -200,10 +200,18 @@ also runs curated fault checks with unchanged tests against baseline and faulty
 implementations. They use temporary Go overlays and Vite transforms, never edit
 live application source, and write evidence to `test-results/test-contracts.json`.
 
+Local verification defaults to one Go package/frontend worker, two Go scheduler
+threads, a `768MiB` Go runtime memory target and a 1536 MiB Node heap. Go's memory
+target and Node's heap limit do not cap total process memory. Run one heavy check
+at a time and retain headroom for the desktop and database fixture. The Makefile
+exports these defaults; explicit `GOFLAGS`, `GOMAXPROCS`, `GOMEMLIMIT`, and
+`NODE_OPTIONS` overrides are available when needed. Race checks allow twenty
+minutes per package for the process-isolated kernel fault cases.
+
 Docker commands require Docker Engine with Buildx/BuildKit. Container checks clean up
 their disposable resources. Setup reports go to `test-results/setup-containers.json`;
 the database matrix writes `.cache/database-checks.json`. Use `go run
-./scripts/check-databases -parallel 4 -cpus 3 -memory 1536m postgres:18 mariadb:11.8
+./scripts/check-databases -parallel 1 -cpus 2 -memory 1g postgres:18 mariadb:11.8
 mysql:8.4` for a bounded family check; adjust limits to observed headroom.
 Add `-run 'TestName'` for focused regressions; reports record the selection.
 Keep build and dependency caches between normal runs. Use `make clean-cache` only
@@ -245,10 +253,10 @@ For frontend-only commands, use `npm --prefix web run <script>`; see
 
 ## Releases
 
-Push a version tag such as `v1.0.0-beta6` to run `.github/workflows/release.yml`.
+Push a version tag such as `v1.0.0-beta7` to run `.github/workflows/release.yml`.
 It publishes `piped-amd64`, `piped-arm64`, `piped-plugins.tar.gz`, and
 `SHA256SUMS` to a GitHub prerelease, and the multi-platform image
-`ghcr.io/dj0rdj3/piped:v1.0.0-beta6`. Each beta release also updates
+`ghcr.io/dj0rdj3/piped:v1.0.0-beta7`. Each beta release also updates
 `ghcr.io/dj0rdj3/piped:beta`. Future stable tags such as `v1.0.0` update the
 image's `:latest` tag; prereleases leave it unchanged.
 The workflow uses the built-in `GITHUB_TOKEN`; no additional secrets are needed.
@@ -269,13 +277,19 @@ Make defaults to `DOCKER_PLATFORM=linux/amd64` and `DOCKER_IMAGE=piped:local`;
 use `DOCKER_PLATFORM=linux/arm64` for ARM64. The scratch image includes CA certificates
 and timezone data and defaults to UID/GID `10001:10001`.
 
-Create a private persistent directory and generate its configuration using your host UID:
+For a new deployment, copy [compose.yaml](compose.yaml) into a separate deployment
+directory and select the image you just built. Keep existing deployment files when
+upgrading. Run from the repository root:
 
 ```bash
+export PIPED_UID="$(id -u)" PIPED_GID="$(id -g)" PIPED_IMAGE=piped:local
+export PIPED_DOCKER_GID="$(stat -c %g "${PIPED_DOCKER_SOCKET:-/var/run/docker.sock}")"
+mkdir -p ~/piped-compose
+cp compose.yaml ~/piped-compose/compose.yaml
+cd ~/piped-compose
+mkdir -m 700 -p .piped-updater-state
 sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /var/lib/piped
-docker run --rm --user "$(id -u):$(id -g)" \
-  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
-  piped:local keygen
+docker compose run --rm --no-deps piped keygen
 ```
 
 Edit `/var/lib/piped/.env`: set `PIPED_LISTEN=0.0.0.0:8080`,
@@ -283,26 +297,24 @@ Edit `/var/lib/piped/.env`: set `PIPED_LISTEN=0.0.0.0:8080`,
 Place an HTTPS reverse proxy in front of `http://127.0.0.1:8080`, preserve the public
 Host header, and enable WebSocket upgrades. To use forwarded client IPs, set trusted
 proxies to the actual proxy peer IP or narrow CIDR seen inside the container.
-Settings come from `/var/lib/piped/.env`; `PIPED_ENV_FILE` selects a different mounted
-file. Other process environment variables do not override settings in the file.
+Supported process variables override `/var/lib/piped/.env`; unset variables fall
+back to that file and then defaults. `PIPED_ENV_FILE` selects another mounted file.
+Explicit CLI options have highest precedence. Test tooling removes deployment
+variables before starting test processes; tests set their own fixture values.
 
 ```bash
-docker run --rm -it --user "$(id -u):$(id -g)" \
-  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
-  piped:local register
-
-docker run -d --name piped --restart unless-stopped \
-  --user "$(id -u):$(id -g)" \
-  --cap-drop ALL --security-opt no-new-privileges=true \
-  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
-  --mount type=bind,src=/etc/localtime,dst=/etc/localtime,readonly \
-  -p 127.0.0.1:8080:8080 piped:local
+docker compose run --rm --no-deps piped register
+docker compose up -d piped
 ```
 
 The mount preserves `/var/lib/piped/.env` and `/var/lib/piped/piped.db`; keep `.env` private and back up both.
 Skip key generation or registration for an existing deployment. `/etc/localtime`
 uses the host timezone for cron; without it the image uses UTC.
-Use `docker logs piped` for output and `docker stop piped` to stop.
+Source builds do not self-update, so start only the `piped` service; the release
+updater companion is not needed for this local image.
+Use `docker compose logs -f piped` for output and `docker compose stop piped` to stop.
+Run Compose from the deployment directory. In a new shell, export the UID/GID, Docker socket group and
+`PIPED_IMAGE=piped:local` again; these select Compose settings, not Piped settings.
 
 ## Internal development integrations
 
@@ -334,3 +346,38 @@ this one bundle alongside the application binaries and includes its checksum in
 the release's outer `SHA256SUMS`. Plugin source and per-plugin build instructions
 are in [`bundled-plugins`](bundled-plugins/README.md). Public setup instructions use
 the [official plugin guides](https://dj0rdj3.github.io/piped/docs/official-plugins/).
+
+To verify CLI recovery and environment-only startup in a non-root container with a
+read-only root filesystem, build the production binary and run the isolated fixture:
+
+```sh
+make build
+PIPED_RECOVERY_CONTAINER_TESTS=1 PIPED_RECOVERY_TEST_BINARY="$PWD/bin/piped" go run ./scripts/test-go test -run '^TestContainerBareRestoreAndEnvironmentOnlyStartup$' ./cmd/piped
+```
+
+The fixture uses temporary data and a scratch image, publishes no ports, disables
+network access, and removes its containers and image afterward.
+
+### Docker updater lifecycle test
+
+With the local Docker engine and the existing `piped:local` test base image available,
+run the isolated three-version fixture:
+
+```bash
+CGO_ENABLED=0 PIPED_UPDATE_COMPANION_TESTS=1 go run ./scripts/test-go test -v -count=1 -timeout=15m \
+  -run '^TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint$' ./internal/update
+```
+
+It updates both containers twice through the authenticated UI API, checks the
+managed image pins, configuration, plugin versions and worker cleanup, and refuses
+any Compose invocation after startup. A separate scenario verifies rollback.
+Only the copied fixture binaries shorten the release-check cache from one hour to
+one second; production settings, official URLs and certificate checks are unchanged.
+Add `PIPED_UPDATE_COMPANION_BROWSER=1` to drive the same sequence with browser buttons.
+That mode prints a disposable loopback URL, uses the synthetic `update-fixture`
+account from the test helper, and waits for each browser update. After observing
+the first completion, create the printed next-release fixture marker, then reload
+the page to discover the third version. After observing the final success dialog,
+create the printed cleanup marker to let the fixture exit. The browser fixture
+binds the application only to loopback using Linux host networking. All fixture resources are removed
+when the test exits; keep the pre-existing base image and dependency caches.

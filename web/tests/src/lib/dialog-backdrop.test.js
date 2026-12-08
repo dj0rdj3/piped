@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { createBackdropDismissal } from '../../../src/lib/dialog-backdrop.js';
+import { createBackdropDismissal } from '../../../src/lib/dialog-backdrop.ts';
 
 function fixture() {
   const dialog = {

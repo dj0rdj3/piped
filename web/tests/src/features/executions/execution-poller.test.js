@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { createExecutionPoller } from '../../../../src/features/executions/execution-poller.js';
+import { createExecutionPoller } from '../../../../src/features/executions/execution-poller.ts';
 
 function clock() {
   const pending = new Map();

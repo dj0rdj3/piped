@@ -1,8 +1,9 @@
-<script setup>
+<script setup lang="ts">
+import type { PluginReport } from '../../lib/contracts.d.ts';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { formatTimestamp } from '../../lib/date-time.js';
+import { api } from '../../lib/api.ts';
+import { formatTimestamp } from '../../lib/date-time.ts';
 
 const props = defineProps({
   pluginId: { type: String, required: true },
@@ -11,7 +12,7 @@ const props = defineProps({
   label: { type: String, default: 'Last sync' },
 });
 const emit = defineEmits(['signed-out']);
-const report = ref(null);
+const report = ref<PluginReport | null>(null);
 const timestamp = computed(() => {
   const value = report.value?.finished_at || report.value?.started_at;
   return value ? formatTimestamp(value) : '';
@@ -25,7 +26,7 @@ const outcomeClass = computed(() =>
 );
 const error = ref('');
 const controller = new AbortController();
-let timer;
+let timer: number | undefined;
 let loading = false;
 async function load() {
   if (loading || controller.signal.aborted) {
@@ -40,7 +41,8 @@ async function load() {
       report.value = value;
       error.value = '';
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (!controller.signal.aborted) {
       error.value = err.message;
       if (err.status === 401) {

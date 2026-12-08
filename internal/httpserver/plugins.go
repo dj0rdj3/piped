@@ -139,13 +139,13 @@ func (s *Server) pluginSecrets(w http.ResponseWriter, r *http.Request, actor sto
 
 func (s *Server) savePluginSecrets(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
 	var input struct {
-		Version int64                  `json:"version"`
-		Secrets []plugins.SecretChange `json:"secrets"`
+		Version int64 `json:"version"`
+		plugins.ConnectionChanges
 	}
 	if err := response.DecodeLimit(w, r, &input, 512*1024); err != nil {
 		return err
 	}
-	result, err := s.config.Plugins.SaveSecrets(r.Context(), actor, r.PathValue("plugin"), input.Version, input.Secrets)
+	result, err := s.config.Plugins.SaveConnection(r.Context(), actor, r.PathValue("plugin"), input.Version, input.ConnectionChanges)
 	if err != nil {
 		return err
 	}
@@ -164,13 +164,13 @@ func (s *Server) pluginActionStatus(w http.ResponseWriter, r *http.Request, acto
 
 func (s *Server) testPluginConnection(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
 	var input struct {
-		Version int64                  `json:"version"`
-		Secrets []plugins.SecretChange `json:"secrets"`
+		Version int64 `json:"version"`
+		plugins.ConnectionChanges
 	}
 	if err := response.DecodeLimit(w, r, &input, 512*1024); err != nil {
 		return err
 	}
-	if err := s.config.Plugins.TestConnection(r.Context(), actor, r.PathValue("plugin"), input.Version, input.Secrets); err != nil {
+	if err := s.config.Plugins.TestConnectionDraft(r.Context(), actor, r.PathValue("plugin"), input.Version, input.ConnectionChanges); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -179,14 +179,14 @@ func (s *Server) testPluginConnection(w http.ResponseWriter, r *http.Request, ac
 
 func (s *Server) previewPlugin(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
 	var input struct {
-		Input   json.RawMessage        `json:"input"`
-		Version int64                  `json:"version"`
-		Secrets []plugins.SecretChange `json:"secrets"`
+		Input   json.RawMessage `json:"input"`
+		Version int64           `json:"version"`
+		plugins.ConnectionChanges
 	}
 	if err := response.DecodeLimit(w, r, &input, 512*1024); err != nil {
 		return err
 	}
-	result, err := s.config.Plugins.Preview(r.Context(), actor, r.PathValue("plugin"), r.PathValue("action"), input.Input, input.Version, input.Secrets)
+	result, err := s.config.Plugins.PreviewConnection(r.Context(), actor, r.PathValue("plugin"), r.PathValue("action"), input.Input, input.Version, input.ConnectionChanges)
 	if err != nil {
 		return err
 	}

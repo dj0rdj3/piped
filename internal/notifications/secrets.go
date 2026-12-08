@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"piped/internal/store"
+	notificationmodel "piped/internal/notifications/model"
 )
 
 type SecretInput struct {
@@ -61,13 +61,13 @@ func validateSecretInputs(input []SecretInput) error {
 	return nil
 }
 
-func (s *Service) encryptSecretChanges(id string, input []SecretInput) []store.NotificationSecret {
+func (s *Service) encryptSecretChanges(id string, input []SecretInput) []notificationmodel.NotificationSecret {
 	if input == nil {
 		return nil
 	}
-	values := make([]store.NotificationSecret, 0, len(input))
+	values := make([]notificationmodel.NotificationSecret, 0, len(input))
 	for _, secret := range input {
-		value := store.NotificationSecret{Name: secret.Name}
+		value := notificationmodel.NotificationSecret{Name: secret.Name}
 		if secret.Value != nil {
 			plain := []byte(*secret.Value)
 			value.Ciphertext = s.vault.Seal("notification:"+id+":secret:"+secret.Name, plain)
@@ -78,7 +78,7 @@ func (s *Service) encryptSecretChanges(id string, input []SecretInput) []store.N
 	return values
 }
 
-func (s *Service) secretValues(target store.NotificationTarget) (map[string]string, error) {
+func (s *Service) secretValues(target notificationmodel.NotificationTarget) (map[string]string, error) {
 	values := map[string]string{}
 	for _, secret := range target.Secrets {
 		name := strings.ToLower(secret.Name)

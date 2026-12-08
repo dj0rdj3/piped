@@ -79,7 +79,7 @@ func TestStorageDirectoryKernelFaultHelper(t *testing.T) {
 			t.Fatal(err)
 		}
 		m := &Manager{config: Config{DataDirectory: path}}
-		e := &entry{Package: &Package{Enabled: true, Manifest: storageManifest()}}
+		e := newEntry(&Package{Enabled: true, Manifest: storageManifest()})
 		if err := m.openStorage(e); err == nil {
 			t.Fatal("unsafe abandoned write accepted")
 		}
@@ -97,7 +97,7 @@ func TestStorageDirectoryKernelFaultHelper(t *testing.T) {
 	defer monitor.Stop()
 	if scenario == "entry lstat" || scenario == "entry identity" || scenario == "plugin open" {
 		m := &Manager{config: Config{DataDirectory: path}}
-		entry := &entry{Package: &Package{Enabled: true, Manifest: storageManifest()}}
+		entry := newEntry(&Package{Enabled: true, Manifest: storageManifest()})
 		err := m.openStorage(entry)
 		if entry.storage != nil {
 			entry.storage.Close()
@@ -141,7 +141,9 @@ func TestStorageOperationKernelFaultHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	manager := &Manager{config: Config{Authorize: func(context.Context, store.Actor, string) error { return nil }}}
-	call := &invocation{entry: &entry{storage: root, Package: &Package{Manifest: storageManifest(), Enabled: true}}}
+	configuration := newEntry(&Package{Manifest: storageManifest(), Enabled: true})
+	configuration.storage = root
+	call := &invocation{entry: configuration}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if scenario == "inventory lstat" || scenario == "cleanup lstat" {

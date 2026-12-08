@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -91,6 +92,7 @@ func TestRunForwardsArgumentsAndCleansOverlayOnSuccessAndFailure(t *testing.T) {
 			writeFixture(t, root, "tests/_go/internal/example/source_test.go", "package example\n")
 			report := filepath.Join(root, "arguments")
 			goTool := writeFixture(t, root, "bin/go", `#!/bin/sh
+if [ "${PIPED_DATABASE_DSN+x}" = x ] || [ "${PIPED_ENV_FILE+x}" = x ]; then exit 87; fi
 printf '%s\n' "$GOFLAGS" "$@" > "$PIPED_WRAPPER_REPORT"
 exit "$PIPED_WRAPPER_STATUS"
 `)
@@ -101,6 +103,8 @@ exit "$PIPED_WRAPPER_STATUS"
 			t.Setenv("PIPED_WRAPPER_REPORT", report)
 			t.Setenv("PIPED_WRAPPER_STATUS", status)
 			t.Setenv("GOFLAGS", "-mod=readonly")
+			t.Setenv("PIPED_DATABASE_DSN", "must-not-reach-the-go-test-process")
+			t.Setenv("PIPED_ENV_FILE", "/must-not-read/production.env")
 			temporary := filepath.Join(root, "temporary overlays")
 			if err := os.Mkdir(temporary, 0700); err != nil {
 				t.Fatal(err)
@@ -169,5 +173,28 @@ func TestScanTreeProvidesPrivateTestsWithoutDeploymentData(t *testing.T) {
 	}
 	if err := scanSourceTree(root, t.TempDir(), replacements); err == nil {
 		t.Fatal("scan followed a symlink to private data")
+	}
+}
+
+func TestRuntimeEnvironmentCannotRedirectIsolatedTestProcesses(t *testing.T) {
+	environment := []string{"PATH=/tools", "PIPED_ENV_FILE=/private/production.env", "PIPED_DATABASE_DSN=must-not-reach-a-test", "PIPED_DATABASE_DRIVER=postgres", "PIPED_DATABASE_PATH=/private/production.db", "PIPED_DATA_DIRECTORY=/private/production", "PIPED_ENCRYPTION_KEY=private-key", "PIPED_LISTEN=127.0.0.1:8099", "PIPED_PUBLIC_URL=https://production.example", "PIPED_TRUSTED_PROXIES=0.0.0.0/0", "PIPED_LOG_RETENTION_DAYS=1", "PIPED_SSH_HOST_KEY_APPROVAL=false", "PIPED_PLUGIN_DIRECTORY=/private/plugins", "PIPED_PLUGIN_DATA_DIRECTORY=/private/plugin-data", "PIPED_PLUGIN_CA_FILE=/private/ca.pem", "PIPED_PLUGIN_APPROVALS=private-approvals", "PIPED_TEST_DATABASE_CONFIG=/fixture/database.json", "PIPED_WASI_COVERAGE_PROFILE=/fixture/sdk.out", "PIPED_RECOVERY_CONTAINER_TESTS=1", "PIPED_RECOVERY_TEST_BINARY=/fixture/piped"}
+	expected := []string{"PATH=/tools", "PIPED_TEST_DATABASE_CONFIG=/fixture/database.json", "PIPED_WASI_COVERAGE_PROFILE=/fixture/sdk.out", "PIPED_RECOVERY_CONTAINER_TESTS=1", "PIPED_RECOVERY_TEST_BINARY=/fixture/piped"}
+	if actual := isolatedTestEnvironment(environment); !reflect.DeepEqual(actual, expected) {
+		t.Fatal("deployment settings escaped into test processes or fixture controls were removed")
+	}
+}
+
+func TestRuntimeIsolationRecognizesGoTestAndVetWithGlobalDirectoryFlags(t *testing.T) {
+	for _, fixture := range []struct {
+		arguments []string
+		isolated  bool
+	}{
+		{nil, false}, {[]string{"test", "./..."}, true}, {[]string{"vet", "./..."}, true},
+		{[]string{"-C", "/fixture", "test", "./..."}, true}, {[]string{"-C=/fixture", "vet", "./..."}, true},
+		{[]string{"-C"}, false}, {[]string{"-C=/fixture"}, false}, {[]string{"run", "./cmd/piped"}, false},
+	} {
+		if testingCommand(fixture.arguments) != fixture.isolated {
+			t.Fatal("Go command environment boundary changed", fixture.arguments)
+		}
 	}
 }

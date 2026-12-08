@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"piped/internal/access"
 	"sync"
 	"testing"
 
@@ -23,12 +24,12 @@ func openTest(t *testing.T) *Store {
 	return s
 }
 
-func actorFor(t *testing.T, s *Store, u User, token string) Actor {
+func actorFor(t *testing.T, s *Store, u Account, token string) Actor {
 	t.Helper()
 	if err := s.CreateSession(context.Background(), u, token, time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	return Actor{User: u, SessionHash: token}
+	return access.Authenticated(u, access.SessionIdentity{Hash: token})
 }
 
 func TestMigrationsAndPersistence(t *testing.T) {
@@ -172,7 +173,7 @@ func TestSessionExpiryAndPasswordInvalidation(t *testing.T) {
 	if err := s.ChangePassword(ctx, actor, u.ID, "new-hash"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Session(ctx, actor.SessionHash, now); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Session(ctx, actor.SessionHash(), now); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("session survived password change: %v", err)
 	}
 	if err := s.CreateSession(ctx, u, "stale-login", now, now+100); !errors.Is(err, ErrUnauthorized) {
@@ -203,7 +204,7 @@ func TestUsersConstraintsAndCascade(t *testing.T) {
 		t.Fatalf("user metadata listing failed: %v", err)
 	}
 	for _, user := range users {
-		if user.PasswordHash != "" || user.ID == 0 || user.Username == "" || user.CreatedAt == 0 {
+		if user.ID == 0 || user.Username == "" || user.CreatedAt == 0 {
 			t.Fatal("user metadata loaded a password hash or lost public fields")
 		}
 	}

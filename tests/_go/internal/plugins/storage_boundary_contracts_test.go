@@ -147,7 +147,7 @@ func TestStorageInitializationRejectsUnavailableDirectories(t *testing.T) {
 			}
 			config := Config{DataDirectory: path}
 			m := &Manager{config: config}
-			e := &entry{Package: &Package{Manifest: storageManifest(), Enabled: true}}
+			e := newEntry(&Package{Manifest: storageManifest(), Enabled: true})
 			switch scenario {
 			case "base permissions":
 				if err := os.Chmod(path, 0755); err != nil {

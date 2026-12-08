@@ -1,4 +1,6 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { Credential, DialogSelection, RequestedAction } from '../../lib/contracts.d.ts';
 import { onUnmounted, ref, watch } from 'vue';
 import {
   Check,
@@ -15,32 +17,40 @@ import CredentialDialog from './CredentialDialog.vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import PageHeading from '../../components/ui/PageHeading.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { useInfiniteTable } from '../../composables/useInfiniteTable.js';
+import { api } from '../../lib/api.ts';
+import { useInfiniteTable } from '../../composables/useInfiniteTable.ts';
 import TableLoadState from '../../components/ui/TableLoadState.vue';
 
 const emit = defineEmits(['signed-out', 'auth-error', 'open-navigation']);
-const props = defineProps({ requestedAction: { type: Object, default: null } });
+const props = defineProps({
+  requestedAction: { type: Object as PropType<RequestedAction | null>, default: null },
+});
 const query = ref('');
 const notice = ref('');
 const actionError = ref('');
-const dialog = ref(null);
+const dialog = ref<DialogSelection<
+  Credential,
+  'import' | 'generate' | 'rename' | 'public' | 'delete'
+> | null>(null);
 const copying = ref(false);
 const copiedID = ref('');
-let copiedTimer;
+let copiedTimer: number | undefined;
 let mounted = true;
 
 watch(
   () => props.requestedAction,
   (action) => {
-    if (action && ['import', 'generate'].includes(action.mode)) {
-      dialog.value = { mode: action.mode, target: { name: action.name } };
+    if (action && ['import', 'generate'].includes(action.mode || '')) {
+      dialog.value = {
+        mode: action.mode as 'import' | 'generate',
+        target: { name: action.name } as Credential,
+      };
     }
   },
   { immediate: true },
 );
 
-const saveMessages = {
+const saveMessages: Record<string, string> = {
   import: 'SSH key imported.',
   generate: 'SSH key generated.',
   rename: 'Credential renamed.',
@@ -52,7 +62,7 @@ onUnmounted(() => {
   window.clearTimeout(copiedTimer);
 });
 
-async function copyPublicKey(credential) {
+async function copyPublicKey(credential: Credential) {
   if (copying.value) {
     return;
   }
@@ -95,15 +105,15 @@ const {
   { filters: () => ({ q: query.value }) },
 );
 
-async function saved(credential) {
-  const mode = dialog.value.mode;
+async function saved(credential: Credential | null) {
+  const mode = dialog.value!.mode;
   dialog.value = credential ? { mode: 'public', target: credential } : null;
   notice.value = saveMessages[mode];
   await load();
 }
 
-function keyLabel(algorithm) {
-  const labels = { 'ssh-ed25519': 'Ed25519', 'ssh-rsa': 'RSA' };
+function keyLabel(algorithm: string) {
+  const labels = { 'ssh-ed25519': 'Ed25519', 'ssh-rsa': 'RSA' } as Record<string, string>;
   return labels[algorithm] || 'ECDSA';
 }
 </script>

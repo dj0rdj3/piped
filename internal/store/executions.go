@@ -10,58 +10,14 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"piped/internal/access"
 	"piped/internal/problem"
-	"piped/internal/secrets"
 )
 
 const (
-	ScopeRunsRead  = "runs:read"
-	ScopeRunsWrite = "runs:write"
+	ScopeRunsRead  = access.ScopeRunsRead
+	ScopeRunsWrite = access.ScopeRunsWrite
 )
-
-// Connection contains ciphertext for internal workers only. It is never serialized.
-type Connection struct {
-	Notifications                      []NotificationTarget
-	JobID                              string
-	JobSecrets                         []JobSecret
-	Environment                        []secrets.Variable
-	Host                               Host
-	RunAsSudo                          bool
-	Password, SudoPassword, Credential []byte
-}
-
-type Run struct {
-	Trigger       string    `json:"trigger"`
-	ScheduledAt   int64     `json:"scheduled_at"`
-	ID            string    `json:"id"`
-	JobID         string    `json:"job_id"`
-	JobName       string    `json:"job_name"`
-	ExecutionMode string    `json:"execution_mode"`
-	RunAsSudo     bool      `json:"run_as_sudo"`
-	StopOnFailure bool      `json:"stop_on_failure"`
-	Status        string    `json:"status"`
-	StartedAt     int64     `json:"started_at"`
-	FinishedAt    int64     `json:"finished_at"`
-	Hosts         []RunHost `json:"hosts"`
-}
-
-type RunHost struct {
-	HostID     string `json:"host_id"`
-	Name       string `json:"name"`
-	Address    string `json:"address"`
-	Port       int    `json:"port"`
-	Status     string `json:"status"`
-	Message    string `json:"message"`
-	ExitCode   *int   `json:"exit_code"`
-	StartedAt  int64  `json:"started_at"`
-	FinishedAt int64  `json:"finished_at"`
-}
-
-type OutputChunk struct {
-	Offset int    `json:"offset,omitempty"`
-	ID     int64  `json:"id"`
-	Data   []byte `json:"data"`
-}
 
 // All execution sources share the same transactional snapshots and writes.
 func snapshotRun(ctx context.Context, tx writeTransaction, id string, job Job, trigger string, scheduledAt int64) (Run, []Connection, error) {
@@ -288,13 +244,18 @@ func (s *Store) AppendOutput(ctx context.Context, runID, hostID string, data []b
 	if finished != 0 {
 		return errors.New("cannot append output to a finished host")
 	}
+	values := make([]string, 0, (len(data)+4095)/4096)
+	args := make([]any, 0, 3*cap(values))
 	for len(data) > 0 {
 		size := min(len(data), 4096)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO run_output(run_id, host_id, data) VALUES (?, ?, ?)`, runID, hostID, data[:size]); err != nil {
-			return err
-		}
+		values = append(values, "(?, ?, ?)")
+		args = append(args, runID, hostID, data[:size])
 		data = data[size:]
 	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO run_output(run_id, host_id, data) VALUES "+strings.Join(values, ","), args...); err != nil {
+		return err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return err
 	}

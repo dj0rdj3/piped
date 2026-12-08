@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { createTerminalSocket } from '../../../../src/features/executions/terminal-socket.js';
+import { createTerminalSocket } from '../../../../src/features/executions/terminal-socket.ts';
 
 function harness(onOutput) {
   const sockets = [];

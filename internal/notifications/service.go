@@ -10,14 +10,17 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"piped/internal/pagination"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"piped/internal/access"
+	executionmodel "piped/internal/execution/model"
 	"piped/internal/lifecycle"
+	notificationmodel "piped/internal/notifications/model"
 	"piped/internal/problem"
 	"piped/internal/secrets"
-	"piped/internal/store"
 )
 
 var ErrInput = problem.New(problem.Invalid, "invalid notification target")
@@ -30,7 +33,7 @@ func (*InputError) Kind() problem.Kind { return problem.Invalid }
 
 func invalid(message string) error { return &InputError{message} }
 
-type Endpoint = store.NotificationEndpoint
+type Endpoint = notificationmodel.NotificationEndpoint
 
 type Input struct {
 	Secrets        []SecretInput `json:"secrets,omitempty"`
@@ -50,14 +53,14 @@ type notificationOutput interface {
 }
 
 type Service struct {
-	db     *store.Store
+	db     Repository
 	output notificationOutput
 	vault  *secrets.Vault
 	client *http.Client
 	slots  chan struct{}
 }
 
-func New(ctx context.Context, db *store.Store, vault *secrets.Vault) (*Service, error) {
+func New(ctx context.Context, db Repository, vault *secrets.Vault) (*Service, error) {
 	if vault == nil {
 		return nil, errors.New("notification encryption is required")
 	}
@@ -86,15 +89,15 @@ func validID(id string) bool {
 	return err == nil && len(data) == 16 && strings.ToLower(id) == id
 }
 
-func (s *Service) List(ctx context.Context, actor store.Actor) ([]store.NotificationTarget, error) {
+func (s *Service) List(ctx context.Context, actor access.Actor) ([]notificationmodel.NotificationTarget, error) {
 	return s.db.NotificationTargets(ctx, actor)
 }
 
-func (s *Service) Save(ctx context.Context, actor store.Actor, id string, input Input) (store.NotificationTarget, error) {
+func (s *Service) Save(ctx context.Context, actor access.Actor, id string, input Input) (notificationmodel.NotificationTarget, error) {
 	if err := validateSecretInputs(input.Secrets); err != nil {
-		return store.NotificationTarget{}, err
+		return notificationmodel.NotificationTarget{}, err
 	}
-	target := store.NotificationTarget{
+	target := notificationmodel.NotificationTarget{
 		Endpoint:       input.Endpoint,
 		Type:           input.Type,
 		ID:             id,
@@ -136,13 +139,13 @@ func (s *Service) Save(ctx context.Context, actor store.Actor, id string, input 
 		return target, invalid("provide a valid target ID and current version")
 	}
 	target.Secrets = s.encryptSecretChanges(target.ID, input.Secrets)
-	return s.db.SaveNotificationTarget(ctx, actor, target, create, func(target store.NotificationTarget) error {
+	return s.db.SaveNotificationTarget(ctx, actor, target, create, func(target notificationmodel.NotificationTarget) error {
 		_, _, err := s.render(target, Event{})
 		return err
 	})
 }
 
-func (s *Service) Delete(ctx context.Context, actor store.Actor, id string, version int64) error {
+func (s *Service) Delete(ctx context.Context, actor access.Actor, id string, version int64) error {
 	if !validID(id) || version < 1 {
 		return invalid("provide a valid target ID and current version")
 	}
@@ -151,7 +154,7 @@ func (s *Service) Delete(ctx context.Context, actor store.Actor, id string, vers
 
 // Use the same rendering path for transactional saves and admitted deliveries.
 // Expanded values stay local and are never copied back into saved templates.
-func (s *Service) render(target store.NotificationTarget, event Event) (Endpoint, string, error) {
+func (s *Service) render(target notificationmodel.NotificationTarget, event Event) (Endpoint, string, error) {
 	if target.Type != "webhook" {
 		return Endpoint{}, "", invalid("unsupported notification type")
 	}
@@ -173,7 +176,7 @@ func (s *Service) render(target store.NotificationTarget, event Event) (Endpoint
 }
 
 // deliver never returns remote response bodies or transport errors containing URLs.
-func (s *Service) deliver(ctx context.Context, target store.NotificationTarget, event Event) error {
+func (s *Service) deliver(ctx context.Context, target notificationmodel.NotificationTarget, event Event) error {
 	endpoint, body, err := s.render(target, event)
 	if err != nil {
 		return err
@@ -201,7 +204,7 @@ func (s *Service) deliver(ctx context.Context, target store.NotificationTarget, 
 
 // NotifyHost delivers once for each selected target after persisted host completion.
 // Failures cannot change execution status; shutdown cancels pending requests.
-func (s *Service) NotifyHost(ctx context.Context, logger *slog.Logger, runID, jobName string, connection store.Connection, status string) {
+func (s *Service) NotifyHost(ctx context.Context, logger *slog.Logger, runID, jobName string, connection executionmodel.Connection, status string) {
 	if len(connection.Notifications) == 0 || ctx.Err() != nil {
 		return
 	}
@@ -231,7 +234,7 @@ func (s *Service) NotifyHost(ctx context.Context, logger *slog.Logger, runID, jo
 
 // NotifyPlugin sends one admitted failure event. Target settings and encrypted
 // secrets were snapshotted by the host, never supplied by the guest.
-func (s *Service) NotifyPlugin(ctx context.Context, target store.NotificationTarget, job, host string) error {
+func (s *Service) NotifyPlugin(ctx context.Context, target notificationmodel.NotificationTarget, job, host string) error {
 	select {
 	case s.slots <- struct{}{}:
 		defer func() { <-s.slots }()
@@ -239,4 +242,9 @@ func (s *Service) NotifyPlugin(ctx context.Context, target store.NotificationTar
 		return ctx.Err()
 	}
 	return s.deliver(ctx, target, Event{Host: host, Job: job, Status: "failed", Output: "Plugin action failed; open the plugin for details."})
+}
+
+// Page returns authorized public metadata with the shared pagination contract.
+func (s *Service) Page(ctx context.Context, actor access.Actor, request pagination.ListRequest) (pagination.Page[notificationmodel.NotificationTarget], error) {
+	return s.db.NotificationsPage(ctx, actor, request)
 }

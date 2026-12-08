@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import { createRenderer, nextTick, ref } from 'vue';
-import { useInfiniteTable } from '../../../src/composables/useInfiniteTable.js';
+import { useInfiniteTable } from '../../../src/composables/useInfiniteTable.ts';
 import { deferred, settle } from '../../support/component.js';
 
 function harness(t, field = 'hosts', options = {}) {

@@ -41,7 +41,7 @@ type HostKey struct {
 type Engine struct {
 	*runtimeOwner
 	notifier            *notifications.Service
-	db                  *store.Store
+	db                  Repository
 	admissions          admissionStorage
 	authority           commandAuthority
 	results             resultStorage
@@ -64,7 +64,7 @@ type Engine struct {
 	runner              sshRunner
 }
 
-func New(ctx context.Context, db *store.Store, vault *secrets.Vault, logger *slog.Logger, retentionDays int, skipHostKeyApproval bool) (*Engine, error) {
+func New(ctx context.Context, db Repository, vault *secrets.Vault, logger *slog.Logger, retentionDays int, skipHostKeyApproval bool) (*Engine, error) {
 	if vault == nil || retentionDays < 1 || retentionDays > 36500 {
 		return nil, ErrInput
 	}
@@ -512,7 +512,9 @@ func (e *Engine) runHost(host *hostExecution, c store.Connection, script string,
 		}
 		c.Environment = append(c.Environment, secrets.Variable{Name: secret.Name, Value: plain})
 	}
-	writer, err := newSecretWriter(output, c.Environment)
+	buffered := newOutputBuffer(output)
+	defer buffered.Close()
+	writer, err := newSecretWriter(buffered, c.Environment)
 	if err != nil {
 		return nil, err
 	}
@@ -527,7 +529,7 @@ func (e *Engine) runHost(host *hostExecution, c store.Connection, script string,
 	if errors.Is(runErr, errInputTimeout) {
 		e.failHost(host, "Terminal input timed out")
 	}
-	if err := writer.Close(); err != nil && runErr == nil {
+	if err := errors.Join(writer.Close(), buffered.Close()); err != nil && runErr == nil {
 		runErr = err
 	}
 	return code, runErr

@@ -4,19 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"piped/internal/access"
 	"strings"
 	"time"
 
 	"piped/internal/problem"
 )
-
-type PluginSchedule struct {
-	Action          string `json:"action"`
-	IntervalMinutes int    `json:"interval_minutes"`
-	Enabled         bool   `json:"enabled"`
-	Version         int64  `json:"version"`
-	NextRun         int64  `json:"next_run"`
-}
 
 func readPluginSchedule(ctx context.Context, tx writeTransaction, id string) (PluginSchedule, error) {
 	var value PluginSchedule
@@ -37,7 +30,7 @@ func (s *Store) PluginSchedule(ctx context.Context, actor Actor, id string) (Plu
 }
 
 func (s *Store) SavePluginSchedule(ctx context.Context, actor Actor, id, hash string, value PluginSchedule, scopes []string) (PluginSchedule, error) {
-	if actor.SchedulePlugin != "" {
+	if actor.Schedule().Configuration != "" {
 		return PluginSchedule{}, ErrForbidden
 	}
 	tx, err := s.beginAuthorized(ctx, actor, ScopePluginsWrite)
@@ -78,10 +71,11 @@ func (s *Store) ClaimPluginSchedule(ctx context.Context, id, hash string, now ti
 		return Actor{}, err
 	}
 	defer tx.Rollback()
-	actor := Actor{SchedulePlugin: id, ScheduleHash: hash}
+	actor := Actor{}
+	identity := access.ScheduleIdentity{Configuration: id, Approval: hash}
 	var next int64
 	var interval int
-	err = tx.QueryRowContext(ctx, `SELECT owner_id, action, version, interval_minutes, next_run FROM plugin_schedules WHERE plugin_id = ? AND package_hash = ? AND enabled = 1`, id, hash).Scan(&actor.ID, &actor.ScheduleAction, &actor.ScheduleVersion, &interval, &next)
+	err = tx.QueryRowContext(ctx, `SELECT owner_id, action, version, interval_minutes, next_run FROM plugin_schedules WHERE plugin_id = ? AND package_hash = ? AND enabled = 1`, id, hash).Scan(&actor.ID, &identity.Action, &identity.Version, &interval, &next)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Actor{}, nil
 	}
@@ -101,5 +95,6 @@ func (s *Store) ClaimPluginSchedule(ctx context.Context, id, hash string, now ti
 	if now.Unix()-next >= 60 {
 		return Actor{}, nil
 	}
+	actor.Identity = identity
 	return actor, nil
 }

@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"piped/tests/testidentity"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +51,7 @@ func TestEnabledScheduleRequiresExecutionAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CreateLocalAPIKey(ctx, actor.User, key, auth.TokenHash(token)); err != nil {
+	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, auth.TokenHash(token)); err != nil {
 		t.Fatal(err)
 	}
 	editor, err := db.ResolveAPIKey(ctx, auth.TokenHash(token), time.Now().Unix())

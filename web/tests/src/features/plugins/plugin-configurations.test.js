@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import { deferred, mountComponent, mountView, settle } from '../../../support/component.js';
-import { registerUnsavedChanges } from '../../../../src/lib/unsaved-changes.js';
+import { registerUnsavedChanges } from '../../../../src/lib/unsaved-changes.ts';
 import { click, enter, submit } from '../../../support/dom.js';
 
 const plugin = { manifest: { id: 'fixture', name: 'Fixture' }, configuration_name: 'Default' };

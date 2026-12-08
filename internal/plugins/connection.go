@@ -13,6 +13,10 @@ import (
 // TestConnection keeps form drafts in host memory, outside the guest request and
 // durable state. The declared action can use only the bounded HTTPS broker.
 func (m *Manager) TestConnection(ctx context.Context, actor store.Actor, id string, version int64, changes []SecretChange) error {
+	return m.TestConnectionDraft(ctx, actor, id, version, ConnectionChanges{Secrets: changes})
+}
+
+func (m *Manager) TestConnectionDraft(ctx context.Context, actor store.Actor, id string, version int64, changes ConnectionChanges) error {
 	e, err := m.secretEntry(ctx, actor, id, store.ScopePluginsSecrets)
 	if err != nil {
 		return err
@@ -20,12 +24,12 @@ func (m *Manager) TestConnection(ctx context.Context, actor store.Actor, id stri
 	if e.Manifest.ConnectionTest == "" {
 		return problem.New(problem.Missing, "plugin connection test is unavailable")
 	}
-	values, err := m.connectionValues(ctx, actor, e, version, changes)
+	snapshot, err := m.connectionSnapshot(ctx, actor, e, version, changes)
 	if err != nil {
 		return err
 	}
-	defer clearConnectionValues(values)
-	result, err := m.invoke(ctx, actor, id, e.Manifest.ConnectionTest, json.RawMessage(`{}`), values)
+	defer clearConnectionValues(snapshot.Secrets)
+	result, err := m.invoke(ctx, actor, id, e.Manifest.ConnectionTest, json.RawMessage(`{}`), &snapshot)
 	if err != nil {
 		return err
 	}
@@ -41,9 +45,10 @@ func clearConnectionValues(values map[string][]byte) {
 	}
 }
 
-func (m *Manager) connectionValues(ctx context.Context, actor store.Actor, e *entry, version int64, changes []SecretChange) (values map[string][]byte, resultErr error) {
-	if version < 0 || len(changes) > 16 || actor.SchedulePlugin != "" {
-		return nil, problem.New(problem.Invalid, "invalid connection values")
+func (m *Manager) connectionSnapshot(ctx context.Context, actor store.Actor, e *entry, version int64, input ConnectionChanges) (snapshot store.PluginConnectionSnapshot, resultErr error) {
+	changes := input.Secrets
+	if version < 0 || len(changes) > 16 || actor.Schedule().Configuration != "" {
+		return snapshot, problem.New(problem.Invalid, "invalid connection values")
 	}
 	names := map[string]bool{}
 	for _, connection := range e.Manifest.Connections {
@@ -54,14 +59,22 @@ func (m *Manager) connectionValues(ctx context.Context, actor store.Actor, e *en
 		}
 	}
 	if len(e.Manifest.Connections) == 0 {
-		if len(changes) != 0 {
-			return nil, problem.New(problem.Invalid, "no connection values are declared")
+		if len(changes) != 0 || len(input.VerifyCertificates) != 0 {
+			return snapshot, problem.New(problem.Invalid, "no connection values are declared")
 		}
-		return map[string][]byte{}, nil
+		return store.PluginConnectionSnapshot{Secrets: map[string][]byte{}, VerifyCertificates: map[string]bool{}}, nil
 	}
-	values, err := m.config.Store.PluginSecretsSnapshot(ctx, actor, e.id(), version)
+	verification, err := connectionVerification(e, input.VerifyCertificates)
 	if err != nil {
-		return nil, err
+		return snapshot, err
+	}
+	snapshot, err = m.config.Store.PluginConnectionSnapshot(ctx, actor, e.id(), version)
+	if err != nil {
+		return snapshot, err
+	}
+	values := snapshot.Secrets
+	for connection, verify := range verification {
+		snapshot.VerifyCertificates[connection] = verify
 	}
 	defer func(snapshot map[string][]byte) {
 		if resultErr != nil {
@@ -71,7 +84,7 @@ func (m *Manager) connectionValues(ctx context.Context, actor store.Actor, e *en
 	seen := map[string]bool{}
 	for _, change := range changes {
 		if !names[change.Name] || seen[change.Name] || change.Remove && change.Value != nil {
-			return nil, problem.New(problem.Invalid, "use unique declared connection secret names")
+			return snapshot, problem.New(problem.Invalid, "use unique declared connection secret names")
 		}
 		seen[change.Name] = true
 		if change.Remove {
@@ -81,19 +94,23 @@ func (m *Manager) connectionValues(ctx context.Context, actor store.Actor, e *en
 			value := []byte(*change.Value)
 			if len(value) < 1 || len(value) > 4096 || !utf8.Valid(value) || strings.ContainsRune(*change.Value, 0) {
 				clear(value)
-				return nil, problem.New(problem.Invalid, "connection values must be 1-4096 UTF-8 bytes without NUL")
+				return snapshot, problem.New(problem.Invalid, "connection values must be 1-4096 UTF-8 bytes without NUL")
 			}
 			clear(values[change.Name])
 			values[change.Name] = m.config.Vault.Seal(secretPurpose(e.id(), change.Name), value)
 			clear(value)
 		}
 	}
-	return values, nil
+	return snapshot, nil
 }
 
 // Preview runs a declared form preview with current connection drafts and only
 // read capabilities. Neither the drafts nor the preview options are saved.
 func (m *Manager) Preview(ctx context.Context, actor store.Actor, id, action string, input json.RawMessage, version int64, changes []SecretChange) (Result, error) {
+	return m.PreviewConnection(ctx, actor, id, action, input, version, ConnectionChanges{Secrets: changes})
+}
+
+func (m *Manager) PreviewConnection(ctx context.Context, actor store.Actor, id, action string, input json.RawMessage, version int64, changes ConnectionChanges) (Result, error) {
 	e, err := m.secretEntry(ctx, actor, id, store.ScopePluginsInvoke)
 	if err != nil {
 		return Result{}, err
@@ -101,10 +118,30 @@ func (m *Manager) Preview(ctx context.Context, actor store.Actor, id, action str
 	if !e.Manifest.previewAction(action) {
 		return Result{}, problem.New(problem.Missing, "plugin preview is unavailable")
 	}
-	values, err := m.connectionValues(ctx, actor, e, version, changes)
+	snapshot, err := m.connectionSnapshot(ctx, actor, e, version, changes)
 	if err != nil {
 		return Result{}, err
 	}
-	defer clearConnectionValues(values)
-	return m.invoke(ctx, actor, id, action, input, values)
+	defer clearConnectionValues(snapshot.Secrets)
+	return m.invoke(ctx, actor, id, action, input, &snapshot)
+}
+
+// An archive permits an exception; only the host configuration enables it.
+func connectionVerification(e *entry, changes map[string]bool) (map[string]bool, error) {
+	if len(changes) > len(e.Manifest.Connections) {
+		return nil, problem.New(problem.Invalid, "invalid certificate verification settings")
+	}
+	for id, verify := range changes {
+		found := false
+		for _, connection := range e.Manifest.Connections {
+			if connection.ID == id {
+				found = verify || connection.InsecureSkipVerify
+				break
+			}
+		}
+		if !found {
+			return nil, problem.New(problem.Invalid, "certificate exception is not approved for this connection")
+		}
+	}
+	return changes, nil
 }

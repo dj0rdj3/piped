@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { mountModel, deferred, settle } from '../../../support/component.js';
-import { useExecutionSession } from '../../../../src/features/executions/useExecutionSession.js';
+import { useExecutionSession } from '../../../../src/features/executions/useExecutionSession.ts';
 
 async function session() {
   const mutation = deferred();

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"piped/internal/config"
 )
 
 func main() {
@@ -42,6 +44,10 @@ func run(arguments []string) error {
 	defer os.RemoveAll(directory)
 	command := exec.Command("go", arguments...) // #nosec G204 G702 -- Explicit operator Go arguments are passed as argv to a fixed executable, without a shell.
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
+	command.Env = os.Environ()
+	if testingCommand(arguments) {
+		command.Env = isolatedTestEnvironment(command.Env)
+	}
 	if sourceTree {
 		// Source analyzers that open files themselves cannot read Go build overlays.
 		if err := scanSourceTree(root, directory, replacements); err != nil {
@@ -58,7 +64,7 @@ func run(arguments []string) error {
 			return err
 		}
 		goFlags := strings.TrimSpace(os.Getenv("GOFLAGS") + " " + strconv.Quote("-overlay="+overlay))
-		command.Env = append(os.Environ(), "GOFLAGS="+goFlags)
+		command.Env = append(command.Env, "GOFLAGS="+goFlags)
 	}
 	return command.Run()
 }
@@ -154,4 +160,28 @@ func testOverlay(root string) (map[string]string, error) {
 		return nil
 	})
 	return replacements, err
+}
+
+// Preserve test controls and build caches while removing deployment selectors.
+// Tests may set their own temporary settings after the test process starts.
+func isolatedTestEnvironment(environment []string) []string {
+	result := make([]string, 0, len(environment))
+	for _, entry := range environment {
+		name, _, _ := strings.Cut(entry, "=")
+		if name == "PIPED_ENV_FILE" || config.IsRuntimeSetting(name) {
+			continue
+		}
+		result = append(result, entry)
+	}
+	return result
+}
+
+func testingCommand(arguments []string) bool {
+	index := 0
+	if len(arguments) > 0 && arguments[0] == "-C" {
+		index = 2
+	} else if len(arguments) > 0 && strings.HasPrefix(arguments[0], "-C=") {
+		index = 1
+	}
+	return index < len(arguments) && (arguments[index] == "test" || arguments[index] == "vet")
 }

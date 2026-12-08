@@ -1,8 +1,11 @@
 package store
 
-import "context"
+import (
+	"context"
+	"piped/internal/access"
+)
 
-func (s *Store) CreateSession(ctx context.Context, user User, hash string, now, expires int64) error {
+func (s *Store) CreateSession(ctx context.Context, user Account, hash string, now, expires int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -24,9 +27,9 @@ func (s *Store) CreateSession(ctx context.Context, user User, hash string, now, 
 }
 
 func (s *Store) Session(ctx context.Context, hash string, now int64) (Actor, error) {
-	u, err := scanUser(s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.password_hash, u.created_at, u.terminal_font, u.terminal_font_size, u.accent_color
+	u, err := scanAccount(s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.password_hash, u.created_at, u.terminal_font, u.terminal_font_size, u.accent_color
 		FROM users u JOIN sessions s ON s.user_id = u.id WHERE s.token_hash = ? AND s.expires_at > ?`, hash, now))
-	return Actor{User: u, SessionHash: hash}, err
+	return access.Authenticated(u, access.SessionIdentity{Hash: hash}), err
 }
 
 func (s *Store) DeleteSession(ctx context.Context, hash string) error {

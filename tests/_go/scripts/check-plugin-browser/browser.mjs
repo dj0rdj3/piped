@@ -271,13 +271,14 @@ async function testBrowser(mode) {
     // disposable fixture database, through the authenticated application API.
     await browser.evaluate(async () => {
       const metadata = await (await fetch('/api/plugins/browser-fixture/secrets')).json();
-      if (metadata.secret_names.length) {
+      if (metadata.secret_names.length || metadata.verify_certificates.provider === false) {
         const cleared = await fetch('/api/plugins/browser-fixture/secrets', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', 'X-Piped-Request': '1' },
           body: JSON.stringify({
             version: metadata.version,
             secrets: metadata.secret_names.map((name) => ({ name, remove: true })),
+            verify_certificates: { provider: true },
           }),
         });
         if (!cleared.ok) {
@@ -545,6 +546,29 @@ async function testPluginStorage(browser) {
       return response.json();
     });
   const connectionBefore = await connectionMetadata();
+  assert.equal(
+    await browser.evaluate(
+      () =>
+        [...document.querySelectorAll('label')]
+          .find((label) => label.textContent.trim() === 'Verify server certificate')
+          ?.querySelector('input').checked,
+    ),
+    true,
+    'certificate verification starts enabled',
+  );
+  await browser.evaluate(() =>
+    [...document.querySelectorAll('label')]
+      .find((label) => label.textContent.trim() === 'Verify server certificate')
+      .querySelector('input')
+      .click(),
+  );
+  await until(
+    () =>
+      browser.evaluate(() =>
+        document.body.textContent.includes("the server's identity is not verified"),
+      ),
+    'explicit certificate exception warning',
+  );
   const previousTests = browser.connectionTests.length;
   await clickButton(browser, 'Test connection');
   await until(
@@ -579,12 +603,14 @@ async function testPluginStorage(browser) {
     () =>
       browser.evaluate(
         () =>
-          document.querySelector(
-            '[aria-labelledby="plugin-connection-title"] input[type="checkbox"]',
-          ) && document.querySelector('#plugin-secret-token').value === '',
+          document
+            .querySelector('#plugin-secret-token')
+            .parentElement.querySelector('input[type="checkbox"]') &&
+          document.querySelector('#plugin-secret-token').value === '',
       ),
     'saved connection clears plaintext and updates configured state',
   );
+  assert.deepEqual((await connectionMetadata()).verify_certificates, { provider: false });
   const result = await browser.evaluate(async () => {
     const request = async (path, method = 'GET', body) => {
       const response = await fetch('/api/plugins/browser-fixture' + path, {
@@ -628,7 +654,8 @@ async function testPluginStorage(browser) {
   );
   await browser.evaluate(() =>
     document
-      .querySelector('[aria-labelledby="plugin-connection-title"] input[type="checkbox"]')
+      .querySelector('#plugin-secret-token')
+      .parentElement.querySelector('input[type="checkbox"]')
       .click(),
   );
   await clickButton(browser, 'Save connection');
@@ -636,9 +663,9 @@ async function testPluginStorage(browser) {
     () =>
       browser.evaluate(
         () =>
-          !document.querySelector(
-            '[aria-labelledby="plugin-connection-title"] input[type="checkbox"]',
-          ),
+          !document
+            .querySelector('#plugin-secret-token')
+            .parentElement.querySelector('input[type="checkbox"]'),
       ),
     'removed connection value updates metadata in place',
   );
@@ -927,8 +954,18 @@ async function testPluginConfigurations(browser, mode) {
   );
   assert.deepEqual(
     empty,
-    { version: 0, secret_names: [] },
+    { version: 0, secret_names: [], verify_certificates: {} },
     'new configurations must not inherit secrets',
+  );
+  assert.equal(
+    await browser.evaluate(
+      () =>
+        [...document.querySelectorAll('label')]
+          .find((label) => label.textContent.trim() === 'Verify server certificate')
+          ?.querySelector('input').checked,
+    ),
+    true,
+    "new servers must not inherit another server's certificate exception",
   );
   await fill(browser, '#plugin-secret-token', 'independent-private-token');
   await fill(browser, '#plugin-secret-address', 'https://independent.test');
@@ -948,7 +985,11 @@ async function testPluginConfigurations(browser, mode) {
     async (id) => (await fetch(`/api/plugins/${id}/secrets`)).json(),
     id,
   );
-  assert.deepEqual(saved, { version: 1, secret_names: ['address', 'token', 'token-username'] });
+  assert.deepEqual(saved, {
+    version: 1,
+    secret_names: ['address', 'token', 'token-username'],
+    verify_certificates: { provider: true },
+  });
   assert.deepEqual(
     await browser.evaluate(async () =>
       (await fetch('/api/plugins/browser-fixture/secrets')).json(),

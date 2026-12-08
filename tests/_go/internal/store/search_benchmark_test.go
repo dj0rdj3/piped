@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"piped/internal/access"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ func BenchmarkJobHostSearch(b *testing.B) {
 	if err := db.CreateSession(ctx, user, "bench", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		b.Fatal(err)
 	}
-	actor := Actor{User: user, SessionHash: "bench"}
+	actor := access.Authenticated(user, access.SessionIdentity{Hash: "bench"})
 	tx, err := db.beginAuthorized(ctx, actor, ScopeJobsWrite)
 	if err != nil {
 		b.Fatal(err)

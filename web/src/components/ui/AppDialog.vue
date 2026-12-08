@@ -1,9 +1,9 @@
-<script setup>
+<script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
 import { X } from '@lucide/vue';
 import AppButton from './AppButton.vue';
-import { createBackdropDismissal } from '../../lib/dialog-backdrop.js';
-import { confirmDiscardChanges, registerUnsavedChanges } from '../../lib/unsaved-changes.js';
+import { createBackdropDismissal } from '../../lib/dialog-backdrop.ts';
+import { confirmDiscardChanges, registerUnsavedChanges } from '../../lib/unsaved-changes.ts';
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -13,13 +13,13 @@ const props = defineProps({
   dirty: { type: Boolean, default: false },
 });
 const emit = defineEmits(['close']);
-const dialog = ref(null);
+const dialog = ref<HTMLDialogElement | null>(null);
 const backdrop = createBackdropDismissal(requestClose);
 
 let unregister = () => {};
 onMounted(() => {
   unregister = registerUnsavedChanges(() => props.dirty);
-  dialog.value.showModal();
+  dialog.value!.showModal();
 });
 onUnmounted(() => unregister());
 

@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
 import { ChevronUp, LoaderCircle, LogOut, Settings } from '@lucide/vue';
 
@@ -9,10 +9,10 @@ defineProps({
 });
 const emit = defineEmits(['navigate', 'logout']);
 const open = ref(false);
-const container = ref(null);
-const trigger = ref(null);
+const container = ref<HTMLElement | null>(null);
+const trigger = ref<HTMLButtonElement | null>(null);
 
-function navigate(event) {
+function navigate(event: MouseEvent) {
   emit('navigate', event, '/settings');
   close();
 }
@@ -21,13 +21,13 @@ function close() {
   open.value = false;
 }
 
-function outside(event) {
-  if (!container.value?.contains(event.target)) {
+function outside(event: Pick<Event, 'target'>) {
+  if (!container.value?.contains(event.target as Node)) {
     close();
   }
 }
 
-function escape(event) {
+function escape(event: KeyboardEvent) {
   if (open.value && event.key === 'Escape') {
     event.preventDefault();
     event.stopPropagation();

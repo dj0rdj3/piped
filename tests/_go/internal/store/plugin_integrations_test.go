@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"piped/internal/access"
+	"piped/tests/testidentity"
 	"reflect"
 	"strings"
 	"testing"
@@ -112,7 +114,7 @@ func TestPluginSchedulesAreDurableVersionedScopedAndPackagePinned(t *testing.T) 
 	if err != nil || value.Version != 0 {
 		t.Fatal(value, err)
 	}
-	if claimed, err := db.ClaimPluginSchedule(ctx, "proxmox", "hash", time.Now()); err != nil || claimed.SchedulePlugin != "" {
+	if claimed, err := db.ClaimPluginSchedule(ctx, "proxmox", "hash", time.Now()); err != nil || claimed.Schedule().Configuration != "" {
 		t.Fatal(claimed, err)
 	}
 	value, err = db.SavePluginSchedule(ctx, actor, "proxmox", "hash", PluginSchedule{Action: "sync", Enabled: true, IntervalMinutes: 15}, []string{ScopePluginsInvoke, ScopeHostsRead, ScopeHostsWrite})
@@ -127,12 +129,12 @@ func TestPluginSchedulesAreDurableVersionedScopedAndPackagePinned(t *testing.T) 
 		now  int64
 	}{{"hash", value.NextRun - 1}, {"different", value.NextRun}} {
 		claimed, err := db.ClaimPluginSchedule(ctx, "proxmox", tc.hash, time.Unix(tc.now, 0))
-		if err != nil || claimed.SchedulePlugin != "" {
+		if err != nil || claimed.Schedule().Configuration != "" {
 			t.Fatal("wrong package/early admission", claimed, err)
 		}
 	}
 	claimed, err := db.ClaimPluginSchedule(ctx, "proxmox", "hash", time.Unix(value.NextRun, 0))
-	if err != nil || claimed.ScheduleAction != "sync" {
+	if err != nil || claimed.Schedule().Action != "sync" {
 		t.Fatal(claimed, err)
 	}
 	if err := db.Authorize(ctx, claimed, ScopeHostsWrite); err != nil {
@@ -144,14 +146,14 @@ func TestPluginSchedulesAreDurableVersionedScopedAndPackagePinned(t *testing.T) 
 	if _, err := db.SavePluginSchedule(ctx, claimed, "proxmox", "hash", value, nil); !errors.Is(err, ErrForbidden) {
 		t.Fatal("scheduler rearmed itself", err)
 	}
-	if again, err := db.ClaimPluginSchedule(ctx, "proxmox", "hash", time.Unix(value.NextRun, 0)); err != nil || again.SchedulePlugin != "" {
+	if again, err := db.ClaimPluginSchedule(ctx, "proxmox", "hash", time.Unix(value.NextRun, 0)); err != nil || again.Schedule().Configuration != "" {
 		t.Fatal("slot replayed", again, err)
 	}
 	next, err := db.PluginSchedule(ctx, actor, "proxmox")
 	if err != nil || next.NextRun != value.NextRun+900 {
 		t.Fatal(next, err)
 	}
-	if skipped, err := db.ClaimPluginSchedule(ctx, "proxmox", "hash", time.Unix(next.NextRun+60, 0)); err != nil || skipped.SchedulePlugin != "" {
+	if skipped, err := db.ClaimPluginSchedule(ctx, "proxmox", "hash", time.Unix(next.NextRun+60, 0)); err != nil || skipped.Schedule().Configuration != "" {
 		t.Fatal("missed slot replayed", skipped, err)
 	}
 	value.Version = next.Version
@@ -162,7 +164,7 @@ func TestPluginSchedulesAreDurableVersionedScopedAndPackagePinned(t *testing.T) 
 	if err := db.Authorize(ctx, claimed, ScopeHostsWrite); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("disabled schedule retained authority", err)
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.SavePluginSchedule(ctx, actor, "proxmox", "hash", value, nil); !errors.Is(err, ErrUnauthorized) {
@@ -190,11 +192,11 @@ func TestPluginIntegrationStorageFailuresAreAtomic(t *testing.T) {
 	}
 	checkStorageFaultCases(t, fixture, []atomicCase{
 		{"scheduled authorization", true, func(f atomicFixture) error {
-			return f.db.Authorize(ctx, Actor{User: f.actor.User, SchedulePlugin: "fixture", ScheduleHash: "hash", ScheduleAction: "sync", ScheduleVersion: 1}, ScopeHostsWrite)
+			return f.db.Authorize(ctx, Actor{User: f.actor.User, Identity: access.ScheduleIdentity{Configuration: "fixture", Approval: "hash", Action: "sync", Version: 1}}, ScopeHostsWrite)
 		}},
 		{"invocation authorization", true, func(f atomicFixture) error {
 			actor := f.actor
-			actor.PluginInvocation = true
+			actor = actor.ForPlugin()
 			return f.db.Authorize(ctx, actor, ScopeHostsWrite)
 		}},
 		{"match hosts", true, func(f atomicFixture) error {
@@ -237,7 +239,7 @@ func TestPluginInventoryAndScheduleDelegationRecheckKeyScopes(t *testing.T) {
 	db, actor := integrationFixture(t)
 	ctx := context.Background()
 	key := APIKey{ID: "scoped-key", UserID: actor.ID, Name: "Scoped plugin", Scopes: []string{ScopePluginsWrite}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, actor.User, key, "scoped-plugin-hash"); err != nil {
+	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, "scoped-plugin-hash"); err != nil {
 		t.Fatal(err)
 	}
 	scoped, err := db.ResolveAPIKey(ctx, "scoped-plugin-hash", time.Now().Unix())
@@ -265,14 +267,14 @@ func TestPluginInvocationRevocationRejectsOtherwiseAuthorizedHostWrites(t *testi
 	db, actor := integrationFixture(t)
 	ctx := context.Background()
 	key := APIKey{ID: "invoke-key", UserID: actor.ID, Name: "Plugin", Scopes: []string{ScopePluginsInvoke, ScopeHostsWrite}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, actor.User, key, "invocation-hash"); err != nil {
+	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, "invocation-hash"); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := db.ResolveAPIKey(ctx, "invocation-hash", time.Now().Unix())
 	if err != nil {
 		t.Fatal(err)
 	}
-	caller.PluginInvocation = true
+	caller = caller.ForPlugin()
 	host := Host{ID: "guest-host", Name: "app", Address: "app.test", Port: 22, Username: "root", CredentialID: "credential", Tags: []string{}}
 	if _, err := db.SaveHost(ctx, caller, host, nil, nil, true); err != nil {
 		t.Fatal("positive control", err)
@@ -289,7 +291,7 @@ func TestPluginInvocationRevocationRejectsOtherwiseAuthorizedHostWrites(t *testi
 		t.Fatal("revocation changed inventory", list, err)
 	}
 	// A normal host API key still needs only its own endpoint scope.
-	caller.PluginInvocation = false
+	caller, _ = caller.PluginCaller()
 	if _, err := db.SaveHost(ctx, caller, host, nil, nil, true); err != nil {
 		t.Fatal("ordinary host API scope changed", err)
 	}
@@ -511,7 +513,7 @@ func TestHostMatchesAreReadOnlyAndOwnershipScoped(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(before, after) {
 		t.Fatal("matching changed hosts", after, err)
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.MatchPluginHosts(ctx, actor, "fixture", "origin", candidates); !errors.Is(err, ErrUnauthorized) {
@@ -524,7 +526,7 @@ func TestHostMatchingRechecksCurrentCallerScopes(t *testing.T) {
 	ctx := context.Background()
 	all := []string{ScopeHostsRead, ScopePluginsInvoke}
 	key := APIKey{ID: "match-scope-key", UserID: owner.ID, Name: "Match scopes", Scopes: all, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, owner.User, key, "match-scope-hash"); err != nil {
+	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, owner.User), key, "match-scope-hash"); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := db.ResolveAPIKey(ctx, "match-scope-hash", time.Now().Unix())

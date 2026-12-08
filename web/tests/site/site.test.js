@@ -240,7 +240,7 @@ test('every public page is crawlable HTML with unique metadata, structured data,
       'summary_large_image',
     );
     expect(document.querySelector('meta[property="og:image"]').content, page).toBe(
-      siteURL + 'social.jpg',
+      siteURL + 'github-social-preview.jpg',
     );
     const schema = JSON.parse(
       document.querySelector('script[type="application/ld+json"]').textContent,
@@ -292,6 +292,31 @@ test('every public page is crawlable HTML with unique metadata, structured data,
   expect(robots).toContain('Sitemap: ' + siteURL + 'sitemap.xml');
   expect(robots).not.toContain('Disallow: /');
   expect(await readFile(path.join(siteRoot, 'public/.nojekyll'), 'utf8')).toBe('');
+});
+
+test('all site routes share the branded social preview with accurate image metadata', async () => {
+  const image = await readFile(path.join(siteRoot, 'public/github-social-preview.jpg'));
+  expect(image).toEqual(await readFile(path.join(webRoot, '../docs/github-social-preview.jpg')));
+  expect(image.byteLength).toBeLessThan(1_000_000);
+  for (const page of [...pages, 'docs/deployment/index.html']) {
+    const document = await readDocument(path.join(siteRoot, page));
+    for (const selector of ['meta[property="og:image"]', 'meta[name="twitter:image"]']) {
+      expect(document.querySelectorAll(selector), page).toHaveLength(1);
+      expect(document.querySelector(selector).content, page).toBe(
+        siteURL + 'github-social-preview.jpg',
+      );
+    }
+    expect(document.querySelector('meta[property="og:image:type"]').content, page).toBe(
+      'image/jpeg',
+    );
+    expect(document.querySelector('meta[property="og:image:width"]').content, page).toBe('1280');
+    expect(document.querySelector('meta[property="og:image:height"]').content, page).toBe('640');
+    for (const selector of ['meta[property="og:image:alt"]', 'meta[name="twitter:image:alt"]']) {
+      expect(document.querySelector(selector).content, page).toBe(
+        'Piped SSH job runner with cron schedules, live terminals, encrypted secrets, plugins and API',
+      );
+    }
+  }
 });
 
 test('the landing page shows captured app features instead of a fabricated interface', async () => {
@@ -486,7 +511,7 @@ test('documentation matches supported defaults and preserves installation and tr
   const download = quickstart.getElementById('download').textContent;
   expect(download.split('\n')).toHaveLength(1);
   expect(download).toContain('curl -fL -o /usr/local/bin/piped');
-  expect(download).toContain('releases/download/v1.0.0-beta6/piped-$(uname -m');
+  expect(download).toContain('releases/download/v1.0.0-beta7/piped-$(uname -m');
   const initialize = quickstart.getElementById('initialize-command').textContent;
   expect(initialize).toContain('sha256sum -c - &&');
   expect(initialize.indexOf('sha256sum')).toBeLessThan(initialize.indexOf('chmod'));
@@ -535,12 +560,10 @@ test('documentation matches supported defaults and preserves installation and tr
   expect(await readFile(path.join(siteRoot, 'public/sitemap.xml'), 'utf8')).not.toContain(
     '/docs/deployment/',
   );
-  expect(deployment.getElementById('docker-run').textContent).toContain('-p 127.0.0.1:8080:8080');
+  expect(deployment.getElementById('docker-run').textContent).toContain('docker compose up -d');
   expect(deployment.getElementById('docker-init').textContent).toContain(
-    'piped_image=ghcr.io/dj0rdj3/piped:beta',
+    'docker compose run --rm --no-deps piped keygen',
   );
-  expect(deployment.getElementById('docker-run').textContent).toContain('--cap-drop ALL');
-  expect(deployment.getElementById('docker-run').textContent).toContain('no-new-privileges=true');
   expect(deployment.getElementById('docker-env').textContent).toContain(
     'PIPED_PUBLIC_URL=https://',
   );
@@ -604,7 +627,7 @@ test.each([
     if (expected) {
       await execution;
       expect(await readFile(env.PIPED_TEST_DOWNLOAD_URL, 'utf8')).toBe(
-        `https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta6/piped-${expected}\n`,
+        `https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta7/piped-${expected}\n`,
       );
       expect(await readFile(env.PIPED_TEST_CALLS, 'utf8')).toBe('keygen\nregister\nserve\n');
       expect((await stat(path.join(installBin, 'piped'))).mode & 0o777).toBe(0o755);
@@ -723,8 +746,8 @@ test('the Pages build emits independent HTML routes and local Tailwind assets wi
   );
   expect(await readdir(fixture)).not.toContain('.env');
   expect(await readdir(fixture)).not.toContain('data');
-  expect(await readFile(path.join(fixture, 'social.jpg'))).toEqual(
-    await readFile(path.join(siteRoot, 'images/jobs.jpg')),
+  expect(await readFile(path.join(fixture, 'github-social-preview.jpg'))).toEqual(
+    await readFile(path.join(webRoot, '../docs/github-social-preview.jpg')),
   );
 }, 40000);
 
@@ -810,7 +833,10 @@ test('official plugins have separate opt-in distribution and a complete Proxmox 
   );
   const form = manifest.views[0].components.find((component) => component.type === 'form');
   expect(manifest.connections[0].insecure_skip_verify).toBe(true);
-  expect(connection).toContain('certificate and hostname verification are disabled');
+  expect(connection).toContain('HTTPS and certificate verification are enabled by default');
+  expect(connection).toContain('explicitly clear Verify server certificate for this connection');
+  expect(connection).toContain('PIPED_PLUGIN_CA_FILE');
+  expect(connection).toContain('keep verification enabled');
   expect(connection).toContain('an impersonated endpoint could receive the API token');
   const guideText = normalizedText(guide.querySelector('article'));
   for (const field of form.fields) {

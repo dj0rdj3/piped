@@ -18,10 +18,11 @@ import (
 	"time"
 
 	"piped/internal/auth"
+	"piped/internal/config"
 	"piped/internal/httpserver"
 	"piped/internal/lifecycle"
 	"piped/internal/plugins"
-	"piped/internal/secrets"
+	"piped/internal/recovery"
 	"piped/internal/store"
 	"piped/internal/update"
 )
@@ -55,17 +56,31 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 	if options.command == "updater" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
 		defer stop()
-		return update.DockerUpdater(ctx, options.updateContainer, options.updateDirectory, options.updateStateDirectory, options.dockerSocket)
+		return update.DockerUpdater(ctx, update.DockerOptions{Container: options.updateContainer, Directory: options.updateDirectory, StateDirectory: options.updateStateDirectory, Socket: options.dockerSocket, ComposeDirectory: options.composeDirectory, Companion: options.updaterCompanion, Handoff: options.updaterHandoff})
 	}
 	if options.command == "keygen" {
-		if err := secrets.GenerateEnv(options.envFile); err != nil {
+		if err := config.GenerateEnv(options.envFile); err != nil {
 			return err
 		}
 		_, err := fmt.Fprintln(output, "Created private .env configuration. Back it up separately from the database.")
 		return err
 	}
+	if options.command == "export" || options.command == "restore" || options.command == "database-version" || options.recoveryFile != "" {
+		if err := runRecovery(options, input, output); err != nil {
+			return err
+		}
+		if options.command != "serve" {
+			return nil
+		}
+		args = withoutRecoveryArguments(args)
+	}
 	if options.command == "init-admin" && !options.passwordStdin {
 		return errors.New("use --password-stdin; passwords must not be command-line arguments")
+	}
+	if options.command == "serve" {
+		if err := recovery.Resume(context.Background(), options.envFile); err != nil {
+			return err
+		}
 	}
 	configuration, err := loadConfiguration(options)
 	if err != nil {
@@ -117,7 +132,7 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 		if err != nil {
 			return err
 		}
-		key, token, err := auth.NewAPIKey(user, options.keyName, strings.Split(options.keyScopes, ","), options.keyLifetime)
+		key, token, err := auth.NewAPIKey(user.User, options.keyName, strings.Split(options.keyScopes, ","), options.keyLifetime)
 		if err != nil {
 			return err
 		}
@@ -206,6 +221,7 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 		return err
 	}
 	pluginManager, err := startup.plugins(ctx, plugins.Config{
+		CAFile:    configuration.PluginCAFile,
 		Directory: configuration.PluginDirectory, Approvals: configuration.PluginApprovals,
 		DataDirectory: configuration.PluginDataDirectory, Store: db, Vault: configuration.Vault,
 		Authorize: db.Authorize, Dispatch: httpserver.PluginHostDispatcher(hostService),

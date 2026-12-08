@@ -90,7 +90,7 @@ func run() error {
 		API: 1, ID: "browser-fixture", Name: "Browser isolation fixture", Version: "1", Configurations: true, ConfigurationSync: "inspect",
 		Backend: "backend.wasm", Capabilities: []string{"secrets:read", "storage:read", "storage:write", "http:request", "schedule:write"}, Reports: []string{"echo", "inspect"}, Secrets: []string{"address", "token-username", "token"}, Actions: []string{"echo", "inspect", "unknown", "secret", "files", "native-options", "connection-check", "preview-options"},
 		ConnectionTest:     "connection-check",
-		Connections:        []plugins.Connection{{ID: "provider", OriginSecret: "address", AuthorizationSecret: "token", AuthorizationUsernameSecret: "token-username", AuthorizationSeparator: "=", AuthorizationPrefix: "PVEAPIToken=", Paths: []string{"/inventory"}}},
+		Connections:        []plugins.Connection{{ID: "provider", OriginSecret: "address", AuthorizationSecret: "token", AuthorizationUsernameSecret: "token-username", AuthorizationSeparator: "=", AuthorizationPrefix: "PVEAPIToken=", Paths: []string{"/inventory"}, InsecureSkipVerify: true}},
 		SecretPlaceholders: map[string]string{"address": "https://pve.example.com:8006", "token-username": "user@realm!token-name", "token": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"},
 		Views: []plugins.View{{
 			ID: "main", Title: "Main",

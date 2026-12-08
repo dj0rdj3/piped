@@ -1,6 +1,6 @@
 # Piped - current requirements
 
-Updated: 2026-12-07 (Europe/Belgrade). This is the effective contract. Historical
+Updated: 2026-12-08 (Europe/Belgrade). This is the effective contract. Historical
 requests and architectural decisions are in [docs/DECISIONS.md](docs/DECISIONS.md);
 procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md). [API.md](API.md) specifies
 transport payloads and [AGENTS.md](AGENTS.md) specifies working rules. Update this
@@ -24,7 +24,8 @@ Go backend; Vue, Tailwind utility classes and Lucide frontend; embedded producti
 assets. SQLite is the default; PostgreSQL, MariaDB and MySQL remain supported.
 Deliver a standalone Linux binary and a non-root scratch Docker image with CA roots
 and timezone data. Production and development builds use CGO_ENABLED=0. Only race
-tests may enable CGO. Runtime settings come from the private .env file.
+tests may enable CGO. Runtime settings use explicit CLI overrides, then supported process environment
+variables, then the private .env file, then defaults.
 
 Version tags trigger GitHub Actions releases with Linux binaries named
 piped-amd64 and piped-arm64 and SHA-256 checksums, plus a matching
@@ -67,6 +68,34 @@ verified backup and a manual upgrade. Restarting interrupts running jobs; say so
 before the update. Keep Docker access in the integrated updater mode outside the
 application container, communicating over a private Unix socket. The application
 container must retain its existing non-root isolation without Docker access.
+Support UI updates for the supplied Compose deployment. Keep the operator's
+`compose.yaml` unchanged and own only a private, generated `compose.override.yaml`
+containing immutable official image digests for the application and updater services.
+Reuse this managed override for subsequent UI updates, both before and after
+Compose reconciliation.
+Journal both desired images before stopping the app; recover the prior container
+and image pins together after interruption or failed readiness. Refuse custom,
+unsafe, changed or unrelated override files. Verify Compose project/service labels
+and explicit opt-in; project and recovery paths must not be mounted into the app.
+The same UI operation replaces the application and its companion. Launch a temporary
+worker from the verified installed companion image, retain both previous containers,
+and journal the handoff before transferring control. Require authenticated private
+readiness from the new companion before committing. Failed handoffs restore both
+containers and their image pins; interruption recovery must remain repeatable.
+Require persistent bind-mounted companion recovery state outside all application
+mount sources, including standalone companion self updates. Resolve the helper
+mount destination to its host source before checking application isolation.
+Keep subsequent updates blocked until the completed worker has been removed,
+so its recovery receipt cannot be overwritten while cleanup is pending.
+Persist UI progress through the companion restart and serialize update admission
+until the worker finishes. Normal operation must not require a later Compose command.
+Clean up the temporary worker and previous containers after successful completion.
+Require fixed published host ports before downtime, so Docker can restore the same
+UI address on rollback. The supplied Compose deployment already uses a fixed port.
+Do not add a Compose runtime/library dependency or give Docker access to the app.
+Declare the application's existing readiness/version healthcheck explicitly in
+Compose. Keep the companion able to start when the application is unhealthy so
+interrupted updates can recover; do not apply the app's HTTP probe to the companion.
 
 Compatibility with old internal code or application versions is not required. Preserve
 supported compatibility features, including the database families, and existing data.
@@ -80,6 +109,9 @@ Approved frontend/tooling dependencies are
 Vue, Tailwind, @lucide/vue, Vite and its Vue/Tailwind plugins, ESLint and Prettier.
 Vitest, @vitest/coverage-v8 and jsdom are approved development-only libraries on
 2026-12-01 for full frontend source coverage and component tests.
+TypeScript, vue-tsc, and TypeScript-aware ESLint tooling are explicitly approved on
+2026-12-07 for the frontend redesign. Keep their versions pinned and type checking
+separate from Vite transpilation.
 ShellCheck and pinned govulncheck are approved development tools. Gosec is explicitly
 approved on 2026-12-02. Run its default rules on production and development Go
 sources and the WASI SDK, including local Go tooling. Fail checks on scanner errors
@@ -534,19 +566,29 @@ sidebars or repeat the site navigation links below documentation articles.
 Use `/usr/local/bin/piped` for the installed binary, `/var/lib/piped/.env` for
 configuration, and `/var/lib/piped/piped.db` for default SQLite storage. Runtime
 paths must not depend on starting from a particular working directory. Set the
-process variable `PIPED_ENV_FILE` to select another configuration file. Set `PIPED_DATA_DIRECTORY` in that private file to change the data root; SQLite
+process variable `PIPED_ENV_FILE` to select another configuration file. Set `PIPED_DATA_DIRECTORY` in the environment or that private file to change the data root; SQLite
 defaults to `piped.db` inside it. An explicit `PIPED_DATABASE_PATH` overrides that
 filename. Default plugin paths are `plugins` and `plugin-data` under the data root
 when not explicitly configured. Explicit plugin paths override those defaults; empty
-values disable package loading or storage. Approval and capability checks remain mandatory. No other process
-variables override runtime settings. Source build artifacts remain in `bin`;
+values disable package loading or storage. Approval and capability checks remain mandatory. Supported process variables override
+matching file values in both binary and Docker deployments. Unset variables fall
+back to the file; explicitly empty values retain each setting's existing empty-value
+semantics. Validate effective values and keep file permission, syntax and size
+checks. Ignore unrelated process variables. An environment-only installation may
+start without a .env when the required deployment key is supplied. Source build artifacts remain in `bin`;
 `make install` uses `/usr/local/bin/piped`, configurable with `PIPED_BIN_PATH`.
 Use a single direct curl download command with architecture detection and the final
 binary destination. Point binary and checksum download links to the current latest
-published beta tag (`v1.0.0-beta5`), keeping both on the same release. Use the `:beta`
+published beta tag (`v1.0.0-beta6`), keeping both on the same release. Use the `:beta`
 image tag in installation examples. Keep installation
 instructions brief and approachable, with automatic checksum verification before
 execution. Use `/var/lib/piped` for documented Docker bind mounts as well.
+Docker deployment examples use the shared `compose.yaml` for service startup,
+lifecycle commands and integrated image updates. Preserve the non-root user, dropped
+capabilities, no-new-privileges, private bind mount, loopback published port,
+read-only timezone mount and bounded logging. Keep Compose interpolation settings
+separate from the private application configuration. Standalone updater and
+one-off recovery commands may retain `docker run` where appropriate.
 The current development installation retains its checkout `.env` and existing data
 directory through an explicit custom `PIPED_DATA_DIRECTORY`. `make dev` selects the
 checkout configuration explicitly; standalone development commands select it with
@@ -607,3 +649,71 @@ Use authenticated development interfaces for temporary live records and revoke k
 finally blocks; destructive checks use isolated fixtures. Monitor RAM/disk and adapt
 bounded Docker/build/test concurrency to use available resources with reserve headroom.
 Remove task artifacts, containers/volumes and newly pulled images; keep existing caches.
+
+## 2026-12-07 - Approved redesign and CLI recovery
+
+Implement the reviewed modular redesign while preserving all existing features,
+UI behavior, data, transport contracts, database families, deployment options and
+security guarantees. Feature-owned models and repository ports separate application
+commands from SQL; authentication origins are explicit. Keep mirrored test trees
+and both 100% coverage requirements, including TypeScript source inventory.
+
+Provide CLI-only `export FILE`, `restore FILE`, `database-version`, and bare-install
+startup with `--restore FILE`. Exports contain the complete logical database, private
+configuration and deployment key, installed plugin archives, plugin storage and
+official replacement snapshots. Require a separate hidden, confirmed export
+passphrase; explicit `--passphrase-stdin` supports automation without secrets in argv.
+Encrypt with bounded Argon2id and authenticated, ordered, bounded frames with a final
+frame that rejects truncation. Hold execution ownership and a writer transaction
+through the offline export; refuse a running server and existing export destinations.
+
+Authenticate and stage restores privately before publication. Reject unsafe paths,
+links, duplicate members, oversized input, unknown formats and unknown migration
+histories. Never overwrite an initialized installation. Prompt in the terminal for a destination database family and a new hidden DSN
+for server databases; SQLite is the default. A private `--target-config` file
+supports unattended recovery. Never reuse an archived server-database DSN.
+Validate in staged SQLite before importing into an empty chosen database; retain
+a private recovery journal and transaction identity to reconcile lost commits. Export supports
+all database families and retains public IDs, encrypted data, history and personal
+keys. Revoke browser sessions and development keys. Keep authenticated source
+release/schema metadata. No HTTP/browser recovery endpoints. Schema-changing
+updates still require a verified backup and manual upgrade.
+Sync restored files and nested directory entries before publication. Export and
+restore share member limits; count tar headers in the decoded stream budget and
+allow bounded encryption/compression overhead in the received file limit.
+
+Coalesce masked execution output in at most 64 KiB with a ten-millisecond flush
+interval; join and flush before durable completion. Keep FULL/fsync durability
+and only expose committed output. Use parameterized multi-row output inserts,
+scan pending raw output for compression, and log persistence deferral once per
+retry episode. Recovery staging compresses the logical snapshot and bounds row
+decoding. Verification defaults to one Go package/frontend worker with bounded
+Go/Node memory and CPU settings; explicit operator overrides remain available.
+
+New plugin connections verify certificate chains and hostnames by default. An
+archive's `insecure_skip_verify` permits an exception; a host-rendered per-connection
+setting enables it. Save, test and preview bind trust to the same versioned secret
+snapshot and fresh authority. Changing trust requires `plugins:write` and
+`plugins:secrets`. Only explicit JSON booleans are accepted; null must not become
+a certificate exception in transport or stored configuration.
+Existing configured connections inherit their approved policy
+once, while new configurations retain safe defaults. Optional
+`PIPED_PLUGIN_CA_FILE` selects a bounded operator-owned absolute PEM file extending
+system roots. Guest input cannot choose files or disable verification. Include
+that file in encrypted recovery and relocate its setting. Keep the existing SSH
+approval default and explicit global exception unchanged.
+
+
+## 2026-12-08 - Environment-first runtime configuration
+
+The user explicitly requested environment precedence in binary and Docker runs.
+Resolve explicit CLI flags before supported process variables, private-file values
+and defaults. Environment values remain literal; do not parse them as shell or
+.env assignments. Required empty secrets fail instead of silently falling back.
+Freeze the same effective values used for an encrypted export, including keys and
+DSNs supplied only through the environment. Archives and explicit restore target
+files are parsed without ambient overrides. Pending/bare restores refuse
+conflicting environment overrides to their chosen database, key or managed paths
+before opening a database. Keep the new hidden-DSN prompt and safe trust defaults.
+Test launchers remove deployment settings while retaining isolated database and
+coverage controls, so a developer's ambient DSN cannot redirect test fixtures.

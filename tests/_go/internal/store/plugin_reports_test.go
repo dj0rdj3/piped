@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"piped/internal/access"
+	"piped/tests/testidentity"
 	"strings"
 	"testing"
 	"time"
@@ -95,11 +97,11 @@ func TestPluginReportsRequireFreshAuthority(t *testing.T) {
 		}
 	}
 	scheduled := actor
-	scheduled.SchedulePlugin = "example"
+	scheduled.Identity = access.ScheduleIdentity{Configuration: "example"}
 	if _, err := db.SavePluginReport(ctx, scheduled, "example", "hash", PluginReportOptions{Action: "sync"}); !errors.Is(err, ErrForbidden) {
 		t.Fatal(err)
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.PluginReport(ctx, actor, "example", "example", "sync"); !errors.Is(err, ErrUnauthorized) {
@@ -181,7 +183,7 @@ func TestPluginNotificationSubscriptionRequiresAllScopes(t *testing.T) {
 		}
 		id := fmt.Sprintf("key-%d", i)
 		key := APIKey{ID: id, UserID: actor.ID, Name: "Restricted", Scopes: scopes, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-		if err := db.CreateLocalAPIKey(ctx, actor.User, key, id); err != nil {
+		if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, id); err != nil {
 			t.Fatal(err)
 		}
 		restricted, err := db.ResolveAPIKey(ctx, id, time.Now().Unix())

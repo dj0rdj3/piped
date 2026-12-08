@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"piped/internal/access"
 	"strings"
 	"testing"
 
@@ -95,7 +96,7 @@ func TestDraftConnectionUsesOnlyCurrentValuesAndPreservesSavedState(t *testing.T
 	if err := m.TestConnection(ctx, actor, "fixture", 1, changes); !errors.Is(err, store.ErrPluginSecretsChanged) {
 		t.Fatal("stale test used changed saved fields", err)
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.TestConnection(ctx, actor, "fixture", 2, changes); !errors.Is(err, store.ErrUnauthorized) || requests != 2 {
@@ -136,7 +137,7 @@ func TestDraftConnectionRejectsInvalidOrUnavailableInputs(t *testing.T) {
 		t.Fatal("negative version accepted")
 	}
 	scheduled := actor
-	scheduled.SchedulePlugin = "fixture"
+	scheduled.Identity = access.ScheduleIdentity{Configuration: "fixture"}
 	// The ordinary authorizer must reject an invented scheduled actor.
 	if err := m.TestConnection(ctx, scheduled, "fixture", 0, nil); err == nil {
 		t.Fatal("invented schedule accepted")
@@ -145,7 +146,7 @@ func TestDraftConnectionRejectsInvalidOrUnavailableInputs(t *testing.T) {
 	if err := m.TestConnection(ctx, actor, "fixture", 0, nil); err == nil {
 		t.Fatal("undeclared test accepted")
 	}
-	if _, err := m.invoke(ctx, actor, "fixture", "echo", json.RawMessage(`{}`), map[string][]byte{}); !errors.Is(err, store.ErrForbidden) {
+	if _, err := m.invoke(ctx, actor, "fixture", "echo", json.RawMessage(`{}`), &store.PluginConnectionSnapshot{Secrets: map[string][]byte{}}); !errors.Is(err, store.ErrForbidden) {
 		t.Fatal("drafts attached to ordinary action", err)
 	}
 	m.entries[0].Manifest.ConnectionTest = "loop"

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"piped/tests/testidentity"
 	"sync"
 	"testing"
 	"time"
@@ -94,7 +95,7 @@ func TestControlsRecheckAuthorityAfterWaiting(t *testing.T) {
 				want := context.Canceled
 				switch invalidation {
 				case "session-revoked":
-					if err := f.db.DeleteSession(context.Background(), f.actor.SessionHash); err != nil {
+					if err := f.db.DeleteSession(context.Background(), f.actor.SessionHash()); err != nil {
 						close(pause.resume)
 						t.Fatal(err)
 					}
@@ -131,7 +132,7 @@ func TestControlsDoNotTrustCachedScopesOrFallBackToBrowserAuthority(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.CreateLocalAPIKey(ctx, f.actor.User, key, auth.TokenHash(token)); err != nil {
+	if err := f.db.CreateLocalAPIKey(ctx, testidentity.Account(t, f.db, f.actor.User), key, auth.TokenHash(token)); err != nil {
 		t.Fatal(err)
 	}
 	actor, err := f.db.ResolveAPIKey(ctx, auth.TokenHash(token), time.Now().Unix())
@@ -139,7 +140,10 @@ func TestControlsDoNotTrustCachedScopesOrFallBackToBrowserAuthority(t *testing.T
 		t.Fatal(err)
 	}
 	actor.Scopes = []string{store.ScopeRunsRead, store.ScopeRunsWrite, store.ScopeHostsWrite}
-	actor.SessionHash = f.actor.SessionHash
+	// A bearer identity cannot also carry a browser session.
+	if actor.SessionHash() != "" {
+		t.Fatal("bearer identity exposed session authority")
+	}
 	commands := []func() error{
 		func() error { return f.engine.Cancel(ctx, actor, HostRequest{RunID: run.ID, HostID: f.hosts[0].ID}) },
 		func() error {

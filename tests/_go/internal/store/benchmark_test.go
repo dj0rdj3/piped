@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"path/filepath"
+	"piped/internal/access"
 	"testing"
 	"time"
 )
@@ -25,7 +26,7 @@ func benchmarkRun(b *testing.B) (*Store, Actor) {
 	if err := s.CreateSession(ctx, user, "session", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		b.Fatal(err)
 	}
-	actor := Actor{User: user, SessionHash: "session"}
+	actor := access.Authenticated(user, access.SessionIdentity{Hash: "session"})
 	if _, err := s.SaveHost(ctx, actor, Host{ID: "host", Name: "Host", Address: "localhost", Port: 22, Username: "user"}, []byte("encrypted"), nil, true); err != nil {
 		b.Fatal(err)
 	}

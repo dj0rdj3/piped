@@ -35,6 +35,6 @@ type Handler struct {
 	terminalTotal  int
 }
 
-func New(db *store.Store, engine *execution.Engine, origin string, allow func(string, time.Time) bool) *Handler {
+func New(db terminalStore, engine *execution.Engine, origin string, allow func(string, time.Time) bool) *Handler {
 	return &Handler{store: db, executions: engine, origin: origin, allow: allow}
 }

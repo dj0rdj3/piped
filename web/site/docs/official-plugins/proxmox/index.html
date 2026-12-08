@@ -56,11 +56,23 @@
     />
     <meta
       property="og:image"
-      content="https://dj0rdj3.github.io/piped/social.jpg"
+      content="https://dj0rdj3.github.io/piped/github-social-preview.jpg"
+    />
+    <meta
+      property="og:image:type"
+      content="image/jpeg"
+    />
+    <meta
+      property="og:image:width"
+      content="1280"
+    />
+    <meta
+      property="og:image:height"
+      content="640"
     />
     <meta
       property="og:image:alt"
-      content="Piped's Jobs page with SSH jobs, host targets, and schedules"
+      content="Piped SSH job runner with cron schedules, live terminals, encrypted secrets, plugins and API"
     />
     <meta
       name="twitter:card"
@@ -76,7 +88,11 @@
     />
     <meta
       name="twitter:image"
-      content="https://dj0rdj3.github.io/piped/social.jpg"
+      content="https://dj0rdj3.github.io/piped/github-social-preview.jpg"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="Piped SSH job runner with cron schedules, live terminals, encrypted secrets, plugins and API"
     />
     <link
       rel="icon"
@@ -478,9 +494,16 @@
             connection values stay encrypted and write-only.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            HTTPS is required, but certificate and hostname verification are disabled. Self-signed
-            certificates work without installing a CA. Use a trusted network: an impersonated
-            endpoint could receive the API token.
+            HTTPS and certificate verification are enabled by default. For a self-signed endpoint,
+            explicitly clear <strong>Verify server certificate</strong> for this connection. Local
+            DNS or a CA is optional. HTTPS remains encrypted, but the server's identity is not
+            verified and an impersonated endpoint could receive the API token. Alternatively,
+            configure
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_PLUGIN_CA_FILE</code
+            >
+            with a trusted PEM CA and keep verification enabled. Existing configured connections
+            retain their approved policy.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             Sync automatically, Sync interval in minutes, and Notify on sync failure are shared

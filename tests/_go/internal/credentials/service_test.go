@@ -17,6 +17,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"piped/internal/access"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +47,7 @@ func fixture(t *testing.T) (*Service, store.Actor, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, store.Actor{User: u, SessionHash: "session"}, path
+	return s, access.Authenticated(u, access.SessionIdentity{Hash: "session"}), path
 }
 
 func encodedKey(t *testing.T, raw any, passphrase string) string {
@@ -305,7 +306,7 @@ func TestBusyAndRevokedSession(t *testing.T) {
 	if _, err := s.Create(ctx, actor, input); !errors.Is(err, context.Canceled) {
 		t.Fatal("canceled work accepted")
 	}
-	if err := s.store.DeleteSession(context.Background(), actor.SessionHash); err != nil {
+	if err := s.store.(*store.Store).DeleteSession(context.Background(), actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Create(context.Background(), actor, input); !errors.Is(err, store.ErrUnauthorized) {

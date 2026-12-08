@@ -151,13 +151,15 @@ func TestOfficialUpdateAndRollbackPreserveConfigurationsSecretsStorageAndSchedul
 			t.Fatal("schedule edit lost approval", phase, err)
 		}
 		claimed, err := db.ClaimPluginSchedule(ctx, created.ConfigurationID, original, time.Unix(schedule.NextRun, 0))
-		if err != nil || claimed.SchedulePlugin != created.ConfigurationID {
+		if err != nil || claimed.Schedule().Configuration != created.ConfigurationID {
 			t.Fatal("schedule approval lost", phase, claimed, err)
 		}
 		if result, err := restarted.Invoke(ctx, claimed, created.ConfigurationID, "echo", json.RawMessage(`{"scheduled":true}`)); err != nil || string(result.Data["input"]) != `{"scheduled":true}` {
 			t.Fatal("scheduled action did not survive", phase, result, err)
 		}
-		claimed.ScheduleHash = strings.Repeat("0", 64)
+		identity := claimed.Schedule()
+		identity.Approval = strings.Repeat("0", 64)
+		claimed.Identity = identity
 		if _, err := restarted.Invoke(ctx, claimed, created.ConfigurationID, "echo", json.RawMessage(`{}`)); err == nil {
 			t.Fatal("unrelated schedule approval was accepted")
 		}

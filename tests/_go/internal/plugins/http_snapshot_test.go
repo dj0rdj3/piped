@@ -83,7 +83,7 @@ func TestBrokerRequiresSavedSnapshotStorageAndFreshAuthority(t *testing.T) {
 	// Even if an outer authorization check just succeeded, the snapshot must
 	// reject a session revoked before its transaction.
 	m.config.Authorize = func(context.Context, store.Actor, string) error { return nil }
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.httpRequest(ctx, call, input); !errors.Is(err, store.ErrUnauthorized) {

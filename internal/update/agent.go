@@ -55,16 +55,20 @@ type deployment interface {
 }
 
 type Agent struct {
-	mu         sync.Mutex
-	status     Status
-	checker    *Checker
-	deployment deployment
-	directory  string
-	download   *http.Client
-	busy       bool
-	closing    bool
-	generation uint64
-	wg         sync.WaitGroup
+	synchronize  func(context.Context) error
+	ready        func(context.Context) error
+	waiting      bool
+	waitingNonce string
+	mu           sync.Mutex
+	status       Status
+	checker      *Checker
+	deployment   deployment
+	directory    string
+	download     *http.Client
+	busy         bool
+	closing      bool
+	generation   uint64
+	wg           sync.WaitGroup
 }
 
 func newAgent(target deployment, directory string) *Agent {
@@ -85,7 +89,7 @@ func (a *Agent) progress(phase, message string) {
 
 func (a *Agent) check(ctx context.Context) error {
 	a.mu.Lock()
-	busy := a.busy
+	busy := a.busy || a.waiting
 	generation := a.generation
 	a.mu.Unlock()
 	if busy {
@@ -114,7 +118,7 @@ func (a *Agent) check(ctx context.Context) error {
 func (a *Agent) start(ctx context.Context, version string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.closing || ctx.Err() != nil || a.busy || version == "" || version != a.status.Available.Version {
+	if a.closing || ctx.Err() != nil || a.busy || a.waiting || version == "" || version != a.status.Available.Version {
 		return false
 	}
 	a.busy = true
@@ -168,6 +172,16 @@ func (a *Agent) apply(ctx context.Context, release Release) {
 		a.progress("checking", "Waiting for the updated server to become ready.")
 		err = a.deployment.Healthy(ctx, release.Version)
 	}
+	if errors.Is(err, errHandoff) {
+		a.mu.Lock()
+		a.closing, a.waiting = true, true
+		if transfer, ok := a.deployment.(interface{ handoffNonce() string }); ok {
+			a.waitingNonce = transfer.handoffNonce()
+		}
+		a.status.Phase, a.status.Message = "checking", "Updating the updater companion."
+		a.mu.Unlock()
+		return
+	}
 	if err != nil {
 		slog.Error("updated server failed", "error", err)
 		a.progress("rolling_back", "The updated server did not become ready. Restoring the previous version.")
@@ -195,7 +209,22 @@ func socketPath(directory string) string { return filepath.Join(directory, ".pip
 
 func (a *Agent) handler(ctx context.Context) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
+		if a.ready != nil {
+			if err := a.ready(r.Context()); err != nil {
+				http.Error(w, "Updater is not ready.", http.StatusServiceUnavailable)
+				return
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"version": Version})
+	})
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
+		if a.synchronize != nil {
+			if err := a.synchronize(r.Context()); err != nil {
+				http.Error(w, "Update recovery is pending.", http.StatusServiceUnavailable)
+				return
+			}
+		}
 		if err := a.check(r.Context()); err != nil {
 			http.Error(w, "Release check unavailable.", http.StatusServiceUnavailable)
 			return

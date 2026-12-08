@@ -6,15 +6,18 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"piped/internal/pagination"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"piped/internal/access"
 	"piped/internal/cron"
+	jobmodel "piped/internal/jobs/model"
+	notificationmodel "piped/internal/notifications/model"
 	"piped/internal/problem"
 	"piped/internal/secrets"
-	"piped/internal/store"
 )
 
 const MaxScriptBytes = 64 * 1024
@@ -30,11 +33,11 @@ func (*InputError) Kind() problem.Kind { return problem.Invalid }
 func invalid(message string) error { return &InputError{Message: message} }
 
 type Service struct {
-	store *store.Store
+	store Repository
 	vault *secrets.Vault
 }
 
-func New(ctx context.Context, db *store.Store, vault *secrets.Vault) (*Service, error) {
+func New(ctx context.Context, db Repository, vault *secrets.Vault) (*Service, error) {
 	if vault == nil {
 		return nil, errors.New("job secret encryption is required")
 	}
@@ -45,19 +48,19 @@ func New(ctx context.Context, db *store.Store, vault *secrets.Vault) (*Service, 
 }
 
 type Input struct {
-	NotificationTargetIDs []string           `json:"notification_target_ids,omitempty"`
-	CopyFrom              *store.JobCopy     `json:"copy_from,omitempty"`
-	Schedule              *store.JobSchedule `json:"schedule,omitempty"`
-	Secrets               []SecretInput      `json:"secrets,omitempty"`
-	Name                  string             `json:"name"`
-	Script                string             `json:"script"`
-	HostIDs               []string           `json:"host_ids"`
-	HostTags              []string           `json:"host_tags"`
-	ExcludedHostIDs       []string           `json:"excluded_host_ids"`
-	ExecutionMode         string             `json:"execution_mode"`
-	RunAsSudo             bool               `json:"run_as_sudo"`
-	StopOnFailure         bool               `json:"stop_on_failure"`
-	Version               int64              `json:"version"`
+	NotificationTargetIDs []string              `json:"notification_target_ids,omitempty"`
+	CopyFrom              *jobmodel.JobCopy     `json:"copy_from,omitempty"`
+	Schedule              *jobmodel.JobSchedule `json:"schedule,omitempty"`
+	Secrets               []SecretInput         `json:"secrets,omitempty"`
+	Name                  string                `json:"name"`
+	Script                string                `json:"script"`
+	HostIDs               []string              `json:"host_ids"`
+	HostTags              []string              `json:"host_tags"`
+	ExcludedHostIDs       []string              `json:"excluded_host_ids"`
+	ExecutionMode         string                `json:"execution_mode"`
+	RunAsSudo             bool                  `json:"run_as_sudo"`
+	StopOnFailure         bool                  `json:"stop_on_failure"`
+	Version               int64                 `json:"version"`
 }
 
 func validID(id string) bool {
@@ -65,8 +68,8 @@ func validID(id string) bool {
 	return err == nil && len(decoded) == 16 && id == strings.ToLower(id)
 }
 
-func validate(input Input, allowEmpty bool) (store.Job, error) {
-	job := store.Job{
+func validate(input Input, allowEmpty bool) (jobmodel.Job, error) {
+	job := jobmodel.Job{
 		NotificationTargetIDs: input.NotificationTargetIDs,
 		Name:                  strings.TrimSpace(input.Name),
 		Script:                input.Script,
@@ -85,7 +88,7 @@ func validate(input Input, allowEmpty bool) (store.Job, error) {
 	if job.ExecutionMode != "sequential" && job.ExecutionMode != "parallel" {
 		return job, invalid("execution mode must be sequential or parallel")
 	}
-	if (!allowEmpty && len(input.HostIDs)+len(input.HostTags) == 0) || len(input.HostIDs)+len(input.HostTags) > store.MaxJobHosts {
+	if (!allowEmpty && len(input.HostIDs)+len(input.HostTags) == 0) || len(input.HostIDs)+len(input.HostTags) > jobmodel.MaxJobHosts {
 		return job, invalid("select between 1 and 1000 individual hosts or tags")
 	}
 	job.HostIDs = append([]string{}, input.HostIDs...)
@@ -106,7 +109,7 @@ func validate(input Input, allowEmpty bool) (store.Job, error) {
 		}
 		seen[id] = true
 	}
-	if len(input.ExcludedHostIDs) > store.MaxJobHosts {
+	if len(input.ExcludedHostIDs) > jobmodel.MaxJobHosts {
 		return job, invalid("exclude at most 1000 hosts")
 	}
 	job.ExcludedHostIDs = append([]string{}, input.ExcludedHostIDs...)
@@ -117,7 +120,7 @@ func validate(input Input, allowEmpty bool) (store.Job, error) {
 		seen[id] = true
 	}
 	slices.Sort(job.ExcludedHostIDs)
-	if len(job.NotificationTargetIDs) > store.MaxJobNotificationTargets {
+	if len(job.NotificationTargetIDs) > notificationmodel.MaxJobNotificationTargets {
 		return job, invalid("select at most 64 notification targets")
 	}
 	seenTargets := map[string]bool{}
@@ -145,31 +148,31 @@ func validate(input Input, allowEmpty bool) (store.Job, error) {
 	return job, nil
 }
 
-func (s *Service) Save(ctx context.Context, actor store.Actor, id string, input Input) (store.Job, error) {
+func (s *Service) Save(ctx context.Context, actor access.Actor, id string, input Input) (jobmodel.Job, error) {
 	if err := validateSecrets(input.Secrets); err != nil {
-		return store.Job{}, err
+		return jobmodel.Job{}, err
 	}
 	job, err := validate(input, id != "")
 	if err != nil {
-		return store.Job{}, err
+		return jobmodel.Job{}, err
 	}
 	create := id == ""
 	if input.CopyFrom != nil && (!create || !validID(input.CopyFrom.ID) || input.CopyFrom.Version < 1) {
-		return store.Job{}, invalid("copy_from requires a valid source job ID and current version when creating a job")
+		return jobmodel.Job{}, invalid("copy_from requires a valid source job ID and current version when creating a job")
 	}
 	if create {
 		if input.Version != 0 {
-			return store.Job{}, invalid("new jobs must not specify a version")
+			return jobmodel.Job{}, invalid("new jobs must not specify a version")
 		}
 		bytes := make([]byte, 16)
 		_, _ = rand.Read(bytes)
 		id = hex.EncodeToString(bytes)
 	} else if !validID(id) || input.Version < 1 {
-		return store.Job{}, invalid("provide a valid job ID and current version")
+		return jobmodel.Job{}, invalid("provide a valid job ID and current version")
 	}
 	job.ID = id
 	if input.CopyFrom != nil {
-		return s.store.CopyJob(ctx, actor, job, s.encryptSecrets(id, input.Secrets), *input.CopyFrom, func(values []store.JobSecret) ([]store.JobSecret, error) {
+		return s.store.CopyJob(ctx, actor, job, s.encryptSecrets(id, input.Secrets), *input.CopyFrom, func(values []jobmodel.JobSecret) ([]jobmodel.JobSecret, error) {
 			for index := range values {
 				secret := &values[index]
 				plain, err := s.vault.Open("job:"+input.CopyFrom.ID+":env:"+secret.Name, secret.Ciphertext)
@@ -185,13 +188,18 @@ func (s *Service) Save(ctx context.Context, actor store.Actor, id string, input 
 	return s.store.SaveJob(ctx, actor, job, s.encryptSecrets(id, input.Secrets), create)
 }
 
-func (s *Service) List(ctx context.Context, actor store.Actor) ([]store.Job, error) {
+func (s *Service) List(ctx context.Context, actor access.Actor) ([]jobmodel.Job, error) {
 	return s.store.Jobs(ctx, actor)
 }
 
-func (s *Service) Delete(ctx context.Context, actor store.Actor, id string, version int64) error {
+func (s *Service) Delete(ctx context.Context, actor access.Actor, id string, version int64) error {
 	if !validID(id) || version < 1 {
 		return invalid("provide a valid job ID and current version")
 	}
 	return s.store.DeleteJob(ctx, actor, id, version)
+}
+
+// Page returns authorized public metadata with the shared pagination contract.
+func (s *Service) Page(ctx context.Context, actor access.Actor, request pagination.ListRequest) (pagination.Page[jobmodel.Job], error) {
+	return s.store.JobsPage(ctx, actor, request)
 }

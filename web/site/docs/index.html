@@ -56,11 +56,23 @@
     />
     <meta
       property="og:image"
-      content="https://dj0rdj3.github.io/piped/social.jpg"
+      content="https://dj0rdj3.github.io/piped/github-social-preview.jpg"
+    />
+    <meta
+      property="og:image:type"
+      content="image/jpeg"
+    />
+    <meta
+      property="og:image:width"
+      content="1280"
+    />
+    <meta
+      property="og:image:height"
+      content="640"
     />
     <meta
       property="og:image:alt"
-      content="Piped's Jobs page with SSH jobs, host targets, and schedules"
+      content="Piped SSH job runner with cron schedules, live terminals, encrypted secrets, plugins and API"
     />
     <meta
       name="twitter:card"
@@ -76,7 +88,11 @@
     />
     <meta
       name="twitter:image"
-      content="https://dj0rdj3.github.io/piped/social.jpg"
+      content="https://dj0rdj3.github.io/piped/github-social-preview.jpg"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="Piped SSH job runner with cron schedules, live terminals, encrypted secrets, plugins and API"
     />
     <link
       rel="icon"
@@ -426,7 +442,7 @@
                 class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
                 tabindex="0"
                 aria-label="bash example"
-              ><code id="download">sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta6/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"</code></pre>
+              ><code id="download">sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta7/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"</code></pre>
             </div>
             <p class="my-4 text-base leading-8 text-muted">
               Piped keeps its configuration and database in
@@ -465,7 +481,7 @@
                 class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
                 tabindex="0"
                 aria-label="bash example"
-              ><code id="initialize-command">curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta6/SHA256SUMS |
+              ><code id="initialize-command">curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta7/SHA256SUMS |
   sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
   sha256sum -c - &amp;&amp;
 sudo chmod 755 /usr/local/bin/piped &amp;&amp;
@@ -649,9 +665,14 @@ sudo systemctl enable --now piped</code></pre>
         >
           <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Docker</h2>
           <p class="my-4 text-base leading-8 text-muted">
-            You need a Linux machine (x86_64 or ARM64) with Docker Engine and SSH access to the
-            servers you want to manage. Create the data directory and generate the configuration.
-            The beta image follows the latest beta release. Skip
+            You need a Linux machine (x86_64 or ARM64) with Docker Engine, the
+            <a
+              href="https://docs.docker.com/compose/install/"
+              class="text-accent underline underline-offset-4 hover:text-white"
+              >Compose plugin</a
+            >, and SSH access to the servers you want to manage. Create a separate deployment
+            directory and prepare the private data directory. The beta image follows the latest beta
+            release. Skip
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >keygen</code
             >
@@ -661,6 +682,122 @@ sudo systemctl enable --now piped</code></pre>
             >
             for an existing installation.
           </p>
+          <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+            <div
+              class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+            >
+              <span>bash</span>
+              <button
+                hidden=""
+                data-copy="docker-prepare"
+                type="button"
+                aria-live="polite"
+                class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+              >
+                Copy
+              </button>
+            </div>
+            <pre
+              class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+              tabindex="0"
+              aria-label="bash example"
+            ><code id="docker-prepare">mkdir -p ~/piped-compose
+cd ~/piped-compose
+export PIPED_UID="$(id -u)" PIPED_GID="$(id -g)"
+export PIPED_DOCKER_GID="$(stat -c %g "${PIPED_DOCKER_SOCKET:-/var/run/docker.sock}")"
+mkdir -m 700 -p .piped-updater-state
+sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /var/lib/piped</code></pre>
+          </div>
+          <p class="my-4 text-base leading-8 text-muted">
+            Save this as
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >compose.yaml</code
+            >
+            in the deployment directory:
+          </p>
+          <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
+            <div
+              class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
+            >
+              <span>yaml</span>
+              <button
+                hidden=""
+                data-copy="docker-compose"
+                type="button"
+                aria-live="polite"
+                class="rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+              >
+                Copy
+              </button>
+            </div>
+            <pre
+              class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
+              tabindex="0"
+              aria-label="yaml example"
+            ><code id="docker-compose">services:
+  piped:
+    image: ${PIPED_IMAGE:-ghcr.io/dj0rdj3/piped:beta}
+    container_name: piped
+    user: '${PIPED_UID:?Set PIPED_UID}:${PIPED_GID:?Set PIPED_GID}'
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/piped', 'healthcheck']
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 3
+    labels:
+      io.piped.compose.updates: 'true'
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - /var/lib/piped:/var/lib/piped
+      - /etc/localtime:/etc/localtime:ro
+    logging:
+      driver: local
+      options:
+        max-size: '10m'
+        max-file: '3'
+  piped-updater:
+    container_name: piped-updater
+    image: ${PIPED_IMAGE:-ghcr.io/dj0rdj3/piped:beta}
+    user: '${PIPED_UID:?Set PIPED_UID}:${PIPED_GID:?Set PIPED_GID}'
+    restart: unless-stopped
+    stop_grace_period: 2m
+    depends_on:
+      - piped
+    command:
+      - updater
+      - --container
+      - piped
+      - --updater-container
+      - piped-updater
+      - --compose-directory
+      - '${PWD:?Run Compose from the deployment directory}'
+      - --state-directory
+      - '${PWD:?Run Compose from the deployment directory}/.piped-updater-state'
+    group_add:
+      - '${PIPED_DOCKER_GID:?Set PIPED_DOCKER_GID}'
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      disable: true
+    volumes:
+      - /var/lib/piped:/var/lib/piped
+      - '${PIPED_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock'
+      - '${PWD:?Run Compose from the deployment directory}:${PWD:?Run Compose from the deployment directory}'
+    logging:
+      driver: local
+      options:
+        max-size: '10m'
+        max-file: '3'</code></pre>
+          </div>
           <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
             <div
               class="flex min-h-11 items-center justify-between gap-4 border-b border-border px-5 text-sm text-muted"
@@ -680,12 +817,8 @@ sudo systemctl enable --now piped</code></pre>
               class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
               tabindex="0"
               aria-label="bash example"
-            ><code id="docker-init">piped_image=ghcr.io/dj0rdj3/piped:beta
-docker pull "$piped_image"
-sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /var/lib/piped
-docker run --rm --user "$(id -u):$(id -g)" \
-  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
-  "$piped_image" keygen</code></pre>
+            ><code id="docker-init">docker compose pull piped
+docker compose run --rm --no-deps piped keygen</code></pre>
           </div>
           <p class="my-4 text-base leading-8 text-muted">
             Set your HTTPS address in
@@ -745,22 +878,18 @@ PIPED_TRUSTED_PROXIES=</code></pre>
               class="overflow-x-auto p-5 font-mono text-sm leading-7 text-[#d5dfc7]"
               tabindex="0"
               aria-label="bash example"
-            ><code id="docker-run">docker run --rm -it --user "$(id -u):$(id -g)" \
-  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
-  "$piped_image" register
-
-docker run -d --name piped --restart unless-stopped \
-  --user "$(id -u):$(id -g)" \
-  --cap-drop ALL --security-opt no-new-privileges=true \
-  --mount type=bind,src="/var/lib/piped",dst=/var/lib/piped \
-  --mount type=bind,src=/etc/localtime,dst=/etc/localtime,readonly \
-  -p 127.0.0.1:8080:8080 "$piped_image"</code></pre>
+            ><code id="docker-run">docker compose run --rm --no-deps piped register
+docker compose up -d</code></pre>
           </div>
           <p class="my-4 text-base leading-8 text-muted">
             Open your HTTPS address after starting the container. Configuration is read from
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >/var/lib/piped/.env</code
-            >. To mount a different file, select it with
+            >. To mount a different file, add its path under the service's
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >environment</code
+            >
+            mapping as
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >PIPED_ENV_FILE</code
             >. The
@@ -768,6 +897,50 @@ docker run -d --name piped --restart unless-stopped \
               >/etc/localtime</code
             >
             mount uses the host timezone for cron; otherwise the image uses UTC.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Run Compose from this deployment directory. Export
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_UID</code
+            >
+            and
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_GID</code
+            >
+            and
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_DOCKER_GID</code
+            >
+            again in a new shell, or save only those IDs in Compose's
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >.env</code
+            >
+            next to
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >compose.yaml</code
+            >. Keep Piped's private configuration at
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >/var/lib/piped/.env</code
+            >
+            separate; do not use it as Compose's
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >env_file</code
+            >. Use
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >docker compose logs -f piped</code
+            >
+            for logs and
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >docker compose stop piped</code
+            >
+            to stop. The Compose file keeps the host port on loopback and rotates logs in three 10
+            MB files. Only the companion mounts the Docker socket and project directory. Keep its
+            private recovery directory outside application mounts. For rootless Docker, select its
+            socket with
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_DOCKER_SOCKET</code
+            >
+            before computing its group.
           </p>
         </section>
         <section
@@ -858,7 +1031,7 @@ PIPED_TRUSTED_PROXIES=</code></pre>
               >
               inside the container and publish only
               <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
-                >-p 127.0.0.1:8080:8080</code
+                >127.0.0.1:8080:8080</code
               >. Leave trusted proxies empty unless you need forwarded client IPs for rate limiting.
               For a host binary, trust only
               <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
@@ -870,7 +1043,7 @@ PIPED_TRUSTED_PROXIES=</code></pre>
               >
               for the system service or
               <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
-                >docker restart piped</code
+                >docker compose restart piped</code
               >
               for Docker.
             </p>
@@ -1144,24 +1317,72 @@ curl --fail --cacert /etc/ssl/certs/piped.crt https://piped.example.com/api/heal
         >
           <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Backups and restores</h2>
           <p class="my-4 text-base leading-8 text-muted">
-            Back up the database and its matching
+            Stop Piped, then run
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
-              >.env</code
+              >piped export /secure/installation.piped-backup</code
             >
-            encryption key. Keep the key backup separately secured. If plugin file storage is
-            enabled, back up that directory as well. Encrypted values cannot be recovered without
-            the key.
+            as the service account. Select its private configuration with
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_ENV_FILE</code
+            >. The terminal hides and confirms a separate recovery passphrase. The encrypted archive
+            includes the database, effective configuration and encryption key (including environment
+            values), plugin packages, plugin storage, and retained official plugin snapshots. Keep
+            the archive and its passphrase safely; both are required for recovery.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            For SQLite, stop Piped and make sure no process is using the database. Then copy the
-            data directory, including any remaining WAL files. Do not copy only the main database
-            file while Piped is running. For other databases, use the vendor's consistent backup or
-            snapshot procedure.
+            Restore with
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >piped restore /secure/installation.piped-backup</code
+            >, selecting a new, absent or empty installation directory through
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_ENV_FILE</code
+            >. The terminal asks for the passphrase and destination database. SQLite is the default;
+            other databases require a new DSN for an empty database, with input hidden. The archived
+            DSN is never reused. Existing installations are never overwritten.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            Restore the database, its matching configuration and key, and the matching application
-            version. Check ownership and file permissions, then verify login and a simple SSH job.
-            Never generate a new encryption key over restored data.
+            The service account must be able to write the destination's parent directory. For Docker
+            data mounts, choose a child such as
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >/var/lib/piped/restored</code
+            >
+            and retain
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_ENV_FILE=/var/lib/piped/restored/.env</code
+            >
+            when starting containers. This keeps publication atomic inside the writable mount.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            On a bare installation,
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >piped --restore /secure/installation.piped-backup</code
+            >
+            restores and starts Piped. Browser sessions and development keys are revoked; personal
+            keys and public record IDs are retained. Check login, plugin files and a simple SSH job
+            before switching the service. Allow disk space for staging and the restored data. Keep
+            any interrupted restore journal and restart with the published configuration to finish
+            recovery.
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >piped database-version</code
+            >
+            inspects migration history without changing the database. Before starting a restored
+            service, align environment overrides with its selected database, key and relocated
+            paths. Bare and pending restores refuse conflicting settings before connecting.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            For automation, use
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >--passphrase-stdin</code
+            >
+            and, when restoring,
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >--target-config /private/destination.env</code
+            >
+            with private destination database settings. Never put passphrases or DSNs in command
+            arguments. Vendor backups are also supported: stop Piped before copying SQLite files,
+            including any remaining WAL files, or use a server database's consistent backup
+            procedure. Preserve the matching key and plugin files. Never generate a new encryption
+            key over restored data.
           </p>
         </section>
         <section
@@ -1173,17 +1394,18 @@ curl --fail --cacert /etc/ssl/certs/piped.crt https://piped.example.com/api/heal
           </h2>
           <p class="mt-5 text-sm leading-7 text-muted">
             Release builds show <strong class="text-[#eef1e9]">Update available</strong> above the
-            navigation links. The update includes already installed official plugins. Open it to
-            install an official release and follow verification, restart, and readiness. Restarting
-            interrupts running jobs. Stable installations stay on stable releases; beta
-            installations can advance to newer prereleases or stable releases. Source builds do not
-            replace themselves.
+            navigation links. The integrated update includes already installed official plugins.
+            Native and supported Docker installations can open it to install an official release and
+            follow verification, restart, and readiness. Restarting interrupts running jobs. Stable
+            installations stay on stable releases; beta installations can advance to newer
+            prereleases or stable releases. Source builds do not replace themselves.
           </p>
           <p class="mt-4 text-sm leading-7 text-muted">
             Native updates use the existing executable's integrated supervisor and require a
-            dedicated executable directory writable by the service account. Docker updates use
-            updater mode from the same image in a companion container; only that mode receives the
-            Docker socket. The application retains its non-root isolation. Follow the
+            dedicated executable directory writable by the service account. Standalone Docker
+            containers not managed by Compose can use updater mode from the same image in a
+            companion container; only that mode receives the Docker socket. The application retains
+            its non-root isolation. Follow the
             <a
               href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md#integrated-updates"
               class="text-accent underline underline-offset-4 hover:text-white"
@@ -1191,11 +1413,45 @@ curl --fail --cacert /etc/ssl/certs/piped.crt https://piped.example.com/api/heal
             >.
           </p>
           <p class="mt-4 text-sm leading-7 text-muted">
-            Downloads are verified before downtime, and a replacement that fails readiness is rolled
-            back. The previous native binary remains available through recovery, including a
-            repeated interruption. Configuration, keys, data, and container settings are preserved.
-            Releases that change the database schema require a verified backup and a manual upgrade
-            because restoring only an executable cannot undo a migration.
+            The Compose installation also supports UI updates. Its companion alone receives the
+            Docker socket and project mount; the application retains its non-root isolation. The
+            updater writes a private, generated
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >compose.override.yaml</code
+            >
+            with verified immutable image digests for both services, while leaving your base
+            manifest and interpolation file unchanged. Recovery restores both previous containers
+            and image pins together. Keep the generated override and private recovery directory with
+            the deployment. Subsequent UI updates replace the same managed override, without
+            accumulating manifests. Failed updates restore the immediately previous pins. Existing
+            custom overrides are refused rather than overwritten. The app's healthcheck verifies
+            readiness and the running version. The companion can start while the app is unhealthy so
+            it can recover interrupted updates. A temporary worker from the trusted installed image
+            replaces the companion too, retaining both previous containers until both replacements
+            are ready. The worker removes itself after completion. The entire update finishes from
+            the UI; no subsequent Compose command is needed. Keep fixed published host ports as in
+            the example; automatically allocated ports are refused before downtime.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            Use normal Compose commands from the deployment directory so its automatic override is
+            included. Wait for a UI update to finish before editing manifests or running Compose
+            reconciliation. Later Compose operations use the selected image pins and will not revert
+            to the base tag. The
+            <a
+              href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md#integrated-updates"
+              class="text-accent underline underline-offset-4 hover:text-white"
+              >operations guide</a
+            >
+            covers rootless sockets, manual version changes and recovery.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            The integrated updater verifies downloads before downtime and rolls back a replacement
+            that fails readiness. The Compose image pin participates in the same recovery journal;
+            retain verified backups for manual recovery when needed. The previous native binary
+            remains available through recovery, including a repeated interruption. Configuration,
+            keys, data, and container settings are preserved. Releases that change the database
+            schema require a verified backup and a manual upgrade because restoring only an
+            executable cannot undo a migration.
           </p>
           <ul
             class="my-5 list-disc space-y-3 pl-5 text-base leading-8 text-muted marker:text-accent"

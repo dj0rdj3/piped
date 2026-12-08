@@ -1,20 +1,21 @@
-<script setup>
+<script setup lang="ts">
+import type { User, DialogSelection } from '../../lib/contracts.d.ts';
 import { ref } from 'vue';
 import { KeyRound, Plus, RefreshCw, Search, Trash2 } from '@lucide/vue';
 import UserDialog from './UserDialog.vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import PageHeading from '../../components/ui/PageHeading.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { useInfiniteTable } from '../../composables/useInfiniteTable.js';
+import { api } from '../../lib/api.ts';
+import { useInfiniteTable } from '../../composables/useInfiniteTable.ts';
 import TableLoadState from '../../components/ui/TableLoadState.vue';
-import { formatTimestamp } from '../../lib/date-time.js';
+import { formatTimestamp } from '../../lib/date-time.ts';
 
 const props = defineProps({ currentUser: { type: Object, required: true } });
 const emit = defineEmits(['signed-out', 'auth-error', 'open-navigation']);
 const query = ref('');
 const notice = ref('');
-const dialog = ref(null);
+const dialog = ref<DialogSelection<User, 'create' | 'password' | 'delete'> | null>(null);
 
 const {
   rows: users,
@@ -34,7 +35,7 @@ const {
   { filters: () => ({ q: query.value }) },
 );
 
-async function saved(message) {
+async function saved(message: string) {
   dialog.value = null;
   notice.value = message;
   await load();

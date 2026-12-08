@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { createTerminalViewport } from '../../../../src/features/executions/terminal-viewport.js';
+import { createTerminalViewport } from '../../../../src/features/executions/terminal-viewport.ts';
 
 function fixture() {
   const ticks = [];

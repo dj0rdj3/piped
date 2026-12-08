@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"piped/internal/access"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +33,8 @@ func TestMCPOptionalServicesAreAbsentAndRetainedToolsRecheckAuthority(t *testing
 	if err := db.CreateSession(ctx, user, "fixture-session", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	actor := store.Actor{User: user, SessionHash: "fixture-session", Scopes: []string{store.ScopeUsersRead, store.ScopeHostsRead, store.ScopeJobsRead, store.ScopeCredentialsRead, store.ScopeNotificationsRead, store.ScopeRunsRead}}
+	actor := access.Authenticated(user, access.SessionIdentity{Hash: "fixture-session"})
+	actor.Scopes = []string{store.ScopeUsersRead, store.ScopeHostsRead, store.ScopeJobsRead, store.ScopeCredentialsRead, store.ScopeNotificationsRead, store.ScopeRunsRead}
 	var logs bytes.Buffer
 	service := &server{config: Config{Auth: &auth.Service{Store: db}, Logger: slog.New(slog.NewTextHandler(&logs, nil))}}
 	transport, serverTransport := mcp.NewInMemoryTransports()

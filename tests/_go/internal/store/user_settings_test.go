@@ -45,7 +45,7 @@ func TestUserSettingsPersistenceAndOwnership(t *testing.T) {
 	if err != nil || stored.Settings != settings || stored.PasswordHash != user.PasswordHash {
 		t.Fatalf("settings were not persisted independently: %+v %v", stored.Settings, err)
 	}
-	session, err := s.Session(ctx, actor.SessionHash, time.Now().Unix())
+	session, err := s.Session(ctx, actor.SessionHash(), time.Now().Unix())
 	if err != nil || session.Settings != settings {
 		t.Fatalf("session did not load saved preferences: %+v %v", session.Settings, err)
 	}
@@ -69,11 +69,11 @@ func TestUserSettingsPersistenceAndOwnership(t *testing.T) {
 		t.Fatalf("invalid settings changed stored preferences: %+v %v", stored.Settings, err)
 	}
 	forged := actor
-	forged.User = other
+	forged.User = other.User
 	if err := s.SaveUserSettings(ctx, forged, settings); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("forged owner was authorized: %v", err)
 	}
-	if err := s.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := s.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SaveUserSettings(ctx, actor, settings); !errors.Is(err, ErrUnauthorized) {

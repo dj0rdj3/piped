@@ -78,7 +78,7 @@ printf '%s\n' "$*" >> "$PIPED_FAKE_GO_LOG"
 			if strings.Count(string(goCalls), packagePath) != 2 || !strings.Contains(string(goCalls), "-tags development") {
 				t.Fatal("both profiles were not checked")
 			}
-			if checked.DatabasePackages != databasePackages || databasePackages && !strings.Contains(string(goCalls), " ./internal/httpserver/... ") {
+			if checked.DatabasePackages != databasePackages || databasePackages && (!strings.Contains(string(goCalls), " ./internal/httpserver/... ") || !strings.Contains(string(goCalls), " ./internal/recovery ")) {
 				t.Fatal("database package selection was lost or misreported")
 			}
 			if checked.Tests != pattern || strings.Contains(string(goCalls), "-run ") != (pattern != "") {

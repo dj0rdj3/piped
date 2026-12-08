@@ -9,7 +9,7 @@ import (
 )
 
 func (s *Server) listHosts(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
-	return listResponse(w, r, actor, "hosts", s.auth.Store.HostsPage, nil)
+	return listResponse(w, r, actor, "hosts", s.config.Hosts.Page, nil)
 }
 
 func (s *Server) saveHost(w http.ResponseWriter, r *http.Request, actor store.Actor) error {

@@ -1,4 +1,4 @@
-import { useJobDraft } from '../../../../src/features/jobs/useJobDraft.js';
+import { useJobDraft } from '../../../../src/features/jobs/useJobDraft.ts';
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { mountModel, mountComponent, deferred, settle } from '../../../support/component.js';

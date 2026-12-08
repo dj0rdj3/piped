@@ -1,9 +1,9 @@
-<script setup>
+<script setup lang="ts">
 defineProps({
   variant: {
     type: String,
     default: 'notice',
-    validator: (value) => ['notice', 'error'].includes(value),
+    validator: (value) => ['notice', 'error'].includes(String(value)),
   },
 });
 </script>

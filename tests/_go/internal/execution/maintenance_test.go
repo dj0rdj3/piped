@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"piped/internal/access"
 	"testing"
 	"time"
 
@@ -95,7 +96,7 @@ func TestUnauthorizedManualStartDoesNotInterruptMaintenance(t *testing.T) {
 	f.engine.maintenanceCancel = cancel
 	f.engine.maintenanceMu.Unlock()
 	actor := f.actor
-	actor.SessionHash = "invalid-session"
+	actor.Identity = access.SessionIdentity{Hash: "invalid-session"}
 	if _, err := f.engine.Start(context.Background(), actor, StartRequest{JobID: f.job.ID, Version: f.job.Version, RequestID: "fixture-intent"}); !errors.Is(err, store.ErrUnauthorized) {
 		t.Fatal("invalid session admitted", err)
 	}

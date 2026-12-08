@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -204,7 +205,7 @@ func TestUserManagement(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.User.PasswordHash != "" {
+	if _, found := reflect.TypeOf(result.User).FieldByName("PasswordHash"); found {
 		t.Fatal("password hash returned")
 	}
 	expect(t, h.request("POST", "/api/users", create, cookie), 409)

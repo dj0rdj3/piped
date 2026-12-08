@@ -4,8 +4,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	jobmodel "piped/internal/jobs/model"
 	"piped/internal/secrets"
-	"piped/internal/store"
 )
 
 const MaxSecrets = 16
@@ -42,13 +42,13 @@ func validateSecrets(input []SecretInput) error {
 	return nil
 }
 
-func (s *Service) encryptSecrets(jobID string, input []SecretInput) []store.JobSecret {
+func (s *Service) encryptSecrets(jobID string, input []SecretInput) []jobmodel.JobSecret {
 	if input == nil {
 		return nil
 	}
-	encrypted := make([]store.JobSecret, 0, len(input))
+	encrypted := make([]jobmodel.JobSecret, 0, len(input))
 	for _, secret := range input {
-		item := store.JobSecret{Name: secret.Name}
+		item := jobmodel.JobSecret{Name: secret.Name}
 		if secret.Value != nil {
 			plain := []byte(*secret.Value)
 			item.Ciphertext = s.vault.Seal("job:"+jobID+":env:"+secret.Name, plain)

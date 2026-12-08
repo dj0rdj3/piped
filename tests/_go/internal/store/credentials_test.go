@@ -62,7 +62,7 @@ func TestCredentialTransactionsAndEncryptionBinding(t *testing.T) {
 	if err != nil || len(items) != 2 || items[1].Name != "Renamed" {
 		t.Fatalf("list: %+v %v", items, err)
 	}
-	if err := s.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := s.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.CreateCredential(ctx, actor, c, encrypted); !errors.Is(err, ErrUnauthorized) {

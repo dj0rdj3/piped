@@ -90,10 +90,10 @@ func (s *Store) CompressCompletedOutput(ctx context.Context) error {
 	var afterRun, afterHost string
 	for {
 		var runID, hostID string
-		err := s.db.QueryRowContext(ctx, `SELECT h.run_id, h.host_id FROM run_hosts h
-			WHERE h.finished_at > 0 AND (h.run_id > ? OR (h.run_id = ? AND h.host_id > ?))
-			AND EXISTS (SELECT 1 FROM run_output o WHERE o.run_id = h.run_id AND o.host_id = h.host_id)
-			ORDER BY h.run_id, h.host_id LIMIT 1`, afterRun, afterRun, afterHost).Scan(&runID, &hostID)
+		err := s.db.QueryRowContext(ctx, `SELECT o.run_id, o.host_id FROM run_output o
+ JOIN run_hosts h ON h.run_id = o.run_id AND h.host_id = o.host_id
+ WHERE h.finished_at > 0 AND (o.run_id > ? OR (o.run_id = ? AND o.host_id > ?))
+ GROUP BY o.run_id, o.host_id ORDER BY o.run_id, o.host_id LIMIT 1`, afterRun, afterRun, afterHost).Scan(&runID, &hostID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return firstError
 		}

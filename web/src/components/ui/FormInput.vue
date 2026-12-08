@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 defineOptions({ inheritAttrs: false });
 defineProps({ multiline: { type: Boolean, default: false } });
 const model = defineModel({ type: String, default: '' });

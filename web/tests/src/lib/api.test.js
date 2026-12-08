@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'vitest';
-import { api, ApiError } from '../../../src/lib/api.js';
+import { api, ApiError } from '../../../src/lib/api.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {

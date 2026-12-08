@@ -67,12 +67,17 @@ or secrets. The browser and keyed development APIs share this route under their
 respective prefixes. See [action reports](docs/PLUGINS.md#action-status-and-failure-notifications).
 
 `GET /api/v1/plugins/{plugin}/secrets` requires `plugins:read` and returns
-`{"version":0,"secret_names":[]}`. `PUT` requires `plugins:write` and accepts
+`{"version":0,"secret_names":[],"verify_certificates":{}}`. `PUT` requires `plugins:write` and accepts
 `{"version":0,"secrets":[{"name":"api-token","value":"NEW_VALUE"}]}`. Omitted names
 or values preserve existing values. `{"name":"api-token","remove":true}` removes
 a value; it cannot also include `value`. Only declared slots accept new values;
 retired slots may be removed. Duplicate names and invalid values are rejected.
-Stale versions return 409. Responses contain metadata only, never secret values.
+The optional `verify_certificates` object maps declared connection IDs to booleans.
+Omitted entries preserve their current policy; absent saved policies verify by
+default. Disabling verification requires the approved manifest exception. Changing
+policy also requires `plugins:secrets`, checked inside the same transaction as the
+secrets and version. Stale versions return 409. Responses contain metadata only,
+never secret values.
 Browser `/api` and development `/api/development/v1` equivalents share these rules.
 There is no transport route for reading plaintext; a declared backend SDK read
 requires both `plugins:invoke` and `plugins:secrets`, plus `secrets:read` in the
@@ -80,7 +85,7 @@ approved package. See the plugin contract for plaintext trust and file quotas.
 
 `POST /api/v1/plugins/{plugin}/connection-test` requires `plugins:invoke` and
 `plugins:secrets`, plus a manifest `connection_test` action. It accepts the same
-`{version,secrets}` shape as the secret editor, with at most 16 unique connection
+`{version,secrets,verify_certificates?}` shape as the secret editor, with at most 16 unique connection
 slots. Current values override saved values only for this test; omitted values
 use an atomic snapshot at the supplied version, and removals suppress fallback.
 Stale versions return 409. Drafts stay in host memory, encrypted between broker
@@ -91,7 +96,7 @@ is discarded. The declared test action cannot use the ordinary action endpoint.
 Browser and development prefixes expose the same contract.
 
 `POST /api/v1/plugins/{plugin}/actions/{action}/preview` runs a declared form
-`preview_action` with `{input:{...},version,secrets:[...]}`. It requires
+`preview_action` with `{input:{...},version,secrets:[...],verify_certificates?}`. It requires
 `plugins:invoke`, plus `plugins:secrets` when connections are declared. Connection
 values use the same temporary versioned snapshot as connection tests. Ordinary
 fields enter guest input; private connection values never do. Only read SDK calls

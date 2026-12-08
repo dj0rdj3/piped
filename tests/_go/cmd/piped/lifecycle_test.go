@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"piped/internal/secrets"
+	"piped/internal/config"
 )
 
 type failingListener struct{ err error }
@@ -136,7 +136,7 @@ func TestKeygenOutputFailureRetainsUsablePrivateConfiguration(t *testing.T) {
 	if !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("output failure was hidden: %v", err)
 	}
-	configuration, err := secrets.LoadConfiguration(".env")
+	configuration, err := config.LoadConfiguration(".env")
 	if err != nil || configuration.Vault == nil {
 		t.Fatalf("output failure removed the generated deployment key: %v", err)
 	}

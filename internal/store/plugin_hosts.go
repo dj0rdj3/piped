@@ -6,17 +6,6 @@ import (
 	"strings"
 )
 
-type PluginHost struct {
-	RemoteID string `json:"remote_id"`
-	Host     Host   `json:"host"`
-}
-
-type PluginHostResult struct {
-	Created int `json:"created"`
-	Updated int `json:"updated"`
-	Deleted int `json:"deleted"`
-}
-
 // ReconcilePluginHosts atomically updates only this plugin/source's owned hosts.
 // Present includes filtered guests, so changing a filter never deletes a host.
 func (s *Store) ReconcilePluginHosts(ctx context.Context, actor Actor, plugin, source string, desired []PluginHost, present []string, createOnly bool) (PluginHostResult, error) {

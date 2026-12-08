@@ -1,4 +1,6 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { Job } from '../../lib/contracts.d.ts';
 import {
   ArrowDown,
   ArrowUp,
@@ -13,13 +15,13 @@ import AppDialog from '../../components/ui/AppDialog.vue';
 import FormInput from '../../components/ui/FormInput.vue';
 import NamedSecretsEditor from '../../components/ui/NamedSecretsEditor.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { formatScheduleTime } from '../../lib/date-time.js';
-import { useJobDraft } from './useJobDraft.js';
+import { api } from '../../lib/api.ts';
+import { formatScheduleTime } from '../../lib/date-time.ts';
+import { useJobDraft } from './useJobDraft.ts';
 const props = defineProps({
   serverTimezone: { type: String, default: 'server local time' },
-  mode: { type: String, required: true },
-  target: { type: Object, default: null },
+  mode: { type: String as PropType<'create' | 'edit' | 'delete' | 'duplicate'>, required: true },
+  target: { type: Object as PropType<Job>, default: null },
 });
 const emit = defineEmits(['close', 'saved', 'auth-error']);
 const {
@@ -391,7 +393,7 @@ const {
                 class="flex min-w-0 items-center gap-2 border-b border-border px-3 py-2 last:border-0 hover:bg-surface-hover"
                 :class="{
                   'bg-surface-hover':
-                    matchingTargetTags.get(host.id).length && includedHostIDs.has(host.id),
+                    matchingTargetTags.get(host.id)!.length && includedHostIDs.has(host.id),
                 }"
               >
                 <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
@@ -401,7 +403,7 @@ const {
                     :aria-label="`Select ${host.name}`"
                     :checked="includedHostIDs.has(host.id)"
                     :aria-describedby="
-                      matchingTargetTags.get(host.id).length || excludedHostIDs.includes(host.id)
+                      matchingTargetTags.get(host.id)!.length || excludedHostIDs.includes(host.id)
                         ? `job-host-tags-${host.id}`
                         : undefined
                     "
@@ -426,17 +428,17 @@ const {
                     </span>
                     <span
                       v-if="
-                        matchingTargetTags.get(host.id).length || excludedHostIDs.includes(host.id)
+                        matchingTargetTags.get(host.id)!.length || excludedHostIDs.includes(host.id)
                       "
                       :id="`job-host-tags-${host.id}`"
                       class="mt-0.5 block truncate text-xs text-muted"
-                      :title="matchingTargetTags.get(host.id).join(', ')"
+                      :title="matchingTargetTags.get(host.id)!.join(', ')"
                     >
                       {{ excludedHostIDs.includes(host.id) ? 'Excluded' : 'Included' }}
-                      <template v-if="matchingTargetTags.get(host.id).length">
+                      <template v-if="matchingTargetTags.get(host.id)!.length">
                         {{ excludedHostIDs.includes(host.id) ? 'from' : 'via' }}
-                        {{ matchingTargetTags.get(host.id).length === 1 ? 'tag' : 'tags' }}:
-                        {{ matchingTargetTags.get(host.id).join(', ') }}
+                        {{ matchingTargetTags.get(host.id)!.length === 1 ? 'tag' : 'tags' }}:
+                        {{ matchingTargetTags.get(host.id)!.join(', ') }}
                       </template>
                     </span>
                   </span>
@@ -517,7 +519,7 @@ const {
       <div class="mt-5 flex justify-end gap-2.5">
         <AppButton
           :disabled="busy"
-          @click="formDialog.requestClose()"
+          @click="formDialog!.requestClose()"
         >
           Cancel
         </AppButton>

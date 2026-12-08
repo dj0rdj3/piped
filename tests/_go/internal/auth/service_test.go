@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"path/filepath"
+	"piped/internal/access"
+	"piped/tests/testidentity"
 	"strings"
 	"testing"
 	"time"
@@ -47,7 +49,7 @@ func TestLoginKeepsUnknownAndMalformedIdentitiesOnThePasswordWorkPath(t *testing
 		t.Fatal(err)
 	}
 	actor, err := service.Resolve(ctx, token)
-	if err != nil || actor.Username != "admin" || actor.PasswordHash != compatiblePasswordHash {
+	if err != nil || actor.Username != "admin" || !actor.MatchesPasswordVersion(compatiblePasswordHash) {
 		t.Fatalf("existing hashes or normalized sign-in stopped working: %v", err)
 	}
 }
@@ -66,7 +68,7 @@ func TestAccountMutationsPreserveAuthorityAndDataWhenPasswordWorkIsBusy(t *testi
 	if err := db.CreateSession(ctx, admin, "fixture-session", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	actor := store.Actor{User: admin, SessionHash: "fixture-session"}
+	actor := access.Authenticated(admin, access.SessionIdentity{Hash: "fixture-session"})
 	service := &Service{Store: db, Hasher: NewHasher()}
 	if cap(service.Hasher.slots) != 2 {
 		t.Fatal("password work exceeded its two-operation budget")
@@ -87,7 +89,7 @@ func TestAccountMutationsPreserveAuthorityAndDataWhenPasswordWorkIsBusy(t *testi
 		t.Fatal("failed password work changed accounts", err)
 	}
 	current, err := db.Session(ctx, "fixture-session", time.Now().Unix())
-	if err != nil || current.PasswordHash != compatiblePasswordHash {
+	if err != nil || !current.MatchesPasswordVersion(compatiblePasswordHash) {
 		t.Fatal("failed password work revoked or changed valid authority", err)
 	}
 	<-service.Hasher.slots
@@ -96,7 +98,11 @@ func TestAccountMutationsPreserveAuthorityAndDataWhenPasswordWorkIsBusy(t *testi
 	if err != nil || created.Username != "new-fixture" {
 		t.Fatal("valid creation did not recover after capacity returned", err)
 	}
-	matched, err := service.Hasher.Verify(created.PasswordHash, "valid-fixture-password")
+	createdAccount, err := db.UserByName(ctx, created.Username)
+	if err != nil {
+		t.Fatal(err)
+	}
+	matched, err := service.Hasher.Verify(createdAccount.PasswordHash, "valid-fixture-password")
 	if err != nil || !matched {
 		t.Fatal("recovered account did not retain its requested password", err)
 	}
@@ -124,17 +130,25 @@ func TestAuthenticationFailuresNeverIssueAuthority(t *testing.T) {
 	if _, err := service.Resolve(ctx, "invalid"); !errors.Is(err, store.ErrUnauthorized) {
 		t.Fatal("malformed token accepted", err)
 	}
-	actor := store.Actor{User: admin}
-	if err := service.Reauthenticate(actor, "wrong-password"); !errors.Is(err, ErrCredentials) {
+	actor := testidentity.Session(t, db, admin, "reauth-fixture")
+	original := testidentity.Account(t, db, admin)
+	if err := service.Reauthenticate(ctx, actor, "wrong-password"); !errors.Is(err, ErrCredentials) {
 		t.Fatal("wrong password accepted", err)
 	}
-	actor.PasswordHash = "damaged hash"
-	if err := service.Reauthenticate(actor, "valid-fixture-password"); err == nil || errors.Is(err, ErrCredentials) {
+	if err := db.ChangePassword(ctx, actor, admin.ID, "damaged hash"); err != nil {
+		t.Fatal(err)
+	}
+	actor = testidentity.Session(t, db, admin, "damaged-reauth-fixture")
+	if err := service.Reauthenticate(ctx, actor, "valid-fixture-password"); err == nil || errors.Is(err, ErrCredentials) {
 		t.Fatal("corrupt hash was reported as a valid password mismatch", err)
 	}
+	if err := db.ChangePassword(ctx, actor, admin.ID, original.PasswordHash); err != nil {
+		t.Fatal(err)
+	}
+	actor = testidentity.Session(t, db, admin, "recovered-reauth-fixture")
 	service.Hasher.slots <- struct{}{}
 	service.Hasher.slots <- struct{}{}
-	if err := service.Reauthenticate(store.Actor{User: admin}, "valid-fixture-password"); !errors.Is(err, ErrBusy) {
+	if err := service.Reauthenticate(ctx, actor, "valid-fixture-password"); !errors.Is(err, ErrBusy) {
 		t.Fatal("reauthentication bypassed shared work budget", err)
 	}
 	<-service.Hasher.slots
@@ -146,6 +160,9 @@ func TestAuthenticationFailuresNeverIssueAuthority(t *testing.T) {
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if err := service.Reauthenticate(ctx, actor, "valid-fixture-password"); err == nil || errors.Is(err, ErrCredentials) || errors.Is(err, store.ErrUnauthorized) {
+		t.Fatal("unavailable password confirmation was misreported as invalid authority", err)
 	}
 	if _, token, err := service.Login(ctx, "admin", "valid-fixture-password"); err == nil || token != "" || errors.Is(err, ErrCredentials) {
 		t.Fatal("storage failure issued authority or invalidated credentials", err)
@@ -258,8 +275,11 @@ func TestSuccessfulReauthenticationAndFailedSessionPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := New(db)
-	if err := service.Reauthenticate(store.Actor{User: user}, "compatibility-password"); err != nil {
+	if err := service.Reauthenticate(ctx, testidentity.Session(t, db, user.User, "successful-confirmation"), "compatibility-password"); err != nil {
 		t.Fatal("valid confirmation rejected", err)
+	}
+	if err := db.DeleteSession(ctx, "successful-confirmation"); err != nil {
+		t.Fatal(err)
 	}
 	writer, err := sql.Open("sqlite", path)
 	if err != nil {

@@ -11,13 +11,14 @@ import (
 )
 
 type Client struct {
-	client  *http.Client
-	checker *Checker
-	version string
+	directory string
+	client    *http.Client
+	checker   *Checker
+	version   string
 }
 
 func NewClient(directory, version string) *Client {
-	return &Client{version: version, checker: NewChecker(), client: &http.Client{
+	return &Client{directory: directory, version: version, checker: NewChecker(), client: &http.Client{
 		Timeout: 12 * time.Second,
 		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socketPath(directory))
@@ -34,6 +35,10 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 			return Status{}, err
 		}
 		return status, nil
+	}
+	var pending Status
+	if readErr := readUpdateState(c.directory, progressName, &pending); readErr == nil && pending.Managed && pending.Phase == "checking" && pending.Current == c.version {
+		return pending, nil
 	}
 	// Unmanaged installations still see release notifications and setup guidance.
 	release, err := c.checker.Latest(ctx, c.version)

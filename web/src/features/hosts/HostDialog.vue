@@ -1,17 +1,19 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { Host } from '../../lib/contracts.d.ts';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { LoaderCircle, Server, Trash2 } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import AppDialog from '../../components/ui/AppDialog.vue';
 import FormInput from '../../components/ui/FormInput.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { usePageLoad } from '../../composables/usePageLoad.js';
-import { formChanges } from '../../lib/unsaved-changes.js';
+import { api } from '../../lib/api.ts';
+import { usePageLoad } from '../../composables/usePageLoad.ts';
+import { formChanges } from '../../lib/unsaved-changes.ts';
 
 const props = defineProps({
-  mode: { type: String, required: true },
-  target: { type: Object, default: null },
+  mode: { type: String as PropType<'create' | 'edit' | 'delete'>, required: true },
+  target: { type: Object as PropType<Host>, default: null },
 });
 const emit = defineEmits(['close', 'saved', 'auth-error']);
 const name = ref(props.target?.name || '');
@@ -25,10 +27,10 @@ const password = ref('');
 const runAsSudo = ref(props.target?.run_as_sudo || false);
 const sudoPassword = ref('');
 const clearSudoPassword = ref(false);
-const credentials = ref([]);
+const credentials = ref<import('../../lib/contracts.d.ts').Credential[]>([]);
 const error = ref('');
 const busy = ref(false);
-const formDialog = ref(null);
+const formDialog = ref<import('../../lib/contracts.d.ts').DialogHandle | null>(null);
 const dirty = formChanges(
   () => [
     name.value,
@@ -84,7 +86,7 @@ async function submit() {
   busy.value = true;
   error.value = '';
   try {
-    const body = { version: props.target?.version || 0 };
+    const body: Record<string, unknown> = { version: props.target?.version || 0 };
     const path = props.mode === 'create' ? '/hosts' : `/hosts/${props.target.id}`;
     if (props.mode !== 'delete') {
       Object.assign(body, {
@@ -113,7 +115,8 @@ async function submit() {
     if (mounted) {
       emit('saved');
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (mounted) {
       error.value = err.message;
       if (err.status === 401) {
@@ -406,7 +409,7 @@ async function submit() {
       <div class="mt-5 flex justify-end gap-2.5">
         <AppButton
           :disabled="busy"
-          @click="formDialog.requestClose()"
+          @click="formDialog!.requestClose()"
         >
           Cancel
         </AppButton>

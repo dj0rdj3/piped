@@ -1,17 +1,19 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { APIKey } from '../../lib/contracts.d.ts';
 import { computed, onUnmounted, ref } from 'vue';
 import { Check, Copy, KeyRound, LoaderCircle, Trash2 } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import AppDialog from '../../components/ui/AppDialog.vue';
 import FormInput from '../../components/ui/FormInput.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { useClipboard } from '../../composables/useClipboard.js';
-import { formChanges } from '../../lib/unsaved-changes.js';
+import { api } from '../../lib/api.ts';
+import { useClipboard } from '../../composables/useClipboard.ts';
+import { formChanges } from '../../lib/unsaved-changes.ts';
 
 const props = defineProps({
-  target: { type: Object, default: null },
-  scopes: { type: Array, required: true },
+  target: { type: Object as PropType<APIKey>, default: null },
+  scopes: { type: Array as PropType<string[]>, required: true },
 });
 const emit = defineEmits(['close', 'saved', 'auth-error']);
 const name = ref('');
@@ -26,7 +28,7 @@ const {
   copied,
 } = useClipboard(() => token.value, error, 'Could not copy the key. Select and copy it manually.');
 const busy = ref(false);
-const formDialog = ref(null);
+const formDialog = ref<import('../../lib/contracts.d.ts').DialogHandle | null>(null);
 const formDirty = formChanges(() => [
   name.value,
   selectedScopes.value,
@@ -69,14 +71,15 @@ async function submit() {
     }
     const path = props.target ? `/api-keys/${props.target.id}` : '/api-keys';
     const method = props.target ? 'DELETE' : 'POST';
-    const result = await api(path, { method, body });
+    const result = await api(path as '/api-keys', { method, body });
     if (mounted) {
       if (!props.target) {
         token.value = result.token;
       }
       emit('saved');
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (mounted) {
       error.value = err.message;
       if (err.status === 401) {
@@ -261,7 +264,7 @@ async function submit() {
       <div class="mt-5 flex justify-end gap-2.5">
         <AppButton
           :disabled="busy"
-          @click="formDialog.requestClose()"
+          @click="formDialog!.requestClose()"
         >
           Cancel
         </AppButton>

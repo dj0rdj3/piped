@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"piped/internal/access"
 	"strings"
 	"sync"
 	"testing"
@@ -96,12 +97,12 @@ func TestAPIKeyPermissionsAndRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	originalPurpose := actor.APIKeyPurpose
-	actor.APIKeyPurpose = "production"
+	originalPurpose := actor.APIKeyPurpose()
+	actor.Identity = access.KeyIdentity{Hash: actor.APIKeyHash(), Purpose: "production"}
 	if _, err := s.Credentials(ctx, actor); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("forged key namespace crossed transactional authorization", err)
 	}
-	actor.APIKeyPurpose = originalPurpose
+	actor.Identity = access.KeyIdentity{Hash: actor.APIKeyHash(), Purpose: originalPurpose}
 
 	if err := s.Authorize(ctx, actor, ScopeUsersRead); err != nil {
 		t.Fatal(err)
@@ -281,7 +282,7 @@ func TestPersonalKeyManagementRejectsBearerStaleAndForeignAuthority(t *testing.T
 	if err := s.RevokeUserAPIKey(ctx, otherSession, key.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatal("cross-owner revocation")
 	}
-	if err := s.DeleteSession(ctx, session.SessionHash); err != nil {
+	if err := s.DeleteSession(ctx, session.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	key.ID = "stale-key"

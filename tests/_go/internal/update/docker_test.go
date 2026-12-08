@@ -43,7 +43,7 @@ func archiveMetadata(t *testing.T, metadata Metadata) string {
 func containerFixture(t *testing.T, id, name, nonce string, running bool) containerInfo {
 	t.Helper()
 	var info containerInfo
-	data := `{"Id":"` + id + `","Name":"/` + name + `","Image":"sha256:old","Config":{"Image":"ghcr.io/dj0rdj3/piped:beta","Env":["PIPED_CONTAINER=1"],"Labels":{"deployment":"kept","io.piped.update":"` + nonce + `"},"WorkingDir":"/var/lib/piped","User":"10001:10001"},"HostConfig":{"AutoRemove":false,"Binds":["/private/piped:/var/lib/piped"],"PortBindings":{"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"}]},"RestartPolicy":{"Name":"unless-stopped"},"CapDrop":["ALL"],"SecurityOpt":["no-new-privileges=true"]},"NetworkSettings":{"Networks":{"private":{"NetworkID":"engine-generated","EndpointID":"must-not-be-reused","IPAddress":"172.20.0.2","IPAMConfig":{"IPv4Address":"172.20.0.2"},"Aliases":["piped","jobs"],"DriverOpts":{"opt":"kept"}}}},"State":{"Running":true,"Health":{"Status":"healthy"}}}`
+	data := `{"Id":"` + id + `","Name":"/` + name + `","Image":"sha256:old","Config":{"Image":"ghcr.io/dj0rdj3/piped:beta","Env":["PIPED_CONTAINER=1"],"Labels":{"deployment":"kept","io.piped.update":"` + nonce + `"},"WorkingDir":"/var/lib/piped","User":"10001:10001"},"HostConfig":{"AutoRemove":false,"LogConfig":{"Type":"local","Config":{"max-size":"10m","max-file":"3"}},"Binds":["/private/piped:/var/lib/piped"],"PortBindings":{"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"}]},"RestartPolicy":{"Name":"unless-stopped"},"CapDrop":["ALL"],"SecurityOpt":["no-new-privileges=true"]},"NetworkSettings":{"Networks":{"private":{"NetworkID":"engine-generated","EndpointID":"must-not-be-reused","IPAddress":"172.20.0.2","IPAMConfig":{"IPv4Address":"172.20.0.2"},"Aliases":["piped","jobs"],"DriverOpts":{"opt":"kept"}}}},"State":{"Running":true,"Health":{"Status":"healthy"}}}`
 	if err := json.Unmarshal([]byte(data), &info); err != nil {
 		t.Fatal(err)
 	}
@@ -427,14 +427,14 @@ func TestDockerTransportErrorsAndNegotiation(t *testing.T) {
 		t.Fatal("oversized engine response accepted")
 	}
 	for _, name := range []string{"../../other", "", "a/b"} {
-		if err := DockerUpdater(context.Background(), name, t.TempDir(), t.TempDir(), "/var/run/docker.sock"); err == nil {
+		if err := DockerUpdater(context.Background(), DockerOptions{Container: name, Directory: t.TempDir(), StateDirectory: t.TempDir(), Socket: "/var/run/docker.sock", ComposeDirectory: ""}); err == nil {
 			t.Fatal("unsafe container selection accepted")
 		}
 	}
-	if err := DockerUpdater(context.Background(), "piped", t.TempDir(), t.TempDir(), "relative.sock"); err == nil {
+	if err := DockerUpdater(context.Background(), DockerOptions{Container: "piped", Directory: t.TempDir(), StateDirectory: t.TempDir(), Socket: "relative.sock", ComposeDirectory: ""}); err == nil {
 		t.Fatal("nonlocal engine accepted")
 	}
-	if err := DockerUpdater(context.Background(), "piped", t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "missing.sock")); err == nil {
+	if err := DockerUpdater(context.Background(), DockerOptions{Container: "piped", Directory: t.TempDir(), StateDirectory: t.TempDir(), Socket: filepath.Join(t.TempDir(), "missing.sock"), ComposeDirectory: ""}); err == nil {
 		t.Fatal("missing engine accepted")
 	}
 }

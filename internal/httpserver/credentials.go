@@ -9,7 +9,7 @@ import (
 )
 
 func (s *Server) listCredentials(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
-	return listResponse(w, r, actor, "credentials", s.auth.Store.CredentialsPage, nil)
+	return listResponse(w, r, actor, "credentials", s.config.Credentials.Page, nil)
 }
 
 func (s *Server) createCredential(w http.ResponseWriter, r *http.Request, actor store.Actor) error {

@@ -4,23 +4,24 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"piped/internal/access"
 	"strings"
 	"time"
 )
 
 const (
-	ScopePluginsRead      = "plugins:read"
-	ScopePluginsInvoke    = "plugins:invoke"
-	ScopePluginsWrite     = "plugins:write"
-	ScopePluginsSecrets   = "plugins:secrets"
-	ScopeJobsRead         = "jobs:read"
-	ScopeJobsWrite        = "jobs:write"
-	ScopeHostsRead        = "hosts:read"
-	ScopeHostsWrite       = "hosts:write"
-	ScopeUsersRead        = "users:read"
-	ScopeUsersWrite       = "users:write"
-	ScopeCredentialsRead  = "credentials:read"
-	ScopeCredentialsWrite = "credentials:write"
+	ScopePluginsRead      = access.ScopePluginsRead
+	ScopePluginsInvoke    = access.ScopePluginsInvoke
+	ScopePluginsWrite     = access.ScopePluginsWrite
+	ScopePluginsSecrets   = access.ScopePluginsSecrets
+	ScopeJobsRead         = access.ScopeJobsRead
+	ScopeJobsWrite        = access.ScopeJobsWrite
+	ScopeHostsRead        = access.ScopeHostsRead
+	ScopeHostsWrite       = access.ScopeHostsWrite
+	ScopeUsersRead        = access.ScopeUsersRead
+	ScopeUsersWrite       = access.ScopeUsersWrite
+	ScopeCredentialsRead  = access.ScopeCredentialsRead
+	ScopeCredentialsWrite = access.ScopeCredentialsWrite
 )
 
 func HasScope(scopes []string, required string) bool {
@@ -32,41 +33,30 @@ func HasScope(scopes []string, required string) bool {
 	return false
 }
 
-type APIKey struct {
-	Purpose   string   `json:"-"`
-	ID        string   `json:"id"`
-	Name      string   `json:"name"`
-	UserID    int64    `json:"user_id"`
-	Username  string   `json:"username"`
-	Scopes    []string `json:"scopes"`
-	CreatedAt int64    `json:"created_at"`
-	ExpiresAt int64    `json:"expires_at"` // Zero means no expiration for personal keys.
-}
-
 // ResolveAPIKey never selects or returns a raw token: only a SHA-256 digest is
 // persisted. Ownership, expiry, and scopes are rechecked in write transactions.
 func (s *Store) ResolveAPIKey(ctx context.Context, hash string, now int64) (Actor, error) {
-	var actor Actor
-	var scopes string
+	var account Account
+	var scopes, purpose string
 	err := s.db.QueryRowContext(ctx, `
 		SELECT u.id, u.username, u.password_hash, u.created_at, u.terminal_font, u.terminal_font_size, u.accent_color, k.scopes, k.purpose
 		FROM api_keys k JOIN users u ON u.id = k.user_id
 		WHERE k.token_hash = ? AND (k.expires_at IS NULL OR k.expires_at > ?)
-	`, hash, now).Scan(&actor.ID, &actor.Username, &actor.PasswordHash, &actor.CreatedAt, &actor.Settings.TerminalFont, &actor.Settings.TerminalFontSize, &actor.Settings.AccentColor, &scopes, &actor.APIKeyPurpose)
+	`, hash, now).Scan(&account.ID, &account.Username, &account.PasswordHash, &account.CreatedAt, &account.Settings.TerminalFont, &account.Settings.TerminalFontSize, &account.Settings.AccentColor, &scopes, &purpose)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Actor{}, ErrUnauthorized
 	}
 	if err != nil {
 		return Actor{}, err
 	}
-	actor.APIKeyHash = hash
+	actor := access.Authenticated(account, access.KeyIdentity{Hash: hash, Purpose: purpose})
 	actor.Scopes = strings.Split(scopes, ",")
 	return actor, nil
 }
 
 // CreateLocalAPIKey is exclusively for the CLI, whose authority is access to the
 // configured database credentials or private SQLite file. It still checks the owner.
-func (s *Store) CreateLocalAPIKey(ctx context.Context, user User, key APIKey, hash string) error {
+func (s *Store) CreateLocalAPIKey(ctx context.Context, user Account, key APIKey, hash string) error {
 	if key.UserID != user.ID {
 		return ErrUnauthorized
 	}
@@ -131,7 +121,7 @@ func (s *Store) PurgeAPIKeys(ctx context.Context, now time.Time) error {
 
 // Personal key management requires a fresh browser session, never a bearer key.
 func (s *Store) beginKeyManagement(ctx context.Context, actor Actor) (*authorizedTransaction, error) {
-	if actor.APIKeyHash != "" || actor.SessionHash == "" {
+	if actor.APIKeyHash() != "" || actor.SessionHash() == "" {
 		return nil, ErrForbidden
 	}
 	return s.beginAuthorized(ctx, actor, "")

@@ -399,7 +399,7 @@ func TestCompletedOutputCompressionHonorsCancellationAfterSelectingHost(t *testi
 	defer cancel()
 	p := &protocolFixture{response: func(string) []driver.Value { return []driver.Value{"run", "host"} }}
 	p.rowFailure = func(query string, iteration bool) error {
-		if strings.Contains(query, "SELECT h.run_id") && !iteration {
+		if strings.Contains(query, "FROM run_output o") && strings.Contains(query, "JOIN run_hosts h") && !iteration {
 			cancel()
 		}
 		return nil

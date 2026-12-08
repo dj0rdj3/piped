@@ -24,7 +24,7 @@
     <title>Configuration | Piped Docs</title>
     <meta
       name="description"
-      content="Configure Piped with its .env file. See defaults for database connections, the public URL, log retention, and plugin settings."
+      content="Configure Piped with environment variables or its private .env file. See defaults for database connections, the public URL, log retention, and plugin settings."
     />
     <meta
       name="robots"
@@ -48,7 +48,7 @@
     />
     <meta
       property="og:description"
-      content="Configure Piped with its .env file. See defaults for database connections, the public URL, log retention, and plugin settings."
+      content="Configure Piped with environment variables or its private .env file. See defaults for database connections, the public URL, log retention, and plugin settings."
     />
     <meta
       property="og:url"
@@ -56,11 +56,23 @@
     />
     <meta
       property="og:image"
-      content="https://dj0rdj3.github.io/piped/social.jpg"
+      content="https://dj0rdj3.github.io/piped/github-social-preview.jpg"
+    />
+    <meta
+      property="og:image:type"
+      content="image/jpeg"
+    />
+    <meta
+      property="og:image:width"
+      content="1280"
+    />
+    <meta
+      property="og:image:height"
+      content="640"
     />
     <meta
       property="og:image:alt"
-      content="Piped's Jobs page with SSH jobs, host targets, and schedules"
+      content="Piped SSH job runner with cron schedules, live terminals, encrypted secrets, plugins and API"
     />
     <meta
       name="twitter:card"
@@ -72,11 +84,15 @@
     />
     <meta
       name="twitter:description"
-      content="Configure Piped with its .env file. See defaults for database connections, the public URL, log retention, and plugin settings."
+      content="Configure Piped with environment variables or its private .env file. See defaults for database connections, the public URL, log retention, and plugin settings."
     />
     <meta
       name="twitter:image"
-      content="https://dj0rdj3.github.io/piped/social.jpg"
+      content="https://dj0rdj3.github.io/piped/github-social-preview.jpg"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="Piped SSH job runner with cron schedules, live terminals, encrypted secrets, plugins and API"
     />
     <link
       rel="icon"
@@ -92,7 +108,7 @@
         "@context": "https://schema.org",
         "@type": "TechArticle",
         "name": "Configuration | Piped Docs",
-        "description": "Configure Piped with its .env file. See defaults for database connections, the public URL, log retention, and plugin settings.",
+        "description": "Configure Piped with environment variables or its private .env file. See defaults for database connections, the public URL, log retention, and plugin settings.",
         "url": "https://dj0rdj3.github.io/piped/docs/configuration/",
         "isPartOf": {
           "@type": "WebSite",
@@ -338,7 +354,9 @@
           <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
             >piped keygen</code
           >
-          to create it for a new installation.
+          to create it for a new installation, or provide the required encryption key and other
+          settings through the environment. An environment-only installation does not need this
+          file.
         </p>
         <section
           id="private-config"
@@ -367,7 +385,9 @@
             and
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >register</code
-            >. All other settings come from that file.
+            >. Supported environment variables override matching file values. Unset variables fall
+            back to the file and then defaults; explicitly empty values retain each setting's
+            empty-value behavior. Explicit CLI options have highest precedence.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             The
@@ -609,6 +629,23 @@
                       class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
                       >false</code
                     >. Saved approvals remain unchanged.
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_PLUGIN_CA_FILE</code
+                    >
+                    <span class="mt-1 block font-mono text-muted">Empty</span>
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Optional absolute PEM CA file for plugin HTTPS. Extends system roots while
+                    retaining hostname checks. Maximum 1 MiB; regular file without group or other
+                    write access. Empty uses system roots. Restart after changing it.
                   </td>
                 </tr>
                 <tr>

@@ -29,13 +29,13 @@ type startupDependencies struct {
 	supervise     func(context.Context, string, string, string, []string) error
 	database      func(context.Context, store.Config) (*store.Store, error)
 	assets        func() (fs.FS, error)
-	credentials   func(context.Context, *store.Store, *secrets.Vault) (*credentials.Service, error)
-	hosts         func(context.Context, *store.Store, *secrets.Vault) (*hosts.Service, error)
-	jobs          func(context.Context, *store.Store, *secrets.Vault) (*jobs.Service, error)
-	notifications func(context.Context, *store.Store, *secrets.Vault) (*notifications.Service, error)
+	credentials   func(context.Context, credentials.Repository, *secrets.Vault) (*credentials.Service, error)
+	hosts         func(context.Context, hosts.Repository, *secrets.Vault) (*hosts.Service, error)
+	jobs          func(context.Context, jobs.Repository, *secrets.Vault) (*jobs.Service, error)
+	notifications func(context.Context, notifications.Repository, *secrets.Vault) (*notifications.Service, error)
 	plugins       func(context.Context, plugins.Config) (*plugins.Manager, error)
 	pluginUpdates func(string, string) (map[string][]byte, error)
-	executions    func(context.Context, *store.Store, *secrets.Vault, *slog.Logger, int, bool) (*execution.Engine, error)
+	executions    func(context.Context, execution.Repository, *secrets.Vault, *slog.Logger, int, bool) (*execution.Engine, error)
 	handler       func(*auth.Service, httpserver.Config) (http.Handler, error)
 }
 

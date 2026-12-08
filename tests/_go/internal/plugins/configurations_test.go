@@ -183,7 +183,7 @@ func TestConfigurationValidationAndUnavailableStorage(t *testing.T) {
 		t.Fatal("storage failure accepted")
 	}
 	m.entries[0].Manifest.Capabilities = nil
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	m.config.Authorize = func(context.Context, store.Actor, string) error { return nil }
@@ -228,7 +228,7 @@ func TestConfigurationStartupInheritanceLimitsAndFailures(t *testing.T) {
 	}
 	m.entries[0].Manifest.Configurations = true
 	for i := 0; i < 31; i++ {
-		m.entries = append(m.entries, &entry{Package: &Package{Manifest: mft, ConfigurationID: fmt.Sprint("config-bound-", i)}})
+		m.entries = append(m.entries, newEntry(&Package{Manifest: mft, ConfigurationID: fmt.Sprint("config-bound-", i)}))
 	}
 	if _, err := m.CreateConfiguration(ctx, actor, "fixture", "Overflow"); err == nil {
 		t.Fatal("runtime configuration cap ignored")
@@ -236,7 +236,7 @@ func TestConfigurationStartupInheritanceLimitsAndFailures(t *testing.T) {
 	m.entries = m.entries[:1]
 	prior := rand.Reader
 	rand.Reader = bytes.NewReader(make([]byte, 16))
-	m.entries = append(m.entries, &entry{Package: &Package{Manifest: mft, ConfigurationID: "config-00000000000000000000000000000000"}})
+	m.entries = append(m.entries, newEntry(&Package{Manifest: mft, ConfigurationID: "config-00000000000000000000000000000000"}))
 	_, err := m.CreateConfiguration(ctx, actor, "fixture", "Collision")
 	rand.Reader = prior
 	if err == nil {
@@ -295,11 +295,11 @@ func TestConfigurationPersistenceRechecksAuthorityAndCleansFailedCreation(t *tes
 		t.Fatal(err)
 	}
 	// Another package may be installed alongside a configured package.
-	m.entries = append(m.entries, &entry{Package: &Package{Manifest: Manifest{ID: "other"}}})
+	m.entries = append(m.entries, newEntry(&Package{Manifest: Manifest{ID: "other"}}))
 	if values, err := m.Configurations(ctx, actor, "fixture"); err != nil || len(values) != 2 {
 		t.Fatal(values, err)
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	m.config.Authorize = func(context.Context, store.Actor, string) error { return nil }
@@ -550,7 +550,7 @@ func TestSharedSyncManifestAndReadinessBoundaries(t *testing.T) {
 	mft.Reports = []string{"echo"}
 	mft.Capabilities = append(mft.Capabilities, "schedule:write")
 	m, db, actor, _ := secretFixture(t, mft)
-	if err := db.DeleteSession(context.Background(), actor.SessionHash); err != nil {
+	if err := db.DeleteSession(context.Background(), actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	m.config.Authorize = func(context.Context, store.Actor, string) error { return nil }
@@ -558,7 +558,7 @@ func TestSharedSyncManifestAndReadinessBoundaries(t *testing.T) {
 		t.Fatal("metadata used stale read authority", err)
 	}
 	// A revoked delegated connection read must not start a guest invocation.
-	m.runScheduledConfiguration(actor, *m.entries[0].Package, true)
+	m.runScheduledConfiguration(actor, m.entries[0].packageSnapshot(), true)
 	if report, err := db.PluginReport(context.Background(), actor, "fixture", "fixture", "echo"); !errors.Is(err, store.ErrUnauthorized) || report.State != "" {
 		t.Fatal(report, err)
 	}

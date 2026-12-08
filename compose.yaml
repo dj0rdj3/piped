@@ -1,0 +1,63 @@
+services:
+  piped:
+    image: ${PIPED_IMAGE:-ghcr.io/dj0rdj3/piped:beta}
+    container_name: piped
+    user: '${PIPED_UID:?Set PIPED_UID}:${PIPED_GID:?Set PIPED_GID}'
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/piped', 'healthcheck']
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 3
+    labels:
+      io.piped.compose.updates: 'true'
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - /var/lib/piped:/var/lib/piped
+      - /etc/localtime:/etc/localtime:ro
+    logging:
+      driver: local
+      options:
+        max-size: '10m'
+        max-file: '3'
+  piped-updater:
+    container_name: piped-updater
+    image: ${PIPED_IMAGE:-ghcr.io/dj0rdj3/piped:beta}
+    user: '${PIPED_UID:?Set PIPED_UID}:${PIPED_GID:?Set PIPED_GID}'
+    restart: unless-stopped
+    stop_grace_period: 2m
+    depends_on:
+      - piped
+    command:
+      - updater
+      - --container
+      - piped
+      - --updater-container
+      - piped-updater
+      - --compose-directory
+      - '${PWD:?Run Compose from the deployment directory}'
+      - --state-directory
+      - '${PWD:?Run Compose from the deployment directory}/.piped-updater-state'
+    group_add:
+      - '${PIPED_DOCKER_GID:?Set PIPED_DOCKER_GID}'
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      disable: true
+    volumes:
+      - /var/lib/piped:/var/lib/piped
+      - '${PIPED_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock'
+      - '${PWD:?Run Compose from the deployment directory}:${PWD:?Run Compose from the deployment directory}'
+    logging:
+      driver: local
+      options:
+        max-size: '10m'
+        max-file: '3'

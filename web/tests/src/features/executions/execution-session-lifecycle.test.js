@@ -8,7 +8,7 @@ import { deferred, mountModel, settle } from '../../../support/component.js';
 async function session(t, request) {
   let poll;
   const sockets = [];
-  vi.doMock('../../../../src/features/executions/execution-poller.js', () => ({
+  vi.doMock('../../../../src/features/executions/execution-poller.ts', () => ({
     createExecutionPoller(options) {
       poll = options;
       return {
@@ -17,7 +17,7 @@ async function session(t, request) {
       };
     },
   }));
-  vi.doMock('../../../../src/features/executions/terminal-socket.js', () => ({
+  vi.doMock('../../../../src/features/executions/terminal-socket.ts', () => ({
     createTerminalSocket(callbacks) {
       const socket = { callbacks, connected: true, close: vi.fn(), loadHistory: vi.fn() };
       sockets.push(socket);
@@ -25,12 +25,12 @@ async function session(t, request) {
     },
   }));
   t.onTestFinished(() => {
-    vi.doUnmock('../../../../src/features/executions/execution-poller.js');
-    vi.doUnmock('../../../../src/features/executions/terminal-socket.js');
+    vi.doUnmock('../../../../src/features/executions/execution-poller.ts');
+    vi.doUnmock('../../../../src/features/executions/terminal-socket.ts');
     vi.resetModules();
   });
   const { useExecutionSession } =
-    await import('../../../../src/features/executions/useExecutionSession.js');
+    await import('../../../../src/features/executions/useExecutionSession.ts');
   const run = {
     id: 'run',
     finished_at: 0,

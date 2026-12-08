@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"piped/internal/access"
 	"testing"
 	"time"
 
@@ -42,7 +43,7 @@ func TestPerKeyLimitCannotBeBypassedWithAnotherClientAddress(t *testing.T) {
 		ClientIP: func(*http.Request) string { return "192.0.2.1" },
 		Allow:    func(key string, _ time.Time) bool { checks = append(checks, key); return key != "key:fixture-hash" },
 		Resolve: func(context.Context, string) (store.Actor, error) {
-			return store.Actor{APIKeyHash: "fixture-hash"}, nil
+			return store.Actor{Identity: access.KeyIdentity{Hash: "fixture-hash"}}, nil
 		},
 	}, func(http.ResponseWriter, *http.Request, store.Actor) {
 		t.Fatal("limited key reached protected handler")

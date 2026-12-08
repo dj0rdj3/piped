@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { registerWebMCP } from '../../../src/integrations/webmcp.js';
+import { registerWebMCP } from '../../../src/integrations/webmcp.ts';
 
 function harness(overrides = {}) {
   const tools = new Map();

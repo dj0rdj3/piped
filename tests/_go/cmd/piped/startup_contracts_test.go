@@ -63,13 +63,15 @@ func TestStartupFailuresReturnCauseAndReleaseAcquiredResources(t *testing.T) {
 			case "assets":
 				startup.assets = func() (fs.FS, error) { return nil, failure }
 			case "credentials":
-				startup.credentials = func(context.Context, *store.Store, *secrets.Vault) (*credentials.Service, error) { return nil, failure }
+				startup.credentials = func(context.Context, credentials.Repository, *secrets.Vault) (*credentials.Service, error) {
+					return nil, failure
+				}
 			case "hosts":
-				startup.hosts = func(context.Context, *store.Store, *secrets.Vault) (*hosts.Service, error) { return nil, failure }
+				startup.hosts = func(context.Context, hosts.Repository, *secrets.Vault) (*hosts.Service, error) { return nil, failure }
 			case "jobs":
-				startup.jobs = func(context.Context, *store.Store, *secrets.Vault) (*jobs.Service, error) { return nil, failure }
+				startup.jobs = func(context.Context, jobs.Repository, *secrets.Vault) (*jobs.Service, error) { return nil, failure }
 			case "notifications":
-				startup.notifications = func(context.Context, *store.Store, *secrets.Vault) (*notifications.Service, error) {
+				startup.notifications = func(context.Context, notifications.Repository, *secrets.Vault) (*notifications.Service, error) {
 					return nil, failure
 				}
 			case "official plugins":
@@ -77,7 +79,7 @@ func TestStartupFailuresReturnCauseAndReleaseAcquiredResources(t *testing.T) {
 			case "plugins":
 				startup.plugins = func(context.Context, plugins.Config) (*plugins.Manager, error) { return nil, failure }
 			case "executions":
-				startup.executions = func(context.Context, *store.Store, *secrets.Vault, *slog.Logger, int, bool) (*execution.Engine, error) {
+				startup.executions = func(context.Context, execution.Repository, *secrets.Vault, *slog.Logger, int, bool) (*execution.Engine, error) {
 					return nil, failure
 				}
 			case "handler":
@@ -106,7 +108,7 @@ func TestExecutionShutdownCancelsServerStartup(t *testing.T) {
 	startup := defaultStartup()
 	start := startup.executions
 	var engineContext context.Context
-	startup.executions = func(ctx context.Context, db *store.Store, vault *secrets.Vault, logger *slog.Logger, days int, skipApproval bool) (*execution.Engine, error) {
+	startup.executions = func(ctx context.Context, db execution.Repository, vault *secrets.Vault, logger *slog.Logger, days int, skipApproval bool) (*execution.Engine, error) {
 		engineContext = ctx
 		engine, err := start(ctx, db, vault, logger, days, skipApproval)
 		if err == nil {
@@ -170,7 +172,7 @@ func TestStartupUsesConfiguredSSHHostKeyApproval(t *testing.T) {
 			startup := defaultStartup()
 			stopped := errors.New("fixture stops after checking execution configuration")
 			called := false
-			startup.executions = func(_ context.Context, _ *store.Store, _ *secrets.Vault, _ *slog.Logger, _ int, skip bool) (*execution.Engine, error) {
+			startup.executions = func(_ context.Context, _ execution.Repository, _ *secrets.Vault, _ *slog.Logger, _ int, skip bool) (*execution.Engine, error) {
 				called = true
 				if skip == enabled {
 					t.Error("startup did not propagate configured host-key policy")

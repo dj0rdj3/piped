@@ -1,4 +1,5 @@
-<script setup>
+<script setup lang="ts">
+import type { PluginPackage, JSONValue } from '../../lib/contracts.d.ts';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ArrowLeft, RefreshCw, Search } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
@@ -7,21 +8,21 @@ import StatusMessage from '../../components/ui/StatusMessage.vue';
 import PluginView from './PluginView.vue';
 import PluginConnectionForm from './PluginConnectionForm.vue';
 import PluginConfigurations from './PluginConfigurations.vue';
-import { api } from '../../lib/api.js';
-import { confirmDiscardChanges } from '../../lib/unsaved-changes.js';
+import { api } from '../../lib/api.ts';
+import { confirmDiscardChanges } from '../../lib/unsaved-changes.ts';
 
 const emit = defineEmits(['open-navigation', 'signed-out']);
-const plugins = ref([]);
+const plugins = ref<PluginPackage[]>([]);
 const query = ref('');
 const loading = ref(false);
 const error = ref('');
-const selected = ref(null);
+const selected = ref<PluginPackage | null>(null);
 const hasConfiguration = ref(true);
 const viewID = ref('');
-const connectionForm = ref(null);
+const connectionForm = ref<import('../../lib/contracts.d.ts').PluginConnectionHandle | null>(null);
 const connectionDirty = ref(false);
 const focusConnection = ref(false);
-let request;
+let request: AbortController | undefined;
 let mounted = true;
 const filtered = computed(() => {
   const needle = query.value.toLocaleLowerCase();
@@ -40,7 +41,11 @@ async function saveConnection() {
   return !!(await connectionForm.value?.save());
 }
 
-async function previewAction(action, input, signal) {
+async function previewAction(
+  action: string,
+  input: Record<string, JSONValue>,
+  signal: AbortSignal,
+) {
   if (!connectionForm.value) {
     throw new Error('Connection settings are not ready.');
   }
@@ -58,7 +63,8 @@ async function load() {
     if (mounted && request === current && !current.signal.aborted) {
       plugins.value = result.plugins;
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (mounted && request === current && !current.signal.aborted) {
       error.value = err.message;
       if (err.status === 401) {
@@ -72,7 +78,7 @@ async function load() {
   }
 }
 
-function open(plugin) {
+function open(plugin: PluginPackage | null) {
   if (!confirmDiscardChanges(window)) {
     return;
   }
@@ -83,7 +89,7 @@ function open(plugin) {
   viewID.value = plugin?.manifest.views[0]?.id || '';
 }
 
-function selectConfiguration(plugin, { created = false } = {}) {
+function selectConfiguration(plugin: PluginPackage | null, { created = false } = {}) {
   focusConnection.value = created;
   hasConfiguration.value = !!plugin;
   connectionDirty.value = false;
@@ -97,7 +103,7 @@ function selectConfiguration(plugin, { created = false } = {}) {
     '';
 }
 
-function selectView(id) {
+function selectView(id: string) {
   if (confirmDiscardChanges(window)) {
     if (id !== viewID.value) {
       connectionDirty.value = false;

@@ -49,7 +49,7 @@ files cannot change an approved running plugin. Plugin-specific secrets and thei
 optimistic versions are stored in SQL; ordinary plugin files use a separate local
 data directory.
 
-For Docker, mount the directory read-only and use its container path in `.env`.
+For Docker, mount the directory read-only and set its container path through the environment or `.env`.
 Packages run inside Piped; no shell, Node runtime or native plugin libraries are needed.
 The backend remains CGO-free.
 
@@ -269,11 +269,23 @@ Decoded traversal, alternate authorities and unsupported paths are rejected.
 `pluginapi.Get("provider", "/inventory?type=vm")` returns `{body, source}`. The host
 supplies `Authorization` and `Accept: application/json`; guests cannot supply URLs,
 headers, methods or request bodies. No redirects or ambient proxies are allowed.
-Server certificates and hostnames are verified by default. A connection may declare
-`"insecure_skip_verify": true` in its approved manifest to disable both checks.
-Proxmox enables this setting. HTTPS remains required, but an impersonated endpoint
-could receive the API token. Guest input cannot change the policy, and a connection's
-setting never changes verification for other connections. Each request is bounded
+Server certificates and hostnames are verified by default. A connection's approved
+manifest may declare `"insecure_skip_verify": true` to permit an exception. It does
+not enable one for a new configuration. In **Connection**, explicitly clear
+**Verify server certificate** to use a self-signed endpoint without local DNS or
+CA setup. HTTPS remains encrypted, but the server's identity is not verified and
+an impersonated endpoint could receive the token. Existing configured connections
+inherit their previously approved policy once. The exception applies only to its
+connection and participates in versioned saves, draft tests and previews. Guest
+input cannot change it.
+
+Alternatively, set `PIPED_PLUGIN_CA_FILE=/absolute/path/homelab-ca.pem` in the
+private `.env` and restart. The optional regular PEM file must be at most 1 MiB
+and must not be writable by group or others. It extends system roots while
+retaining hostname checks; mount it read-only at that path for Docker. Encrypted
+installation exports include it. An empty setting uses system roots.
+
+Each request is bounded
 to three seconds, response headers to
 16 KiB, and body to 128 KiB, within the normal action deadline. Only HTTP 200 is
 accepted. All failures are sanitized. Connection secrets stay in host memory.

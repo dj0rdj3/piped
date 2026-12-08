@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"piped/internal/access"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func secretFixture(t *testing.T, mft Manifest) (*Manager, *store.Store, store.Ac
 	if err := db.CreateSession(ctx, user, "plugin-session", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	actor := store.Actor{User: user, SessionHash: "plugin-session"}
+	actor := access.Authenticated(user, access.SessionIdentity{Hash: "plugin-session"})
 	vault, _ := secrets.New(bytes.Repeat([]byte{39}, 32))
 	m := fixtureManager(t, mft, guest(t), Config{Store: db, Vault: vault, Authorize: db.Authorize, DataDirectory: filepath.Join(t.TempDir(), "files")})
 	return m, db, actor, vault
@@ -124,7 +125,7 @@ func TestSecretConfigurationValidationAndRevocation(t *testing.T) {
 	if _, err := m.SaveSecrets(ctx, actor, "fixture", 0, nil); !errors.Is(err, store.ErrPluginSecretsChanged) {
 		t.Fatal("version", err)
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.SaveSecrets(ctx, actor, "fixture", 1, nil); !errors.Is(err, store.ErrUnauthorized) {
@@ -232,7 +233,7 @@ func TestInvokeRejectsMalformedInputAndRevokedAuthorityBeforeExecution(t *testin
 			t.Fatal("invalid action payload accepted")
 		}
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.Invoke(ctx, actor, "fixture", "echo", json.RawMessage(`{}`)); !errors.Is(err, store.ErrUnauthorized) {

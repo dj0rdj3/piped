@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"piped/internal/access"
 	"slices"
 	"strings"
 	"testing"
@@ -32,7 +33,7 @@ func hostHarness(t *testing.T) (*Service, *store.Store, store.Actor, *secrets.Va
 	if err := db.CreateSession(ctx, user, "session", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	actor := store.Actor{User: user, SessionHash: "session"}
+	actor := access.Authenticated(user, access.SessionIdentity{Hash: "session"})
 	vault, _ := secrets.New(bytes.Repeat([]byte{23}, 32))
 	service, err := New(ctx, db, vault)
 	if err != nil {
@@ -119,7 +120,7 @@ func TestEncryptedHostLifecycle(t *testing.T) {
 	if err != nil || host.HasSudoPassword || host.RunAsSudo {
 		t.Fatal("disabled sudo retained secret")
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.List(ctx, actor); !errors.Is(err, store.ErrUnauthorized) {

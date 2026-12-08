@@ -12,10 +12,10 @@ try {
   await mkdir(path.join(fixture, 'src'));
   await writeFile(
     path.join(fixture, 'index.html'),
-    '<!doctype html><html><body class="min-w-80"><div id="app"></div><script type="module" src="/main.js"></script></body></html>',
+    '<!doctype html><html><body class="min-w-80"><div id="app"></div><script type="module" src="/main.ts"></script></body></html>',
   );
   await writeFile(
-    path.join(fixture, 'main.js'),
+    path.join(fixture, 'main.ts'),
     "import { createApp } from 'vue'; import App from './src/App.vue'; import './src/style.css'; createApp(App).mount('#app');",
   );
   await writeFile(

@@ -5,16 +5,18 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	notificationsmodel "piped/internal/notifications/model"
 	"slices"
 	"strings"
 
+	"piped/internal/access"
 	"piped/internal/problem"
 )
 
 const (
-	MaxJobNotificationTargets = 64
-	ScopeNotificationsRead    = "notifications:read"
-	ScopeNotificationsWrite   = "notifications:write"
+	MaxJobNotificationTargets = notificationsmodel.MaxJobNotificationTargets
+	ScopeNotificationsRead    = access.ScopeNotificationsRead
+	ScopeNotificationsWrite   = access.ScopeNotificationsWrite
 )
 
 var (
@@ -25,31 +27,6 @@ var (
 	ErrJobNotificationLimit = problem.New(problem.Invalid, "select at most 64 notification targets")
 	ErrJobNotification      = problem.New(problem.Invalid, "a notification target no longer exists; refresh and try again")
 )
-
-type NotificationEndpoint struct {
-	URL     string            `json:"url"`
-	Headers map[string]string `json:"headers,omitempty"`
-}
-
-type NotificationSecret struct {
-	Name       string `json:"-"`
-	Ciphertext []byte `json:"-"`
-}
-
-type NotificationTarget struct {
-	Endpoint       *NotificationEndpoint `json:"endpoint"`
-	SecretNames    []string              `json:"secret_names"`
-	Secrets        []NotificationSecret  `json:"-"`
-	Type           string                `json:"type"`
-	ID             string                `json:"id"`
-	Name           string                `json:"name"`
-	Method         string                `json:"method"`
-	Body           string                `json:"body"`
-	ContentType    string                `json:"content_type"`
-	Enabled        bool                  `json:"enabled"`
-	DefaultEnabled bool                  `json:"default_enabled"`
-	Version        int64                 `json:"version"`
-}
 
 const notificationColumns = `id, name, method, body, content_type, enabled, default_enabled, version, target_type, endpoint`
 

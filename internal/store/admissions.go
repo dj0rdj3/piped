@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	executionmodel "piped/internal/execution/model"
 
 	"piped/internal/problem"
 )
@@ -13,33 +14,10 @@ var ErrAdmissionConflict = problem.New(problem.Conflict, "request_id already ide
 
 // RunAdmission identifies the reviewed request separately from its server run ID.
 // Request identities are scoped to the authenticated user and retained with runs.
-type RunAdmission struct {
-	ID, JobID, RequestID string
-	Version              int64
-}
 
 // Admission is sealed: only a confirmed creation carries permission to launch.
 // ExistingRun contains public history and cannot provide a private snapshot.
-type Admission interface {
-	admission()
-	PublicRun() Run
-}
-
-type CreatedRun struct {
-	Run         Run          `json:"run"`
-	Job         Job          `json:"-"`
-	Connections []Connection `json:"-"`
-}
-
-func (CreatedRun) admission()       {}
-func (a CreatedRun) PublicRun() Run { return a.Run }
-
-type ExistingRun struct {
-	Run Run `json:"run"`
-}
-
-func (ExistingRun) admission()       {}
-func (a ExistingRun) PublicRun() Run { return a.Run }
+type Admission = executionmodel.Admission
 
 // UncertainCommit is produced only after attempting COMMIT on a new snapshot.
 // It grants permission to reconcile the proposed ID, never to execute its script.

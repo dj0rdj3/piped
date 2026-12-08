@@ -55,7 +55,7 @@ func httpClient(insecureSkipVerify bool) *http.Client {
 		Transport: &http.Transport{
 			Proxy:       nil,
 			DialContext: (&net.Dialer{Timeout: 2 * time.Second}).DialContext,
-			// #nosec G402 -- Certificate bypass is an explicit, archive-approved connection policy; other connections verify certificates.
+			// #nosec G402 -- Bypass requires both an approved archive grant and an explicit per-connection setting; new connections verify certificates.
 			TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: insecureSkipVerify},
 			TLSHandshakeTimeout:    2 * time.Second,
 			ResponseHeaderTimeout:  2 * time.Second,
@@ -85,12 +85,15 @@ func (m *Manager) httpRequest(ctx context.Context, call *invocation, input json.
 			return pluginapi.HTTPResponse{}, err
 		}
 		values := call.connectionSecrets
+		verification := call.connectionTrust
 		if values == nil {
 			if m.config.Store == nil || m.config.Vault == nil {
 				return pluginapi.HTTPResponse{}, errHTTP
 			}
 			var err error
-			values, err = m.config.Store.PluginSecretsSnapshot(ctx, call.actor, call.entry.id(), -1)
+			snapshot, snapshotErr := m.config.Store.PluginConnectionSnapshot(ctx, call.actor, call.entry.id(), -1)
+			err = snapshotErr
+			values, verification = snapshot.Secrets, snapshot.VerifyCertificates
 			if err != nil {
 				return pluginapi.HTTPResponse{}, err
 			}
@@ -131,7 +134,8 @@ func (m *Manager) httpRequest(ctx context.Context, call *invocation, input json.
 			return pluginapi.HTTPResponse{}, errHTTP
 		}
 		client := m.httpClient
-		if connection.InsecureSkipVerify {
+		verify, configured := verification[connection.ID]
+		if connection.InsecureSkipVerify && configured && !verify {
 			client = m.insecureHTTPClient
 		}
 		body, err := fetchHTTP(ctx, client, origin+request.Path, authorization)

@@ -3,7 +3,7 @@ import { test } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { markRaw } from 'vue';
 import { mountComponent } from '../../../support/component.js';
-import { confirmDiscardChanges } from '../../../../src/lib/unsaved-changes.js';
+import { confirmDiscardChanges } from '../../../../src/lib/unsaved-changes.ts';
 
 const props = {
   plugin: { manifest: { id: 'fixture', actions: ['echo'] } },

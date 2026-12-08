@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"piped/internal/access"
+	"piped/tests/testidentity"
 	"testing"
 	"time"
 )
@@ -12,7 +14,7 @@ func TestTrustMutationRechecksBothScopesAndRevocation(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().Unix()
 	key := APIKey{ID: "trust-key", Name: "Trust", UserID: actor.ID, CreatedAt: now, ExpiresAt: now + 3600, Scopes: []string{ScopeHostsWrite}}
-	if err := db.CreateLocalAPIKey(ctx, actor.User, key, "trust-hash"); err != nil {
+	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, "trust-hash"); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := db.ResolveAPIKey(ctx, "trust-hash", now)
@@ -39,5 +41,38 @@ func TestTrustMutationRechecksBothScopesAndRevocation(t *testing.T) {
 	trusted, err := db.TrustedHostKey(ctx, "host", "localhost", 22)
 	if err != nil || trusted != "reviewed-key" {
 		t.Fatal("failed transaction changed trust", trusted, err)
+	}
+}
+
+func TestFreshPasswordVersionRejectsOtherwiseValidSessionAndKey(t *testing.T) {
+	db, session, _ := admissionFixture(t)
+	ctx := context.Background()
+	account := testidentity.Account(t, db, session.User)
+	key := APIKey{ID: "password-version-key", Name: "Version fixture", UserID: account.ID, Purpose: "production", CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix(), Scopes: []string{ScopeHostsRead}}
+	if err := db.CreateUserAPIKey(ctx, session, key, "password-version-hash"); err != nil {
+		t.Fatal(err)
+	}
+	caller, err := db.ResolveAPIKey(ctx, "password-version-hash", time.Now().Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, current := range []Actor{session, caller} {
+		if err := db.Authorize(ctx, current, ScopeHostsRead); err != nil {
+			t.Fatal("positive caller control failed", err)
+		}
+		if current.APIKeyHash() != "" {
+			if hash, err := db.ReauthenticationHash(ctx, current); !errors.Is(err, ErrUnauthorized) || hash != "" {
+				t.Fatal("personal key obtained a private browser reauthentication hash", err)
+			}
+		}
+		stale := account
+		stale.PasswordHash = "older-password-version"
+		actor := access.Authenticated(stale, current.Identity)
+		if err := db.Authorize(ctx, actor, ScopeHostsRead); !errors.Is(err, ErrUnauthorized) {
+			t.Fatal("stale password version authorized", err)
+		}
+		if err := db.Authorize(ctx, current, ScopeHostsRead); err != nil {
+			t.Fatal("rejected stale caller changed valid authority", err)
+		}
 	}
 }

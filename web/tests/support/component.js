@@ -3,7 +3,7 @@ import { onTestFinished, vi } from 'vitest';
 import { AssertionError, fail } from 'node:assert';
 
 const requestMock = vi.fn();
-vi.doMock('../../src/lib/api.js', () => ({ api: requestMock }));
+vi.doMock('../../src/lib/api.ts', () => ({ api: requestMock }));
 const components = import.meta.glob('../../src/**/*.vue');
 
 // Components legitimately catch API failures. A broken test fixture is not an

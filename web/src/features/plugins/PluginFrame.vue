@@ -1,16 +1,23 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type {
+  PluginPackage,
+  PluginView,
+  PluginComponent,
+  PluginInvoke,
+} from '../../lib/contracts.d.ts';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { connectPluginFrame } from './frame-bridge.js';
-import { registerUnsavedChanges } from '../../lib/unsaved-changes.js';
+import { connectPluginFrame } from './frame-bridge.ts';
+import { registerUnsavedChanges } from '../../lib/unsaved-changes.ts';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
 
 const props = defineProps({
-  plugin: { type: Object, required: true },
-  view: { type: Object, required: true },
-  component: { type: Object, required: true },
-  invoke: { type: Function, required: true },
+  plugin: { type: Object as PropType<PluginPackage>, required: true },
+  view: { type: Object as PropType<PluginView>, required: true },
+  component: { type: Object as PropType<PluginComponent>, required: true },
+  invoke: { type: Function as PropType<PluginInvoke>, required: true },
 });
-const frame = ref(null);
+const frame = ref<(HTMLIFrameElement & { connectionAllowlist?: string }) | null>(null);
 const blocked = ref(false);
 const documentToken = window.crypto.randomUUID();
 const source = computed(

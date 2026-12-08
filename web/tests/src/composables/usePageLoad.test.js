@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createRenderer } from 'vue';
-import { usePageLoad } from '../../../src/composables/usePageLoad.js';
+import { usePageLoad } from '../../../src/composables/usePageLoad.ts';
 
 function pageHarness(t) {
   const requests = [];

@@ -138,6 +138,13 @@ type faultRows struct {
 	fault *storageFault
 }
 
+func (r *faultRows) ColumnTypeDatabaseTypeName(index int) string {
+	if metadata, ok := r.Rows.(driver.RowsColumnTypeDatabaseTypeName); ok {
+		return metadata.ColumnTypeDatabaseTypeName(index)
+	}
+	return ""
+}
+
 func (r *faultRows) Next(values []driver.Value) error {
 	if err := r.fault.hit("row read"); err != nil {
 		if !r.fault.corruptRows {
@@ -163,12 +170,13 @@ func (r *faultRows) Close() error {
 }
 
 type atomicFixture struct {
-	db     *Store
-	actor  Actor
-	job    Job
-	host   Host
-	target NotificationTarget
-	other  User
+	db      *Store
+	actor   Actor
+	job     Job
+	host    Host
+	target  NotificationTarget
+	other   Account
+	account Account
 }
 
 func newAtomicFixture(t *testing.T) atomicFixture {
@@ -215,7 +223,7 @@ func newAtomicFixture(t *testing.T) atomicFixture {
 	if err := db.CreateLocalAPIKey(ctx, u, APIKey{ID: "existing-local-key", UserID: u.ID, Name: "Fixture local key", Scopes: []string{ScopeJobsRead}, CreatedAt: 1, ExpiresAt: 2}, "existing-local-key-hash"); err != nil {
 		t.Fatal(err)
 	}
-	return atomicFixture{db: db, actor: a, job: job, host: host, target: target, other: other}
+	return atomicFixture{db: db, actor: a, job: job, host: host, target: target, other: other, account: u}
 }
 
 func snapshotRows(t *testing.T, db *sql.DB) map[string][]string {
@@ -333,10 +341,10 @@ func TestStorageFailuresPreserveTransactionAtomicity(t *testing.T) {
 		{"detect accounts", true, func(f atomicFixture) error { _, err := f.db.HasUsers(ctx); return err }},
 
 		{"create session", false, func(f atomicFixture) error {
-			return f.db.CreateSession(ctx, f.actor.User, "new-session", time.Now().Unix(), time.Now().Add(time.Hour).Unix())
+			return f.db.CreateSession(ctx, f.account, "new-session", time.Now().Unix(), time.Now().Add(time.Hour).Unix())
 		}},
 		{"local key", false, func(f atomicFixture) error {
-			return f.db.CreateLocalAPIKey(ctx, f.actor.User, APIKey{ID: "new-local-key", UserID: f.actor.ID, Name: "New fixture", Scopes: []string{ScopeJobsRead}, CreatedAt: 1, ExpiresAt: 2}, "new-local-key-hash")
+			return f.db.CreateLocalAPIKey(ctx, f.account, APIKey{ID: "new-local-key", UserID: f.actor.ID, Name: "New fixture", Scopes: []string{ScopeJobsRead}, CreatedAt: 1, ExpiresAt: 2}, "new-local-key-hash")
 		}},
 		{"revoke local key", false, func(f atomicFixture) error { return f.db.RevokeLocalAPIKey(ctx, "existing-local-key") }},
 		{"complete hosts page", true, func(f atomicFixture) error { _, err := f.db.HostsPage(ctx, f.actor, ListRequest{}); return err }},
@@ -354,6 +362,7 @@ func TestStorageFailuresPreserveTransactionAtomicity(t *testing.T) {
 			_, err := f.db.SaveJob(ctx, f.actor, f.job, nil, false)
 			return err
 		}},
+		{"reauthenticate current session", true, func(f atomicFixture) error { _, err := f.db.ReauthenticationHash(ctx, f.actor); return err }},
 		{"read users", true, func(f atomicFixture) error { _, err := f.db.Users(ctx, f.actor); return err }},
 		{"read credentials", true, func(f atomicFixture) error { _, err := f.db.Credentials(ctx, f.actor); return err }},
 		{"read hosts", true, func(f atomicFixture) error { _, err := f.db.Hosts(ctx, f.actor); return err }},

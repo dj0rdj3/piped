@@ -143,7 +143,7 @@ func New(a *auth.Service, c Config) (http.Handler, error) {
 	}
 	if c.Executions != nil {
 		// Terminal sockets accept browser sessions only, never bearer keys.
-		mux.HandleFunc("GET /api/runs/{run}/hosts/{host}/terminal", s.endpoint(terminal.New(a.Store, c.Executions, c.Origin, s.apiLimiter.allow).Serve, true))
+		mux.HandleFunc("GET /api/runs/{run}/hosts/{host}/terminal", s.endpoint(terminal.New(c.Executions.TerminalHistory(), c.Executions, c.Origin, s.apiLimiter.allow).Serve, true))
 	}
 	if c.Development {
 		development.Register(mux, development.Config{

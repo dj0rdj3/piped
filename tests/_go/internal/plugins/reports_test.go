@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"piped/tests/testidentity"
 	"strings"
 	"sync"
 	"testing"
@@ -244,7 +245,7 @@ func TestTrackedActionAdmissionFailsClosedWithoutStorageOrFreshAuthority(t *test
 	mft := manifest()
 	mft.Reports = []string{"echo"}
 	m, db, actor, _ := secretFixture(t, mft)
-	if err := db.DeleteSession(context.Background(), actor.SessionHash); err != nil {
+	if err := db.DeleteSession(context.Background(), actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	// A transport's stale authorization result cannot bypass the store transaction.
@@ -344,7 +345,7 @@ func TestReportContextOnlyDisclosesValidatedAdmittedOrigin(t *testing.T) {
 	}
 	// Snapshot denial must still leave a truthful failed action report.
 	m.config.Authorize = func(context.Context, store.Actor, string) error { return nil }
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.Invoke(ctx, actor, "fixture", "echo", json.RawMessage(`{}`)); !errors.Is(err, store.ErrUnauthorized) {
@@ -352,7 +353,7 @@ func TestReportContextOnlyDisclosesValidatedAdmittedOrigin(t *testing.T) {
 	}
 	m.config.Vault = nil
 	// Fresh admission first, then reject missing decryption authority.
-	if err := db.CreateSession(ctx, actor.User, "plugin-session", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
+	if err := db.CreateSession(ctx, testidentity.Account(t, db, actor.User), "plugin-session", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.Invoke(ctx, actor, "fixture", "echo", json.RawMessage(`{}`)); !errors.Is(err, store.ErrForbidden) {
@@ -383,7 +384,7 @@ func TestReportConnectionSnapshotRequiresSecretAuthority(t *testing.T) {
 	mft.ReportContext = map[string]ReportContext{"echo": {Job: "Proxmox sync", Connection: "provider"}}
 	m, db, actor, _ := secretFixture(t, mft)
 	key := store.APIKey{ID: "report-key", UserID: actor.ID, Name: "Invoke only", Scopes: []string{store.ScopePluginsInvoke}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, actor.User, key, "report-hash"); err != nil {
+	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, "report-hash"); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := db.ResolveAPIKey(ctx, "report-hash", time.Now().Unix())

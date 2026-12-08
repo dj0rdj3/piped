@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"piped/internal/access"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -84,7 +85,7 @@ func terminalHandlerFixture() (*Handler, *terminalStoreFixture, *terminalExecuti
 	return &Handler{store: db, executions: engine, origin: "http://127.0.0.1:8080", allow: func(string, time.Time) bool { return true }}, db, engine
 }
 func terminalActor() store.Actor {
-	return store.Actor{User: store.User{ID: 1}, SessionHash: "fixture-session"}
+	return store.Actor{User: store.User{ID: 1}, Identity: access.SessionIdentity{Hash: "fixture-session"}}
 }
 
 func serveTerminalFixture(t *testing.T, h *Handler, kind string) (*websocket.Conn, <-chan struct{}) {

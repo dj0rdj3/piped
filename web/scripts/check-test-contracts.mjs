@@ -8,8 +8,13 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { faultCases as cases } from '../tests/scripts/contract-faults.js';
+import { isolateDeploymentEnvironment } from './test-environment.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+const configurationReference = await readFile(path.join(root, '.env.example'), 'utf8');
+const deploymentNames = [...configurationReference.matchAll(/^([A-Z_][A-Z0-9_]*)=/gm)].map(
+  (match) => match[1],
+);
 
 function replaceOnce(source, before, after) {
   assert.equal(source.split(before).length, 2, 'Fault target must match exactly once.');
@@ -22,7 +27,11 @@ function execute(command, args, cwd = root, environment = {}) {
     encoding: 'utf8',
     timeout: 180000,
     maxBuffer: 16 * 1024 * 1024,
-    env: { ...process.env, CGO_ENABLED: '0', ...environment },
+    env: {
+      ...isolateDeploymentEnvironment(process.env, deploymentNames),
+      CGO_ENABLED: '0',
+      ...environment,
+    },
   });
   if (result.error || result.signal) {
     throw new Error(`Fault-check process failed: ${result.error?.message || result.signal}`);

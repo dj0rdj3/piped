@@ -4,11 +4,15 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"piped/internal/auth"
+	"piped/internal/store"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestHTTPSCertificateBypassIsApprovedAndConnectionScoped(t *testing.T) {
@@ -50,6 +54,12 @@ func TestHTTPSCertificateBypassIsApprovedAndConnectionScoped(t *testing.T) {
 	if _, err := m.httpRequest(ctx, call, verified); err == nil || requests.Load() != 0 {
 		t.Fatal("default connection accepted an untrusted certificate", err)
 	}
+	if _, err := m.httpRequest(ctx, call, insecure); err == nil || requests.Load() != 0 {
+		t.Fatal("archive grant enabled a certificate exception without configuration", err)
+	}
+	if _, err := m.SaveConnection(ctx, actor, "fixture", 1, ConnectionChanges{VerifyCertificates: map[string]bool{"unverified": false}}); err != nil {
+		t.Fatal(err)
+	}
 	response, err := m.httpRequest(ctx, call, insecure)
 	if err != nil || string(response.Body) != `{"data":"fixture"}` || requests.Load() != 1 {
 		t.Fatal("approved bypass did not accept an untrusted certificate", response, err)
@@ -81,10 +91,47 @@ func TestHTTPSCertificateBypassIsApprovedAndConnectionScoped(t *testing.T) {
 		t.Fatal("certificate bypass allowed a redirect", err)
 	}
 	plainHTTP := "http://127.0.0.1:8006"
-	if _, err := m.SaveSecrets(ctx, actor, "fixture", 1, []SecretChange{{Name: "address", Value: &plainHTTP}}); err != nil {
+	if _, err := m.SaveSecrets(ctx, actor, "fixture", 2, []SecretChange{{Name: "address", Value: &plainHTTP}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.httpRequest(ctx, call, insecure); err == nil || requests.Load() != 4 {
 		t.Fatal("certificate bypass allowed a plaintext HTTP origin", err)
+	}
+}
+
+func TestCertificatePolicyRequiresConfigurationAndSecretAuthority(t *testing.T) {
+	manifest := connectionManifest()
+	manifest.Connections[0].InsecureSkipVerify = true
+	m, db, actor, _ := secretFixture(t, manifest)
+	ctx := context.Background()
+	for _, scopes := range [][]string{{store.ScopePluginsWrite}, {store.ScopePluginsSecrets}} {
+		key, token, err := auth.NewUserAPIKey(actor.User, "limited trust editor", scopes, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hash := auth.TokenHash(token)
+		if err := db.CreateUserAPIKey(ctx, actor, key, hash); err != nil {
+			t.Fatal(err)
+		}
+		caller, err := db.ResolveAPIKey(ctx, hash, time.Now().Unix())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.SaveConnection(ctx, caller, "fixture", 0, ConnectionChanges{VerifyCertificates: map[string]bool{"provider": false}}); !errors.Is(err, store.ErrForbidden) {
+			t.Fatal("partial authority changed connection trust", err)
+		}
+		metadata, err := m.SecretMetadata(ctx, actor, "fixture")
+		if err != nil || metadata.Version != 0 || len(metadata.VerifyCertificates) != 0 {
+			t.Fatal("denied trust write changed configuration", metadata, err)
+		}
+	}
+	for _, changes := range []map[string]bool{{"unknown": false}, {"provider": true, "unknown": true}} {
+		if _, err := m.SaveConnection(ctx, actor, "fixture", 0, ConnectionChanges{VerifyCertificates: changes}); err == nil {
+			t.Fatal("undeclared trust policy accepted")
+		}
+	}
+	verified, _, verifiedActor, _ := secretFixture(t, connectionManifest())
+	if _, err := verified.SaveConnection(ctx, verifiedActor, "fixture", 0, ConnectionChanges{VerifyCertificates: map[string]bool{"provider": false}}); err == nil {
+		t.Fatal("host configuration expanded the archive's trust grant")
 	}
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { appendTerminalOutput } from '../../../../src/features/executions/terminal-output.js';
+import { appendTerminalOutput } from '../../../../src/features/executions/terminal-output.ts';
 
 function state() {
   return { text: '', cursor: 0, escape: '' };

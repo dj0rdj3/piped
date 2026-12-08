@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import { deferred, mountComponent, mountView, settle } from '../../../support/component.js';
 import { click } from '../../../support/dom.js';
-import { registerUnsavedChanges } from '../../../../src/lib/unsaved-changes.js';
+import { registerUnsavedChanges } from '../../../../src/lib/unsaved-changes.ts';
 import { resourceRequest, user } from '../../../support/resources.js';
 
 const available = {

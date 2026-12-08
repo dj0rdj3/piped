@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"piped/internal/access"
+	"piped/tests/testidentity"
 	"slices"
 	"strings"
 	"sync"
@@ -33,7 +35,7 @@ func jobHarness(t *testing.T) (*Service, *store.Store, store.Actor, []store.Host
 	if err := db.CreateSession(ctx, user, "session", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	actor := store.Actor{User: user, SessionHash: "session"}
+	actor := access.Authenticated(user, access.SessionIdentity{Hash: "session"})
 	vault, err := secrets.New(bytes.Repeat([]byte{27}, 32))
 	if err != nil {
 		t.Fatal(err)
@@ -247,7 +249,7 @@ func TestJobAuthorizationAndIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CreateLocalAPIKey(ctx, actor.User, key, auth.TokenHash(token)); err != nil {
+	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, auth.TokenHash(token)); err != nil {
 		t.Fatal(err)
 	}
 	readActor, err := db.ResolveAPIKey(ctx, auth.TokenHash(token), time.Now().Unix())
@@ -275,7 +277,7 @@ func TestJobAuthorizationAndIDs(t *testing.T) {
 	if err := service.Delete(ctx, readActor, job.ID, 1); !errors.Is(err, store.ErrUnauthorized) {
 		t.Fatalf("revoked key delete: %v", err)
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.List(ctx, actor); !errors.Is(err, store.ErrUnauthorized) {

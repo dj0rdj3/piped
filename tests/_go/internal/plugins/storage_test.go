@@ -268,7 +268,7 @@ func TestStorageStartupRejectsMissingConfigurationAndLinkedRoots(t *testing.T) {
 				}
 			}
 			m := &Manager{config: Config{DataDirectory: path}}
-			e := &entry{Package: &Package{Enabled: true, Manifest: storageManifest()}}
+			e := newEntry(&Package{Enabled: true, Manifest: storageManifest()})
 			if err := m.openStorage(e); err == nil {
 				_ = e.storage.Close()
 				t.Fatal("unsafe or missing storage root accepted")

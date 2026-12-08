@@ -93,7 +93,7 @@ func (e *Engine) maintenanceWindow(ctx context.Context) (bool, error) {
 // maintenanceWorker owns retention, output compression and space reclamation.
 // All goroutines join before execution ownership and database storage are closed.
 type maintenanceWorker struct {
-	db            *store.Store
+	db            historyMaintenance
 	archiveReady  chan struct{}
 	retentionDays int
 	reclaim       func()

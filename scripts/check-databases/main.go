@@ -60,7 +60,7 @@ func run() error {
 	startup := flag.Duration("startup-timeout", 3*time.Minute, "database startup deadline")
 	memory := flag.String("memory", "1g", "per-container memory and tmpfs limit")
 	cpus := flag.String("cpus", "2", "per-container CPU limit")
-	parallel := flag.Int("parallel", 2, "Go package and test parallelism")
+	parallel := flag.Int("parallel", 1, "Go package and test parallelism")
 	tests := flag.String("run", "", "optional Go test name pattern for focused regressions")
 	coverage := flag.String("coverage-dir", "", "optional directory for separate database and build-profile coverage reports")
 	databasePackages := flag.Bool("database-packages", false, "run database-dependent packages and all HTTP integrations; pure runtime/SDK tests run in make check")
@@ -241,7 +241,7 @@ func checkImage(ctx context.Context, image, directory string, startup time.Durat
 			arguments = append(arguments, "-run", limits.tests)
 		}
 		if limits.databasePackages {
-			arguments = append(arguments, "./internal/auth", "./internal/credentials", "./internal/execution", "./internal/hosts", "./internal/httpserver/...", "./internal/jobs", "./internal/notifications", "./internal/store", "./tests/_go/internal/httpserver/integration")
+			arguments = append(arguments, "./internal/auth", "./internal/credentials", "./internal/execution", "./internal/hosts", "./internal/httpserver/...", "./internal/jobs", "./internal/notifications", "./internal/recovery", "./internal/store", "./tests/_go/internal/httpserver/integration")
 		} else {
 			arguments = append(arguments, "./internal/...", "./tests/_go/internal/httpserver/integration")
 		}

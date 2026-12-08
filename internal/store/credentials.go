@@ -12,18 +12,6 @@ import (
 
 var ErrCredentialName = problem.New(problem.Conflict, "credential name already exists")
 
-// Credential contains only public metadata. Secret material is kept in a
-// separate database column and is never selected by UI-facing queries.
-type Credential struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	PublicKey     string `json:"public_key"`
-	Fingerprint   string `json:"fingerprint"`
-	Algorithm     string `json:"algorithm"`
-	HasPassphrase bool   `json:"has_passphrase"`
-	CreatedAt     int64  `json:"created_at"`
-}
-
 // VerifyVault atomically pins the database to its deployment key. A missing
 // verification record in a database with secrets is corruption, not a new vault.
 func (s *Store) VerifyVault(ctx context.Context, v *secrets.Vault) error {

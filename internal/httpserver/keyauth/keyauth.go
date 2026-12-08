@@ -56,7 +56,7 @@ func New(config Config, next func(http.ResponseWriter, *http.Request, store.Acto
 			}
 			return
 		}
-		if !config.Allow("key:"+actor.APIKeyHash, time.Now()) {
+		if !config.Allow("key:"+actor.APIKeyHash(), time.Now()) {
 			w.Header().Set("Retry-After", "60")
 			response.JSON(w, 429, map[string]string{"error": "too many API requests"})
 			return

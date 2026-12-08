@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"piped/internal/access"
 	"piped/internal/cron"
-	"piped/internal/store"
 )
 
 type SchedulePreview struct {
@@ -14,8 +14,8 @@ type SchedulePreview struct {
 	ServerTimezone string      `json:"server_timezone"`
 }
 
-func (s *Service) PreviewSchedule(ctx context.Context, actor store.Actor, expression string) (SchedulePreview, error) {
-	if err := s.store.Authorize(ctx, actor, store.ScopeJobsRead); err != nil {
+func (s *Service) PreviewSchedule(ctx context.Context, actor access.Actor, expression string) (SchedulePreview, error) {
+	if err := s.store.Authorize(ctx, actor, access.ScopeJobsRead); err != nil {
 		return SchedulePreview{}, err
 	}
 	return previewSchedule(ctx, expression, time.Now().In(time.Local))

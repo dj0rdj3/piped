@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { ref } from 'vue';
 import { test, vi } from 'vitest';
-import { useClipboard } from '../../../src/composables/useClipboard.js';
+import { useClipboard } from '../../../src/composables/useClipboard.ts';
 import { deferred, mountModel } from '../../support/component.js';
 
 function dialog(t, writeText) {

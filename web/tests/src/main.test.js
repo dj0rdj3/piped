@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import { createApp } from 'vue';
-import { api } from '../../src/lib/api.js';
+import { api } from '../../src/lib/api.ts';
 
 vi.mock('vue', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, createApp: vi.fn(actual.createApp) };
 });
-vi.mock('../../src/lib/api.js', () => ({ api: vi.fn() }));
+vi.mock('../../src/lib/api.ts', () => ({ api: vi.fn() }));
 
 test('browser startup mounts the real app and presents sign-in for an unauthenticated session', async (t) => {
   document.body.innerHTML = '<div id="app"></div>';
   api.mockRejectedValue(Object.assign(new Error('Sign in required'), { status: 401 }));
-  await import('../../src/main.js');
+  await import('../../src/main.ts');
   const app = createApp.mock.results[0].value;
   t.onTestFinished(() => app.unmount());
   await vi.waitFor(() => {

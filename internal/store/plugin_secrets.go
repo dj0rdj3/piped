@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"piped/internal/problem"
@@ -10,23 +11,16 @@ import (
 
 var ErrPluginSecretsChanged = problem.New(problem.Conflict, "plugin secrets changed; refresh and try again")
 
-type PluginSecrets struct {
-	Version int64    `json:"version"`
-	Names   []string `json:"secret_names"`
-}
-
-// PluginSecretChange carries ciphertext only. A nil value removes the named slot.
-type PluginSecretChange struct {
-	Name       string
-	Ciphertext []byte
-}
-
 func pluginSecretMetadata(ctx context.Context, tx writeTransaction, plugin string) (PluginSecrets, error) {
-	result := PluginSecrets{Names: []string{}}
+	result := PluginSecrets{Names: []string{}, VerifyCertificates: map[string]bool{}}
 	err := tx.QueryRowContext(ctx, `SELECT version FROM plugin_settings WHERE plugin_id = ?`, plugin).Scan(&result.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, nil
 	}
+	if err != nil {
+		return result, err
+	}
+	result.VerifyCertificates, err = pluginConnectionTrust(ctx, tx, plugin)
 	if err != nil {
 		return result, err
 	}
@@ -50,6 +44,12 @@ func (s *Store) PluginSecretMetadata(ctx context.Context, actor Actor, plugin st
 // requiredScopes protects configuration later consumed by a delegated schedule.
 // Recheck those scopes inside the same transaction as the secret update.
 func (s *Store) SavePluginSecrets(ctx context.Context, actor Actor, plugin string, version int64, changes []PluginSecretChange, requiredScopes []string) (PluginSecrets, error) {
+	return s.SavePluginConnection(ctx, actor, plugin, version, changes, nil, requiredScopes)
+}
+
+// SavePluginConnection commits ciphertext and trust policy under one version and
+// fresh authority check. The manager validates connection IDs against approval.
+func (s *Store) SavePluginConnection(ctx context.Context, actor Actor, plugin string, version int64, changes []PluginSecretChange, verification map[string]bool, requiredScopes []string) (PluginSecrets, error) {
 	tx, err := s.beginAuthorized(ctx, actor, ScopePluginsWrite)
 	if err != nil {
 		return PluginSecrets{}, err
@@ -85,6 +85,17 @@ func (s *Store) SavePluginSecrets(ctx context.Context, actor Actor, plugin strin
 			}
 		}
 	}
+	for connection, verify := range verification {
+		current.VerifyCertificates[connection] = verify
+	}
+	encoded, _ := json.Marshal(current.VerifyCertificates)
+	if _, err := tx.ExecContext(ctx, `DELETE FROM plugin_connection_trust WHERE plugin_id = ?`, plugin); err != nil {
+		return current, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO plugin_connection_trust(plugin_id, verification) VALUES(?, ?)`, plugin, string(encoded)); err != nil {
+		return current, err
+	}
+
 	result, err := pluginSecretMetadata(ctx, tx, plugin)
 	if err != nil {
 		return result, err
@@ -117,24 +128,31 @@ func (s *Store) PluginSecret(ctx context.Context, actor Actor, plugin, name stri
 // one fresh authorization and version check. A negative version selects the
 // current snapshot for internal broker requests. It never changes stored values.
 func (s *Store) PluginSecretsSnapshot(ctx context.Context, actor Actor, plugin string, version int64) (map[string][]byte, error) {
+	snapshot, err := s.PluginConnectionSnapshot(ctx, actor, plugin, version)
+	return snapshot.Secrets, err
+}
+
+// PluginConnectionSnapshot binds connection credentials and trust in one fresh,
+// versioned transaction. Brokers never combine separately read revisions.
+func (s *Store) PluginConnectionSnapshot(ctx context.Context, actor Actor, plugin string, version int64) (PluginConnectionSnapshot, error) {
 	tx, err := s.beginAuthorized(ctx, actor, ScopePluginsSecrets)
 	if err != nil {
-		return nil, err
+		return PluginConnectionSnapshot{}, err
 	}
 	defer tx.Rollback()
 	if err := authorize(ctx, tx, actor, ScopePluginsInvoke); err != nil {
-		return nil, err
+		return PluginConnectionSnapshot{}, err
 	}
 	current, err := pluginSecretMetadata(ctx, tx, plugin)
 	if err != nil {
-		return nil, err
+		return PluginConnectionSnapshot{}, err
 	}
 	if version >= 0 && current.Version != version {
-		return nil, ErrPluginSecretsChanged
+		return PluginConnectionSnapshot{}, ErrPluginSecretsChanged
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT name, encrypted_value FROM plugin_secrets WHERE plugin_id = ?`, plugin)
 	if err != nil {
-		return nil, err
+		return PluginConnectionSnapshot{}, err
 	}
 	defer rows.Close()
 	values := map[string][]byte{}
@@ -142,12 +160,12 @@ func (s *Store) PluginSecretsSnapshot(ctx context.Context, actor Actor, plugin s
 		var name string
 		var ciphertext []byte
 		if err := rows.Scan(&name, &ciphertext); err != nil {
-			return nil, err
+			return PluginConnectionSnapshot{}, err
 		}
 		values[name] = ciphertext
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return PluginConnectionSnapshot{}, err
 	}
-	return values, tx.Commit()
+	return PluginConnectionSnapshot{Secrets: values, VerifyCertificates: current.VerifyCertificates}, tx.Commit()
 }

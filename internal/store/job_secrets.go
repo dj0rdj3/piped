@@ -10,10 +10,6 @@ var ErrJobSecret = problem.New(problem.Invalid, "provide a value for each new jo
 
 // JobSecret contains ciphertext for internal persistence and worker snapshots.
 // A nil ciphertext in an update preserves the existing value with that name.
-type JobSecret struct {
-	Name       string `json:"-"`
-	Ciphertext []byte `json:"-"`
-}
 
 func jobSecretNames(ctx context.Context, tx writeTransaction, jobID string) ([]string, error) {
 	return tx.queryStrings(ctx, `SELECT name FROM job_secrets WHERE job_id = ? ORDER BY name`, jobID)

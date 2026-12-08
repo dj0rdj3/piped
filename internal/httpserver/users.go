@@ -15,13 +15,13 @@ func (s *Server) users(w http.ResponseWriter, r *http.Request, actor store.Actor
 func (s *Server) reauthenticate(w http.ResponseWriter, r *http.Request, actor store.Actor, password string) error {
 	// Bearer-key routes authorize their explicit scope before reaching a handler
 	// and again inside its write transaction. Browser routes only resolve cookies.
-	if actor.APIKeyHash != "" {
+	if actor.APIKeyHash() != "" {
 		return nil
 	}
 	if err := s.throttle(w, r, actor.Username); err != nil {
 		return err
 	}
-	return s.auth.Reauthenticate(actor, password)
+	return s.auth.Reauthenticate(r.Context(), actor, password)
 }
 
 func (s *Server) createUser(w http.ResponseWriter, r *http.Request, actor store.Actor) error {

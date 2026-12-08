@@ -6,12 +6,6 @@ import (
 	"piped/internal/problem"
 )
 
-type PluginConfiguration struct {
-	ID       string `json:"id"`
-	PluginID string `json:"plugin_id"`
-	Name     string `json:"name"`
-}
-
 // LoadPluginConfigurations is startup-only metadata, never a transport handler.
 // Runtime entries inherit code and grants from an approved package, not this table.
 func (s *Store) LoadPluginConfigurations(ctx context.Context) ([]PluginConfiguration, error) {

@@ -74,7 +74,17 @@ func TestKeygenAndRequiredDeploymentKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keyLine := strings.SplitN(string(data), "\n", 2)[0]
+	var keyLine string
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "PIPED_ENCRYPTION_KEY=") {
+			keyLine = line
+			break
+		}
+	}
+	if keyLine == "" {
+		t.Fatal("generated configuration has no deployment key")
+	}
+
 	key := strings.TrimPrefix(keyLine, "PIPED_ENCRYPTION_KEY=")
 	if strings.Contains(output.String(), key) {
 		t.Fatal("keygen printed key")

@@ -4,6 +4,11 @@ export GOCACHE := $(CURDIR)/.cache/go-build
 export GOPATH := $(CURDIR)/.cache/go
 export npm_config_cache := $(CURDIR)/.cache/npm
 export CGO_ENABLED := 0
+# Keep local verification bounded; operators may explicitly raise these limits.
+export GOMAXPROCS ?= 2
+export GOMEMLIMIT ?= 768MiB
+export GOFLAGS ?= -p=1
+export NODE_OPTIONS ?= --max-old-space-size=1536
 export PATH := $(CURDIR)/.tools/bin:$(CURDIR)/.tools/go/bin:$(CURDIR)/.tools/node/bin:$(PATH)
 
 GO_PACKAGES := ./bundled-plugins/... ./cmd/... ./internal/... ./pluginapi/... ./web ./scripts/check-databases ./scripts/coverage-go ./scripts/pack-plugin ./scripts/test-go ./tests/testdatabase ./tests/testsyscall ./tests/_go/internal/httpserver/integration ./tests/_go/scripts/check-plugin-browser/... ./tests/_go/scripts/setup
@@ -66,8 +71,8 @@ dev: frontend-dev
 test: frontend
 	CGO_ENABLED=0 $(GO_TEST) test $(GO_PACKAGES)
 	CGO_ENABLED=0 $(GO_TEST) test -tags development $(GO_PACKAGES)
-	CGO_ENABLED=1 $(GO_TEST) test -race $(GO_PACKAGES)
-	CGO_ENABLED=1 $(GO_TEST) test -tags development -race $(GO_PACKAGES)
+	CGO_ENABLED=1 $(GO_TEST) test -race -timeout=20m $(GO_PACKAGES)
+	CGO_ENABLED=1 $(GO_TEST) test -tags development -race -timeout=20m $(GO_PACKAGES)
 	npm --prefix web test
 
 coverage: frontend

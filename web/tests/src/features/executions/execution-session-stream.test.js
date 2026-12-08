@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import { mountModel, deferred, settle } from '../../../support/component.js';
-import { useExecutionSession } from '../../../../src/features/executions/useExecutionSession.js';
+import { useExecutionSession } from '../../../../src/features/executions/useExecutionSession.ts';
 
 async function streamingSession(t, { initialRun, request, truncated = true, props = {} } = {}) {
   const run = initialRun || {

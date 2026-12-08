@@ -2531,3 +2531,206 @@ website through Pages on the accompanying push to `main`. The completed full
 checks and coverage matrix remain valid for unchanged runtime code; rerun the
 affected documentation, installation-fixture and website checks for the release
 link changes.
+
+## 2026-12-07 - Modular redesign and installation recovery
+
+The user approved the reviewed redesign, TypeScript dependencies, stronger update
+recovery/database versioning, and CLI-only encrypted export/restore, including
+starting a bare installation with an archive path. Keep every feature and security
+guarantee. Recovery archives use a versioned logical database representation so
+server-database installations can recover without database-server tooling. Restore validates first in staged SQLite, then publishes local SQLite or imports
+into an empty server database selected through a hidden new-DSN prompt. Archived
+DSNs must never reconnect to the source installation. Authentication completes in private staging before atomic
+installation publication; existing installations are never overwritten.
+
+
+## 2026-12-07 - Bounded disk and verification work
+
+Coalesce already-masked terminal output before durable multi-row writes. A short
+flush timer preserves interactive output; completion joins the buffer before
+publishing durable results. Compression selects remaining raw output rather than
+rescanning every historical host. Report persistence deferral once per retry
+episode. Keep database fsync, retention, cursor and secret-masking guarantees.
+
+Recovery stages the logical snapshot compressed, avoiding an additional complete
+uncompressed copy. Go package and frontend workers run serially by default with
+bounded CPU and runtime memory targets after a verification OOM. These are runtime
+memory targets, not hard operating-system limits; explicit operator overrides
+remain available. Database containers retain their existing hard resource limits.
+
+
+## 2026-12-07 - Configuration-owned HTTPS trust
+
+Keep the approved archive as the ceiling on certificate exceptions. New connection
+configurations verify certificates; the host editor owns a visible exception,
+versioned and captured with its credentials. An additive policy table distinguishes
+legacy settings from newly saved settings, without rewriting migration history or
+approved archives. Startup inherits existing approved policies once. Optional
+operator-selected PEM roots preserve certificate and hostname verification and
+travel with encrypted installation recovery.
+
+See [Go TLS configuration](https://pkg.go.dev/crypto/tls#Config) for the certificate
+and hostname checks affected by the explicit exception.
+
+
+## 2026-12-07 - Restore control files and commit identity
+
+Restrict official snapshot members to their managed basenames and reserve control
+filenames for the restore engine. Authenticated archive content must never replace
+staged configuration or recovery metadata through a different namespace. Regressions
+reject those paths before publication.
+
+The former unrestricted official namespace could let `official/.env` replace the
+relocated configuration when official snapshots were moved into place. The checks
+in [archive.go](../internal/recovery/archive.go) and
+[restore.go](../internal/recovery/restore.go) reject these aliases and control-file
+collisions before publication.
+
+Sync the private journal file before syncing and publishing its directory. Keep a
+random restore operation ID separate from the logical snapshot digest: identical
+snapshot bytes do not identify the same SQL commit. Resume verifies both properties
+and retains recovery intent until cleanup is durable. Kernel fault tests reject
+write, sync and close failures instead of acknowledging a durable journal.
+
+Sync restored directories from their deepest children to the installation root
+before publication. File fsync alone does not persist nested directory entries.
+Batch directory syncs once per directory and keep the traversal bounded in memory.
+
+Check server restore destinations under the migration session lock, before any
+DDL. An accidentally selected initialized database must retain both its records
+and unapplied migration history. Only the same committed restore operation may
+reopen populated data while reconciling its journal.
+
+The ordinary database opener could apply pending migrations before import rejected
+a populated target. [restore_target.go](../internal/store/restore_target.go) checks
+the destination under the lock established in
+[server_migrations.go](../internal/store/server_migrations.go), before migration
+DDL. Regression tests verify that rejected destinations retain their records and
+unapplied migration history.
+
+Recovery framing uses Go's random-nonce GCM API. Its empty nonce argument requests
+an internally generated nonce, rather than a fixed IV. Received frame comparisons
+widen to 64 bits; generated frames are bounded to 65536 plaintext bytes plus the
+API's 28-byte overhead. Keep the reviewed scanner notes at those exact lines.
+See [Go's random-nonce GCM API](https://pkg.go.dev/crypto/cipher#NewGCMWithRandomNonce).
+
+Require explicit boolean verification values in both connection request bodies
+and stored policies. Go's ordinary bool decoding treats JSON null as false; that
+must not turn a malformed setting into a certificate exception. Decode into a
+temporary policy and publish it only after every value has been validated.
+
+The former `map[string]bool` request field could therefore disable verification
+without an explicit `false` choice when the archive permitted an exception.
+[verification.go](../internal/plugins/model/verification.go) rejects null and
+non-boolean values before the save, test and preview handlers in
+[plugins.go](../internal/httpserver/plugins.go) perform privileged work.
+[plugin_trust.go](../internal/store/plugin_trust.go) applies the same validation to
+stored policies. Regression tests cover every handler and persisted malformed
+policies; a controlled mutation verifies that accepting null makes the tests fail.
+
+
+## 2026-12-08 - Environment precedence and recovery identity
+
+The user requested environment-first runtime configuration in both binary and
+Docker deployments. Resolve supported variables individually above private-file
+values, while explicit CLI options remain highest. Preserve the distinction
+between unset and explicitly empty values and validate the resulting settings.
+Keep private-file permissions and format checks even when some values are
+replaced. Environment-only deployments need no generated file when their key is
+provided explicitly.
+
+Freeze effective file/environment values once for encrypted export. Recovery
+parses archived configuration and an explicitly selected target file without the
+source process's environment. Before resuming a pending restore or starting a
+bare restored installation, refuse environment overrides that would replace its
+chosen database, key or managed paths. This preserves the hidden new-DSN choice
+without silently changing the operator's process environment. Test launchers
+remove runtime settings to prevent ambient production DSNs from redirecting
+fixtures, while retaining test database and coverage controls.
+
+
+## 2026-12-08 - Compose deployment examples
+
+Use the shared `compose.yaml` for Docker service examples in the README, source
+build guide, operations guide and public website. Match the existing user,
+mounts, loopback publication, capabilities, timezone and rotating log policy.
+Require explicit host UID/GID interpolation and keep those deployment variables
+out of the application's private configuration file.
+
+Compose owns the desired application image, so Compose installations use
+`docker compose pull` and `docker compose up` for upgrades. Keep the integrated
+companion example explicitly limited to existing unmanaged containers. One-off
+recovery commands retain direct Docker invocation when they need a temporary
+archive mount and a separate destination. This changes documentation and the
+shared deployment example, without changing application behavior.
+
+
+## 2026-12-08 - UI updates for Compose
+
+The user explicitly requested integrated updates for Compose, superseding the
+previous recommendation to manage these application updates only through Compose.
+Keep Docker access in the companion and reuse the verified Docker API replacement
+and rollback flow. No Compose executable or YAML parser is added to the image.
+
+Publish a private JSON-formatted `compose.override.yaml`, which Compose accepts
+as YAML and automatically merges after the base manifest. Pin both application
+and companion services to the verified official registry digest. Leave the base
+manifest and interpolation `.env` unchanged. A durable journal records the old,
+new and rollback pins before downtime. Rollback restores a pinned previous image,
+even when no override existed before the update. Compare file contents before
+publishing or rolling back, refusing concurrent operator edits and unrelated files.
+
+Require the supplied single-instance service layout, explicit opt-in, matching
+Compose project/service labels and the same absolute project path inside the
+companion. Refuse application bind mounts exposing the project or recovery state.
+The companion already has engine authority; the application still receives only
+the private updater socket. Persist companion recovery state outside application
+mounts. The current companion finishes an operation using its existing executable;
+the next normal Compose reconciliation also refreshes its image and may recreate
+the application at the same selected release because Compose owns its config hash.
+Do not forge Compose's config hash or execute operator manifests from UI input.
+
+Docker documents the default override merge in its
+[Compose file merge guide](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/).
+
+
+## 2026-12-08 - Coordinated companion self updates
+
+The user requested that UI updates replace the updater companion as well, without
+subsequent Compose reconciliation. This supersedes the delayed companion refresh
+in the previous decision. Start a disposable worker from the verified installed
+companion image, preserving its non-root identity and engine permissions while
+removing published ports, Compose labels and network access. The app still has
+only its private Unix socket and public progress file; control records and
+readiness acknowledgments remain outside its mounts.
+
+The existing companion transfers ownership through a durable, nonce-bound journal
+only after the worker proves startup. The worker retains both previous containers,
+replaces the companion and requires app health plus the exact new companion's
+private readiness acknowledgment before committing. Wait ten seconds before
+transferring ownership and before accepting replacement readiness, following
+[Docker's restart-policy startup requirement](https://docs.docker.com/engine/containers/start-containers-automatically/#restart-policy-details).
+This adds a short startup delay in exchange for recoverability across process
+termination. After commitment, repeat cleanup on restart; before commitment,
+recover the previous app, companion and image pins together. The worker deletes
+itself only after publishing the durable result. Refuse concurrent updates until
+the companion has reconciled that result.
+
+Use fixed published host ports and refuse automatic allocation before downtime:
+Docker can choose another port when restarting a retained container. The supplied
+Compose deployment already uses a fixed port. Keep the managed override canonical
+and replace it on every update. No Compose runtime or new dependency is required.
+The same worker executable and journal protocol remain part of future release
+compatibility; schema-changing upgrades still require manual backup and deployment.
+
+A review found that a standalone operator could put private recovery records in
+application-writable storage. Enforce persistent bind-mounted recovery state and
+compare its resolved host source against every application mount before downtime.
+Use the most specific companion mount for nested mappings. This prevents the app
+from tampering with control records or private readiness acknowledgments, and
+prevents self replacement from discarding its recovery journal.
+
+Do not reopen update admission until Docker confirms removal of the completed
+worker. Otherwise a transient deletion failure could leave the old worker
+restarting while a subsequent update overwrites its completion receipt. Preserve
+its result and block a new operation until cleanup succeeds.

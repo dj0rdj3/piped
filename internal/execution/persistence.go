@@ -101,8 +101,8 @@ func (e *Engine) retryPersistence(runID string, persist func(context.Context) er
 		if !pending {
 			pending = true
 			e.pendingPersistence.Add(1)
+			e.logger.Error("execution finalization deferred; retrying persistence", "run", runID)
 		}
-		e.logger.Error("execution finalization deferred; retrying persistence", "run", runID)
 		timer := time.NewTimer(time.Second)
 		select {
 		case <-e.persistenceCtx.Done():

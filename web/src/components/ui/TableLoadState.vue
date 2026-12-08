@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { LoaderCircle } from '@lucide/vue';
 import AppButton from './AppButton.vue';
 

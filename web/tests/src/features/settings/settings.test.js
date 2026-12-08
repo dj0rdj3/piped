@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { mountComponent, deferred } from '../../../support/component.js';
-import { confirmDiscardChanges } from '../../../../src/lib/unsaved-changes.js';
+import { confirmDiscardChanges } from '../../../../src/lib/unsaved-changes.ts';
 import {
   defaultSettings,
   terminalStyle,
-} from '../../../../src/features/settings/terminal-settings.js';
+} from '../../../../src/features/settings/terminal-settings.ts';
 import {
   accentColors,
   resolveAccentColor,
-} from '../../../../src/features/settings/accent-colors.js';
+} from '../../../../src/features/settings/accent-colors.ts';
 
 const currentUser = { id: 1, settings: { ...defaultSettings } };
 const browser = { addEventListener() {}, removeEventListener() {} };

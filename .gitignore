@@ -31,6 +31,8 @@ web/dist-site/
 .cache/
 bin/
 data/
+.piped-updater-state/
+compose.override.yaml
 *.db
 *.db-shm
 *.db-wal

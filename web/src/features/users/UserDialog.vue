@@ -1,16 +1,18 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { User } from '../../lib/contracts.d.ts';
 import { computed, onUnmounted, ref } from 'vue';
 import { KeyRound, LoaderCircle, Trash2, UserPlus } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import AppDialog from '../../components/ui/AppDialog.vue';
 import FormInput from '../../components/ui/FormInput.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { formChanges } from '../../lib/unsaved-changes.js';
+import { api } from '../../lib/api.ts';
+import { formChanges } from '../../lib/unsaved-changes.ts';
 
 const props = defineProps({
-  mode: { type: String, required: true },
-  target: { type: Object, default: null },
+  mode: { type: String as PropType<'create' | 'password' | 'delete'>, required: true },
+  target: { type: Object as PropType<User>, default: null },
   currentUser: { type: Object, required: true },
 });
 const emit = defineEmits(['close', 'saved', 'signed-out', 'auth-error']);
@@ -20,7 +22,7 @@ const confirmation = ref('');
 const currentPassword = ref('');
 const error = ref('');
 const busy = ref(false);
-const formDialog = ref(null);
+const formDialog = ref<import('../../lib/contracts.d.ts').DialogHandle | null>(null);
 const dirty = formChanges(() => [
   username.value,
   password.value,
@@ -81,7 +83,8 @@ async function submit() {
     if (mounted) {
       emit('saved', currentMode.value.notice);
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (!mounted) {
       return;
     }
@@ -226,7 +229,7 @@ async function submit() {
       <div class="mt-5 flex justify-end gap-2.5">
         <AppButton
           :disabled="busy"
-          @click="formDialog.requestClose()"
+          @click="formDialog!.requestClose()"
         >
           Cancel
         </AppButton>

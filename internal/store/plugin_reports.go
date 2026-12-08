@@ -11,23 +11,6 @@ import (
 
 // PluginActionReport is host-owned: guests can configure a target, but cannot
 // forge execution times, outcomes or notification delivery results.
-type PluginActionReport struct {
-	Action       string `json:"action"`
-	TargetID     string `json:"target_id"`
-	Version      int64  `json:"version"`
-	State        string `json:"state"`
-	StartedAt    int64  `json:"started_at"`
-	FinishedAt   int64  `json:"finished_at"`
-	Notification string `json:"notification"`
-	RuntimeID    string `json:"-"`
-}
-
-type PluginReportOptions struct {
-	Action        string `json:"action"`
-	TargetID      string `json:"target_id"`
-	TargetVersion int64  `json:"target_version"`
-	Version       int64  `json:"version"`
-}
 
 func readPluginReport(ctx context.Context, tx writeTransaction, id, action string) (PluginActionReport, error) {
 	value := PluginActionReport{Action: action, State: "never", Notification: "disabled"}
@@ -67,7 +50,7 @@ func (s *Store) PluginReport(ctx context.Context, actor Actor, id, optionsID, ac
 }
 
 func (s *Store) SavePluginReport(ctx context.Context, actor Actor, id, hash string, input PluginReportOptions) (PluginActionReport, error) {
-	if actor.SchedulePlugin != "" || input.Version < 0 || input.TargetVersion < 0 {
+	if actor.Schedule().Configuration != "" || input.Version < 0 || input.TargetVersion < 0 {
 		return PluginActionReport{}, ErrForbidden
 	}
 	tx, err := s.beginAuthorized(ctx, actor, ScopePluginsWrite)

@@ -23,7 +23,7 @@ func notificationFailure(err error) error {
 }
 
 func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
-	return listResponse(w, r, actor, "targets", s.auth.Store.NotificationsPage, nil)
+	return listResponse(w, r, actor, "targets", s.config.Notifications.Page, nil)
 }
 
 func (s *Server) saveNotification(w http.ResponseWriter, r *http.Request, actor store.Actor) error {

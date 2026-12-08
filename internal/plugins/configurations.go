@@ -38,13 +38,12 @@ func (m *Manager) loadConfigurations(ctx context.Context) error {
 }
 
 func (m *Manager) addConfiguration(base *entry, value store.PluginConfiguration) (*entry, error) {
-	p := *base.Package
-	p.ConfigurationID, p.ConfigurationName = value.ID, value.Name
+	state := configurationState{ConfigurationID: value.ID, ConfigurationName: value.Name, Enabled: base.Enabled, State: base.State}
 	// Quarantine belongs to one configuration, not the shared approved archive.
 	if base.State == "failed" && base.compiled != nil {
-		p.Enabled, p.State = true, "enabled"
+		state.Enabled, state.State = true, "enabled"
 	}
-	e := &entry{Package: &p, compiled: base.compiled}
+	e := &entry{approvedPackage: base.approvedPackage, configurationState: state}
 	if err := m.openStorage(e); err != nil {
 		if e.storage != nil {
 			_ = e.storage.Close()
@@ -78,7 +77,7 @@ func (m *Manager) Configurations(ctx context.Context, actor store.Actor, id stri
 		if e.Manifest.ID != base.Manifest.ID || e.defaultRemoved {
 			continue
 		}
-		value := e.Package.publicCopy()
+		value := e.publicCopy()
 		if value.ConfigurationID == "" {
 			value.ConfigurationName = "Default"
 		}
@@ -135,7 +134,7 @@ func (m *Manager) CreateConfiguration(ctx context.Context, actor store.Actor, id
 		}
 		return Package{}, err
 	}
-	return e.Package.publicCopy(), nil
+	return e.publicCopy(), nil
 }
 
 func (m *Manager) DeleteConfiguration(ctx context.Context, actor store.Actor, id, configuration string) error {

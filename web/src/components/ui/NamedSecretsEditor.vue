@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { Plus, Trash2 } from '@lucide/vue';
 import AppButton from './AppButton.vue';
 import FormInput from './FormInput.vue';
@@ -10,7 +10,7 @@ defineProps({
   description: { type: String, required: true },
 });
 
-const rows = defineModel({ type: Array, required: true });
+const rows = defineModel<import('../../lib/contracts.d.ts').SecretRow[]>({ required: true });
 let nextKey = rows.value.length;
 
 function addSecret() {

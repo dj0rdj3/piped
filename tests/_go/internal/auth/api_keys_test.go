@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"path/filepath"
+	"piped/internal/access"
 	"reflect"
 	"strings"
 	"testing"
@@ -94,7 +95,7 @@ func TestPersonalKeyIssuanceAndPurposeChecks(t *testing.T) {
 	if err := db.CreateSession(ctx, owner, "owner-session", now, now+3600); err != nil {
 		t.Fatal(err)
 	}
-	session := store.Actor{User: owner, SessionHash: "owner-session"}
+	session := access.Authenticated(owner, access.SessionIdentity{Hash: "owner-session"})
 	scopes := []string{store.ScopeUsersRead}
 	key, token, err := service.CreateUserAPIKey(ctx, session, "Personal", scopes, 0)
 	if err != nil || key.UserID != owner.ID || key.ExpiresAt != 0 {
@@ -111,7 +112,7 @@ func TestPersonalKeyIssuanceAndPurposeChecks(t *testing.T) {
 		t.Fatal("bearer issuance returned a key or token")
 	}
 	// Prefix validation cannot substitute for the persisted purpose check.
-	wrongPurpose, wrongPurposeToken, err := NewUserAPIKey(owner, "Wrong purpose", scopes, time.Hour)
+	wrongPurpose, wrongPurposeToken, err := NewUserAPIKey(owner.User, "Wrong purpose", scopes, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +122,7 @@ func TestPersonalKeyIssuanceAndPurposeChecks(t *testing.T) {
 	if _, err := service.ResolveUserAPIKey(ctx, wrongPurposeToken); !errors.Is(err, store.ErrUnauthorized) {
 		t.Fatal("personal lookup ignored stored development purpose")
 	}
-	wrongPurpose, wrongPurposeToken, err = NewAPIKey(owner, "Wrong purpose", scopes, time.Hour)
+	wrongPurpose, wrongPurposeToken, err = NewAPIKey(owner.User, "Wrong purpose", scopes, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +133,7 @@ func TestPersonalKeyIssuanceAndPurposeChecks(t *testing.T) {
 	if _, err := service.ResolveAPIKey(ctx, wrongPurposeToken); !errors.Is(err, store.ErrUnauthorized) {
 		t.Fatal("development lookup ignored stored production purpose")
 	}
-	if err := db.DeleteSession(ctx, session.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, session.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if key, token, err := service.CreateUserAPIKey(ctx, session, "Stale session", scopes, time.Hour); !errors.Is(err, store.ErrUnauthorized) || token != "" || key.ID != "" {

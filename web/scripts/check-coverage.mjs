@@ -13,5 +13,5 @@ const coverage = JSON.parse(
 );
 const count = verifyCoverageInventory(sources, coverage);
 console.log(
-  `Coverage inventory verified: all ${count} application JavaScript/Vue files are included.`,
+  `Coverage inventory verified: all ${count} application JavaScript/TypeScript/Vue files are included.`,
 );

@@ -1,24 +1,26 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { PluginPackage } from '../../lib/contracts.d.ts';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Plus, X } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import FormInput from '../../components/ui/FormInput.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { confirmDiscardChanges } from '../../lib/unsaved-changes.js';
+import { api } from '../../lib/api.ts';
+import { confirmDiscardChanges } from '../../lib/unsaved-changes.ts';
 
-const props = defineProps({ plugin: { type: Object, required: true } });
+const props = defineProps({ plugin: { type: Object as PropType<PluginPackage>, required: true } });
 const emit = defineEmits(['select', 'signed-out']);
-const configurations = ref([]);
+const configurations = ref<PluginPackage[]>([]);
 const name = ref('');
 const adding = ref(false);
-const nameForm = ref(null);
+const nameForm = ref<HTMLFormElement | null>(null);
 const busy = ref(false);
 const ready = ref(false);
 const error = ref('');
 const controller = new AbortController();
 let mounted = true;
-let addingTrigger;
+let addingTrigger: HTMLElement | null | undefined;
 const baseID = props.plugin.manifest.id;
 const servers = computed(() => !!props.plugin.manifest.configuration_sync);
 const selectedID = computed(() => props.plugin.configuration_id || baseID);
@@ -32,7 +34,7 @@ onBeforeUnmount(() => {
   controller.abort();
 });
 
-async function perform(operation) {
+async function perform(operation: () => Promise<unknown>) {
   if (busy.value) {
     return;
   }
@@ -40,7 +42,8 @@ async function perform(operation) {
   error.value = '';
   try {
     await operation();
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (mounted) {
       error.value = servers.value ? err.message.replaceAll('configuration', 'server') : err.message;
       if (err.status === 401) {
@@ -74,10 +77,10 @@ onMounted(() =>
   }),
 );
 
-async function toggleAdding(event) {
+async function toggleAdding(event: MouseEvent) {
   adding.value = !adding.value;
   if (adding.value) {
-    addingTrigger = event.currentTarget;
+    addingTrigger = event.currentTarget as HTMLElement;
     await nextTick();
     nameForm.value?.querySelector('input')?.focus();
   }
@@ -88,19 +91,21 @@ function closeAdding() {
   addingTrigger?.focus();
 }
 
-function select(event) {
+function select(event: Event) {
   const current = props.plugin.configuration_id || baseID;
   if (confirmDiscardChanges(window)) {
     emit(
       'select',
-      configurations.value.find((item) => (item.configuration_id || baseID) === event.target.value),
+      configurations.value.find(
+        (item) => (item.configuration_id || baseID) === (event.target as HTMLSelectElement).value,
+      ),
     );
   } else {
-    event.target.value = current;
+    (event.target as HTMLSelectElement).value = current;
   }
 }
 
-function selectServer(server) {
+function selectServer(server: PluginPackage) {
   if ((server.configuration_id || baseID) === selectedID.value) {
     return;
   }
@@ -109,16 +114,20 @@ function selectServer(server) {
   }
 }
 
-function moveTabFocus(event) {
+function moveTabFocus(event: KeyboardEvent) {
   if (
     !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) ||
-    event.target.getAttribute('role') !== 'tab'
+    (event.target as HTMLElement).getAttribute('role') !== 'tab'
   ) {
     return;
   }
   event.preventDefault();
-  const tabs = [...event.currentTarget.querySelectorAll('[role="tab"]:not(:disabled)')];
-  let index = tabs.indexOf(event.target);
+  const tabs = [
+    ...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+      '[role="tab"]:not(:disabled)',
+    ),
+  ];
+  let index = tabs.indexOf(event.target as HTMLElement);
   if (event.key === 'Home') {
     index = 0;
   } else if (event.key === 'End') {

@@ -1,28 +1,36 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { PluginPackage, PluginSecrets, JSONValue } from '../../lib/contracts.d.ts';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { LoaderCircle, RefreshCw } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import FormInput from '../../components/ui/FormInput.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { registerUnsavedChanges } from '../../lib/unsaved-changes.js';
+import { api } from '../../lib/api.ts';
+import { registerUnsavedChanges } from '../../lib/unsaved-changes.ts';
 
 const props = defineProps({
-  plugin: { type: Object, required: true },
+  plugin: { type: Object as PropType<PluginPackage>, required: true },
   saveWithAction: { type: Boolean, default: false },
   autofocus: { type: Boolean, default: false },
 });
 const emit = defineEmits(['saved', 'signed-out', 'dirty-change']);
-const rows = reactive(
+const rows = reactive<import('../../lib/contracts.d.ts').PluginSecretRow[]>(
   (props.plugin.manifest.secrets || []).map((name) => ({
     name,
     value: '',
     configured: false,
+    retired: false,
     remove: false,
   })),
 );
+const certificates = reactive(
+  (props.plugin.manifest.connections || [])
+    .filter((connection) => connection.insecure_skip_verify)
+    .map((connection) => ({ id: connection.id, verify: true, saved: true })),
+);
 const loading = ref(true);
-const form = ref(null);
+const form = ref<HTMLFormElement | null>(null);
 const busy = ref(false);
 const error = ref('');
 const version = ref(0);
@@ -37,7 +45,11 @@ const connectionNames = new Set(
     ].filter(Boolean),
   ),
 );
-const dirty = computed(() => rows.some((row) => row.value || row.remove));
+const dirty = computed(
+  () =>
+    rows.some((row) => row.value || row.remove) ||
+    certificates.some((row) => row.verify !== row.saved),
+);
 const ready = ref(false);
 const controller = new AbortController();
 let mounted = true;
@@ -49,8 +61,12 @@ watch(dirty, (value) => {
   }
 });
 
-function applyMetadata(result) {
+function applyMetadata(result: PluginSecrets) {
   version.value = result.version;
+  for (const row of certificates) {
+    row.verify = result.verify_certificates?.[row.id] !== false;
+    row.saved = row.verify;
+  }
   const declared = props.plugin.manifest.secrets || [];
   const names = [...new Set([...declared, ...result.secret_names])];
   rows.splice(
@@ -87,7 +103,8 @@ async function load() {
       return;
     }
     applyMetadata(result);
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (mounted) {
       error.value = err.message;
       if (err.status === 401) {
@@ -103,7 +120,7 @@ async function load() {
     autofocusPending = false;
     await nextTick();
     if (mounted) {
-      form.value?.querySelector('input[type="url"]')?.focus();
+      form.value?.querySelector<HTMLInputElement>('input[type="url"]')?.focus();
     }
   }
 }
@@ -121,7 +138,7 @@ function reload() {
   load();
 }
 
-function fieldType(name) {
+function fieldType(name: string) {
   if (
     (props.plugin.manifest.connections || []).some(
       (connection) => connection.authorization_username_secret === name,
@@ -136,7 +153,7 @@ function fieldType(name) {
     : 'password';
 }
 
-function placeholder(row) {
+function placeholder(row: import('../../lib/contracts.d.ts').PluginSecretRow) {
   const hints = props.plugin.manifest.secret_placeholders;
   return hints && Object.hasOwn(hints, row.name)
     ? hints[row.name]
@@ -145,7 +162,7 @@ function placeholder(row) {
       : 'Not configured';
 }
 
-function fieldLabel(name) {
+function fieldLabel(name: string) {
   if (
     (props.plugin.manifest.connections || []).some(
       (connection) =>
@@ -189,6 +206,7 @@ async function submit() {
         body: {
           version: version.value,
           secrets: changes(),
+          ...certificateChanges(),
         },
       },
     );
@@ -199,7 +217,8 @@ async function submit() {
       return true;
     }
     return false;
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (mounted) {
       error.value = err.message;
       if (err.status === 401) {
@@ -234,7 +253,8 @@ async function testConnection() {
   message.value = '';
   try {
     await checkConnection(controller.signal);
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (mounted) {
       error.value = err.message;
       if (err.status === 401) {
@@ -249,14 +269,21 @@ async function testConnection() {
   }
 }
 
+function certificateChanges() {
+  return certificates.length
+    ? { verify_certificates: Object.fromEntries(certificates.map((row) => [row.id, row.verify])) }
+    : {};
+}
+
 function connectionBody() {
   return {
     version: version.value,
     secrets: changes().filter((change) => connectionNames.has(change.name)),
+    ...certificateChanges(),
   };
 }
 
-function checkConnection(signal) {
+function checkConnection(signal: AbortSignal) {
   return api(
     `/plugins/${props.plugin.configuration_id || props.plugin.manifest.id}/connection-test`,
     {
@@ -267,7 +294,11 @@ function checkConnection(signal) {
   );
 }
 
-async function previewAction(action, input, signal) {
+async function previewAction(
+  action: string,
+  input: Record<string, JSONValue>,
+  signal: AbortSignal,
+) {
   if (busy.value || loading.value || !ready.value) {
     throw new Error('Connection settings are not ready.');
   }
@@ -368,6 +399,26 @@ defineExpose({ save: submit, preview: previewAction });
               row.retired ? 'Remove setting no longer used by this package' : 'Remove saved value'
             }}
           </label>
+        </div>
+        <div
+          v-for="certificate in certificates"
+          :key="certificate.id"
+        >
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              v-model="certificate.verify"
+              type="checkbox"
+            />
+            Verify server certificate
+            <span v-if="certificates.length > 1">({{ certificate.id }})</span>
+          </label>
+          <p
+            v-if="!certificate.verify"
+            class="mt-2 text-xs text-muted"
+          >
+            HTTPS is encrypted, but the server's identity is not verified. Use this exception only
+            for a trusted endpoint.
+          </p>
         </div>
       </fieldset>
       <StatusMessage

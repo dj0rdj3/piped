@@ -1,4 +1,6 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { Job, DialogSelection, RequestedAction } from '../../lib/contracts.d.ts';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   Copy,
@@ -16,31 +18,36 @@ import ExecutionDialog from '../executions/ExecutionDialog.vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import PageHeading from '../../components/ui/PageHeading.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { useInfiniteTable } from '../../composables/useInfiniteTable.js';
+import { api } from '../../lib/api.ts';
+import { useInfiniteTable } from '../../composables/useInfiniteTable.ts';
 import TableLoadState from '../../components/ui/TableLoadState.vue';
-import { readExecutionView, writeExecutionView } from '../executions/execution-view.js';
-import { formatTimestamp } from '../../lib/date-time.js';
-import { resolveJobHostIDs } from './job-targets.js';
+import { readExecutionView, writeExecutionView } from '../executions/execution-view.ts';
+import { formatTimestamp } from '../../lib/date-time.ts';
+import { resolveJobHostIDs } from './job-targets.ts';
 
 const props = defineProps({
-  requestedAction: { type: Object, default: null },
+  requestedAction: { type: Object as PropType<RequestedAction | null>, default: null },
   currentUserId: { type: Number, required: true },
 });
 const emit = defineEmits(['signed-out', 'auth-error', 'open-navigation']);
 const serverTimezone = ref('server local time');
-const hosts = ref([]);
+const hosts = ref<import('../../lib/contracts.d.ts').Host[]>([]);
 const query = ref('');
 const notice = ref('');
 const actionError = ref('');
-const dialog = ref(null);
-const execution = ref(null);
+const dialog = ref<DialogSelection<Job, 'create' | 'edit' | 'duplicate' | 'delete'> | null>(null);
+const execution = ref<{
+  job: Job;
+  run?: import('../../lib/contracts.d.ts').Run;
+  runID?: string;
+  hostID?: string;
+} | null>(null);
 const starting = ref(false);
-let summaryController;
-let restoreController;
+let summaryController: AbortController | undefined;
+let restoreController: AbortController | undefined;
 let restored = false;
-let summaryTimer;
-let startController;
+let summaryTimer: number | undefined;
+let startController: AbortController | undefined;
 const startRequests = new Map();
 watch(
   () => props.currentUserId,
@@ -53,7 +60,7 @@ watch(
   () => props.requestedAction,
   (action) => {
     if (action) {
-      dialog.value = { mode: 'create', target: { name: action.name } };
+      dialog.value = { mode: 'create', target: { name: action.name } as Job };
     }
   },
   { immediate: true },
@@ -118,7 +125,8 @@ async function restoreExecution() {
     if (!controller.signal.aborted && job) {
       execution.value = { job, runID: view.runID, hostID: view.hostID };
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (!controller.signal.aborted && err.status === 401) {
       emit('signed-out');
     }
@@ -159,21 +167,23 @@ async function refreshSummaries() {
       const updates = new Map(results.flatMap((result) => result.jobs).map((job) => [job.id, job]));
       jobs.value = jobs.value.map((job) => updates.get(job.id) || job);
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (!controller.signal.aborted && !loading.value && err.status === 401) {
       emit('signed-out');
     }
   }
 }
 
-function rememberExecution(view) {
+function rememberExecution(view: { runID?: string; hostID?: string }) {
   restoreController?.abort();
   writeExecutionView(window, props.currentUserId, {
-    jobID: execution.value.job.id,
-    ...view,
+    jobID: execution.value!.job.id,
+    runID: view.runID || '',
+    hostID: view.hostID || '',
   });
 }
-function openExecution(job, runID) {
+function openExecution(job: Job, runID = '') {
   execution.value = { job, runID };
   rememberExecution({ runID });
 }
@@ -183,7 +193,7 @@ function closeExecution() {
   writeExecutionView(window, props.currentUserId, null);
   void load();
 }
-async function start(job) {
+async function start(job: Job) {
   if (starting.value || !jobHostIDs.value.get(job.id)?.length) {
     return;
   }
@@ -216,11 +226,12 @@ async function start(job) {
     };
     rememberExecution({ runID: result.run.id, hostID: result.run.hosts[0]?.host_id });
     startRequests.delete(key);
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (controller.signal.aborted) {
       return;
     }
-    if (err.status >= 400 && err.status < 500) {
+    if (err.status! >= 400 && err.status! < 500) {
       startRequests.delete(key);
     }
     actionError.value = err.message;
@@ -237,7 +248,7 @@ async function saved() {
     duplicate: 'Job duplicated.',
     edit: 'Job updated.',
     delete: 'Job removed.',
-  }[dialog.value.mode];
+  }[dialog.value!.mode];
   dialog.value = null;
   await load();
 }
@@ -376,19 +387,19 @@ async function saved() {
               </td>
               <td class="max-w-64 border-b border-border px-4 py-2.5 text-sm">
                 <span
-                  v-if="jobHostIDs.get(job.id).length === 1"
+                  v-if="jobHostIDs.get(job.id)!.length === 1"
                   class="block truncate"
-                  :title="hostNames.get(jobHostIDs.get(job.id)[0]) || 'Unavailable host'"
+                  :title="hostNames.get(jobHostIDs.get(job.id)![0]) || 'Unavailable host'"
                 >
-                  {{ hostNames.get(jobHostIDs.get(job.id)[0]) || 'Unavailable host' }}
+                  {{ hostNames.get(jobHostIDs.get(job.id)![0]) || 'Unavailable host' }}
                 </span>
                 <span
                   v-else
                   class="text-muted"
                 >
-                  {{ jobHostIDs.get(job.id).length }} hosts
+                  {{ jobHostIDs.get(job.id)!.length }} hosts
                   <TriangleAlert
-                    v-if="!jobHostIDs.get(job.id).length"
+                    v-if="!jobHostIDs.get(job.id)!.length"
                     :size="16"
                     class="ml-1 inline-block text-warning"
                     role="img"
@@ -449,7 +460,7 @@ async function saved() {
                 <div class="flex justify-end gap-1.5">
                   <AppButton
                     variant="icon"
-                    :disabled="starting || !jobHostIDs.get(job.id).length"
+                    :disabled="starting || !jobHostIDs.get(job.id)!.length"
                     :aria-label="`Run ${job.name}`"
                     title="Run job"
                     @click="start(job)"

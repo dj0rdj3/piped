@@ -14,14 +14,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"piped/internal/pagination"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/ssh"
+	"piped/internal/access"
+	credentialmodel "piped/internal/credentials/model"
 	"piped/internal/problem"
 	"piped/internal/secrets"
-	"piped/internal/store"
 )
 
 var (
@@ -38,13 +40,13 @@ func (*InputError) Kind() problem.Kind { return problem.Invalid }
 func invalid(message string) error { return &InputError{Message: message} }
 
 type Service struct {
-	store    *store.Store
+	store    Repository
 	vault    *secrets.Vault
 	workers  chan struct{}
 	hostname string
 }
 
-func New(ctx context.Context, db *store.Store, vault *secrets.Vault) (*Service, error) {
+func New(ctx context.Context, db Repository, vault *secrets.Vault) (*Service, error) {
 	if vault == nil {
 		return nil, errors.New("credential encryption is required")
 	}
@@ -78,19 +80,19 @@ type CreateInput struct {
 	Passphrase string `json:"passphrase"`
 }
 
-func (s *Service) Create(ctx context.Context, actor store.Actor, input CreateInput) (store.Credential, error) {
+func (s *Service) Create(ctx context.Context, actor access.Actor, input CreateInput) (credentialmodel.Credential, error) {
 	name, err := validateCreateInput(input)
 	if err != nil {
-		return store.Credential{}, err
+		return credentialmodel.Credential{}, err
 	}
 	select {
 	case s.workers <- struct{}{}:
 		defer func() { <-s.workers }()
 	default:
-		return store.Credential{}, ErrBusy
+		return credentialmodel.Credential{}, ErrBusy
 	}
 	if err := ctx.Err(); err != nil {
-		return store.Credential{}, err
+		return credentialmodel.Credential{}, err
 	}
 	var raw any
 	var private []byte
@@ -98,40 +100,40 @@ func (s *Service) Create(ctx context.Context, actor store.Actor, input CreateInp
 	if input.Mode == "generate" {
 		_, key, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
-			return store.Credential{}, err
+			return credentialmodel.Credential{}, err
 		}
 		defer clear(key)
 		raw = key
 		block, err := ssh.MarshalPrivateKey(key, "")
 		if err != nil {
-			return store.Credential{}, err
+			return credentialmodel.Credential{}, err
 		}
 		defer clear(block.Bytes)
 		private = pem.EncodeToMemory(block)
 	} else {
 		private = []byte(input.PrivateKey)
 		if err := checkPEM(private); err != nil {
-			return store.Credential{}, err
+			return credentialmodel.Credential{}, err
 		}
 		raw, err = ssh.ParseRawPrivateKey(private)
 		var missing *ssh.PassphraseMissingError
 		if errors.As(err, &missing) {
 			if input.Passphrase == "" {
-				return store.Credential{}, invalid("this private key requires a passphrase")
+				return credentialmodel.Credential{}, invalid("this private key requires a passphrase")
 			}
 			passphrase := []byte(input.Passphrase)
 			defer clear(passphrase)
 			raw, err = ssh.ParseRawPrivateKeyWithPassphrase(private, passphrase)
 		} else if err == nil && input.Passphrase != "" {
-			return store.Credential{}, invalid("this private key is not passphrase-protected; leave the passphrase empty")
+			return credentialmodel.Credential{}, invalid("this private key is not passphrase-protected; leave the passphrase empty")
 		}
 		if err != nil {
-			return store.Credential{}, invalid("invalid or unsupported private key, or incorrect passphrase")
+			return credentialmodel.Credential{}, invalid("invalid or unsupported private key, or incorrect passphrase")
 		}
 	}
 	signer, signerErr := ssh.NewSignerFromKey(raw)
 	if err := errors.Join(validateKey(raw), signerErr); err != nil {
-		return store.Credential{}, err
+		return credentialmodel.Credential{}, err
 	}
 	// Verify a signature to reject inconsistent private/public components in
 	// otherwise parseable key formats (notably OpenSSH Ed25519 key files).
@@ -139,15 +141,15 @@ func (s *Service) Create(ctx context.Context, actor store.Actor, input CreateInp
 	_, _ = rand.Read(challenge)
 	sig, err := signer.Sign(rand.Reader, challenge)
 	if err != nil || signer.PublicKey().Verify(challenge, sig) != nil {
-		return store.Credential{}, invalid("private key components do not match")
+		return credentialmodel.Credential{}, invalid("private key components do not match")
 	}
 	publicKey, err := authorizedPublicKey(signer.PublicKey(), input.PublicKey, s.comment(actor))
 	if err != nil {
-		return store.Credential{}, err
+		return credentialmodel.Credential{}, err
 	}
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
-	c := store.Credential{
+	c := credentialmodel.Credential{
 		ID:            hex.EncodeToString(id),
 		Name:          name,
 		PublicKey:     publicKey,
@@ -268,11 +270,11 @@ func checkPEM(private []byte) error {
 	return nil
 }
 
-func (s *Service) List(ctx context.Context, actor store.Actor) ([]store.Credential, error) {
+func (s *Service) List(ctx context.Context, actor access.Actor) ([]credentialmodel.Credential, error) {
 	return s.store.Credentials(ctx, actor)
 }
 
-func (s *Service) comment(actor store.Actor) string {
+func (s *Service) comment(actor access.Actor) string {
 	// Comments must stay on one authorized_keys line, even with an unusual
 	// operating-system hostname. Usernames normally already use this alphabet.
 	safe := func(part string) string {
@@ -286,7 +288,7 @@ func (s *Service) comment(actor store.Actor) string {
 	return safe(actor.Username) + "@" + safe(s.hostname)
 }
 
-func (s *Service) Rename(ctx context.Context, actor store.Actor, id, name string) error {
+func (s *Service) Rename(ctx context.Context, actor access.Actor, id, name string) error {
 	if !validID(id) {
 		return invalid("invalid credential ID")
 	}
@@ -297,7 +299,7 @@ func (s *Service) Rename(ctx context.Context, actor store.Actor, id, name string
 	return s.store.RenameCredential(ctx, actor, id, name)
 }
 
-func (s *Service) Delete(ctx context.Context, actor store.Actor, id string) error {
+func (s *Service) Delete(ctx context.Context, actor access.Actor, id string) error {
 	if !validID(id) {
 		return invalid("invalid credential ID")
 	}
@@ -307,4 +309,9 @@ func (s *Service) Delete(ctx context.Context, actor store.Actor, id string) erro
 func validID(id string) bool {
 	decoded, err := hex.DecodeString(id)
 	return err == nil && len(decoded) == 16
+}
+
+// Page returns authorized public metadata with the shared pagination contract.
+func (s *Service) Page(ctx context.Context, actor access.Actor, request pagination.ListRequest) (pagination.Page[credentialmodel.Credential], error) {
+	return s.store.CredentialsPage(ctx, actor, request)
 }

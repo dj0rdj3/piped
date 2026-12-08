@@ -68,7 +68,7 @@ func (s *server) registerExecutionMCPTools(server *mcp.Server, actor store.Actor
 }
 
 func (s *server) deleteCompletedRun(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
-	if err := s.config.Auth.Store.DeleteCompletedRun(r.Context(), actor, r.PathValue("run")); err != nil {
+	if err := s.config.Executions.DeleteCompletedFixture(r.Context(), actor, r.PathValue("run")); err != nil {
 		return response.ExecutionFailure(err)
 	}
 	w.WriteHeader(204)

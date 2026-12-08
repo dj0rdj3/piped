@@ -1,11 +1,13 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { UserSettings } from '../../lib/contracts.d.ts';
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { defaultSettings, terminalStyle, userSettingsKey } from '../settings/terminal-settings.js';
-import { createTerminalLayout } from './terminal-layout.js';
+import { defaultSettings, terminalStyle, userSettingsKey } from '../settings/terminal-settings.ts';
+import { createTerminalLayout } from './terminal-layout.ts';
 
 const props = defineProps({
   text: { type: String, required: true },
-  settings: { type: Object, default: null },
+  settings: { type: Object as PropType<UserSettings>, default: null },
   label: { type: String, default: 'Host terminal output' },
   following: { type: Boolean, default: true },
 });
@@ -13,18 +15,18 @@ const accountSettings = inject(userSettingsKey, ref(defaultSettings));
 const typography = computed(() => terminalStyle(props.settings ?? accountSettings.value));
 const fontRevision = ref(0);
 let measuredFont = '';
-const element = ref(null);
+const element = ref<HTMLElement | null>(null);
 const columns = ref(120);
 const lineHeight = ref(19.5);
 const viewportHeight = ref(400);
 const scrollTop = ref(0);
 const revision = ref(0);
 const layout = createTerminalLayout();
-let observer;
-let context;
+let observer: ResizeObserver | undefined;
+let context: CanvasRenderingContext2D | null;
 let mounted = false;
 let characterWidth = 7.2;
-const glyphWidths = new Map();
+const glyphWidths = new Map<string, number>();
 const rowCount = computed(() => {
   void revision.value;
   return layout.count;
@@ -50,7 +52,7 @@ const visible = computed(() => {
 watch(
   () => [props.text, columns.value, fontRevision.value],
   async ([, , font], previous) => {
-    const terminal = element.value;
+    const terminal = element.value!;
     const physicalTop = terminal?.scrollTop || 0;
     const previousScale = scale.value;
     const previousTop = physicalTop * previousScale;
@@ -83,7 +85,7 @@ onMounted(() => {
   mounted = true;
   context = document.createElement('canvas').getContext('2d');
   observer = new window.ResizeObserver(measure);
-  observer.observe(element.value);
+  observer.observe(element.value!);
   measure();
 });
 onUnmounted(() => {
@@ -93,7 +95,7 @@ onUnmounted(() => {
 defineExpose({ element });
 
 function measure() {
-  const terminal = element.value;
+  const terminal = element.value!;
   const style = window.getComputedStyle(terminal);
   const font = `${style.fontSize} ${style.fontFamily}`;
   const fontChanged = font !== measuredFont;
@@ -111,12 +113,12 @@ function measure() {
   }
 }
 
-function measureGlyph(segment) {
+function measureGlyph(segment: string): number {
   if (!context) {
     return 1;
   }
   if (glyphWidths.has(segment)) {
-    return glyphWidths.get(segment);
+    return glyphWidths.get(segment)!;
   }
   const width = Math.max(0, context.measureText(segment).width / characterWidth);
   if (glyphWidths.size < 1024) {
@@ -125,24 +127,26 @@ function measureGlyph(segment) {
   return width;
 }
 
-function onKey(event) {
-  const movement = {
-    ArrowUp: -lineHeight.value,
-    ArrowDown: lineHeight.value,
-    PageUp: -viewportHeight.value,
-    PageDown: viewportHeight.value,
-  }[event.key];
+function onKey(event: KeyboardEvent) {
+  const movement = (
+    {
+      ArrowUp: -lineHeight.value,
+      ArrowDown: lineHeight.value,
+      PageUp: -viewportHeight.value,
+      PageDown: viewportHeight.value,
+    } as Record<string, number>
+  )[event.key];
   if (movement === undefined && event.key !== 'Home' && event.key !== 'End') {
     return;
   }
   event.preventDefault();
-  const terminal = element.value;
+  const terminal = element.value!;
   if (event.key === 'Home') {
     terminal.scrollTop = 0;
   } else if (event.key === 'End') {
     terminal.scrollTop = terminal.scrollHeight;
   } else {
-    terminal.scrollTop += movement / scale.value;
+    terminal.scrollTop += movement! / scale.value;
   }
   scrollTop.value = terminal.scrollTop;
 }
@@ -155,7 +159,7 @@ function onKey(event) {
     :aria-label="label"
     :style="typography"
     class="h-full max-w-full overflow-auto rounded-md bg-neutral-950 p-3 font-mono text-xs leading-relaxed text-neutral-100 [overflow-anchor:none]"
-    @scroll.passive="scrollTop = $event.target.scrollTop"
+    @scroll.passive="scrollTop = ($event.target as HTMLElement).scrollTop"
     @keydown="onKey"
   >
     <div

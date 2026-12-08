@@ -1,21 +1,22 @@
-<script setup>
+<script setup lang="ts">
+import type { APIKey } from '../../lib/contracts.d.ts';
 import { ref } from 'vue';
 import { KeyRound, Plus, RefreshCw, Search, Trash2 } from '@lucide/vue';
 import APIKeyDialog from './APIKeyDialog.vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import PageHeading from '../../components/ui/PageHeading.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { useInfiniteTable } from '../../composables/useInfiniteTable.js';
+import { api } from '../../lib/api.ts';
+import { useInfiniteTable } from '../../composables/useInfiniteTable.ts';
 import TableLoadState from '../../components/ui/TableLoadState.vue';
-import { formatTimestamp } from '../../lib/date-time.js';
+import { formatTimestamp } from '../../lib/date-time.ts';
 
 const emit = defineEmits(['signed-out', 'auth-error', 'open-navigation']);
-const scopes = ref([]);
+const scopes = ref<string[]>([]);
 const query = ref('');
 
 const notice = ref('');
-const dialog = ref(null);
+const dialog = ref<{ target?: APIKey } | null>(null);
 const {
   rows: keys,
   load,
@@ -40,7 +41,7 @@ const {
 );
 
 function saved() {
-  if (dialog.value.target) {
+  if (dialog.value!.target) {
     dialog.value = null;
     notice.value = 'API key revoked.';
   } else {

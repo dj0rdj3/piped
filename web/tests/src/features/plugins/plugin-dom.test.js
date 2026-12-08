@@ -70,6 +70,7 @@ test('Proxmox exposes two actions and saves connection and options only with syn
       assert.deepEqual(options.body, {
         version: 3,
         secrets: [{ name: 'api-token', value: 'current-private-token' }],
+        verify_certificates: { proxmox: true },
       });
       return null;
     }

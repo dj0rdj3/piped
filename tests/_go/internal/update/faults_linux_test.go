@@ -102,7 +102,7 @@ func TestUpdaterKernelFaultHelper(t *testing.T) {
 			t.Fatal(err)
 		}
 		monitor = testsyscall.Notify(t, unix.SYS_NEWFSTATAT, 2, unix.EIO, nil)
-		err = DockerUpdater(context.Background(), "piped", directory, state, "/tmp/missing-updater-engine.sock")
+		err = DockerUpdater(context.Background(), DockerOptions{Container: "piped", Directory: directory, StateDirectory: state, Socket: "/tmp/missing-updater-engine.sock", ComposeDirectory: ""})
 	default:
 		t.Fatal("unknown updater fault scenario", scenario)
 	}

@@ -48,13 +48,13 @@ func (s *Handler) Serve(w http.ResponseWriter, r *http.Request, actor store.Acto
 	if !found {
 		return response.Fail(404, "execution host not found")
 	}
-	if !s.allow("terminal:"+actor.SessionHash, time.Now()) {
+	if !s.allow("terminal:"+actor.SessionHash(), time.Now()) {
 		return response.Fail(429, "too many terminal connections")
 	}
-	if !s.acquireTerminal(actor.SessionHash) {
+	if !s.acquireTerminal(actor.SessionHash()) {
 		return response.Fail(429, "too many open terminals")
 	}
-	defer s.releaseTerminal(actor.SessionHash)
+	defer s.releaseTerminal(actor.SessionHash())
 	changes, unsubscribe := s.store.WatchRun(runID)
 	if channel.kind == "control" {
 		unsubscribe()
@@ -204,7 +204,7 @@ func (s *Handler) readTerminalMessages(ctx context.Context, conn *websocket.Conn
 			return
 		}
 
-		if !s.allow("terminal-input:"+actor.SessionHash, time.Now()) {
+		if !s.allow("terminal-input:"+actor.SessionHash(), time.Now()) {
 			_ = conn.Close(websocket.StatusPolicyViolation, "too much terminal input")
 			return
 		}
@@ -237,7 +237,7 @@ func (s *Handler) sendTerminalHistory(ctx context.Context, conn *websocket.Conn,
 	ctx, cancel := context.WithTimeout(ctx, lifecycle.StorageTimeout)
 	defer cancel()
 	result := map[string]any{"type": "history", "id": id}
-	if !s.allow("terminal-history:"+actor.SessionHash, time.Now()) {
+	if !s.allow("terminal-history:"+actor.SessionHash(), time.Now()) {
 		result["error"] = "Too many history requests. Try again shortly."
 		return writeTerminal(ctx, conn, result)
 	}

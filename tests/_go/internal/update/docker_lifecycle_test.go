@@ -107,7 +107,9 @@ func TestDockerUpdaterStartupRecoveryAndPrivateState(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := make(chan error, 1)
-			go func() { done <- DockerUpdater(ctx, "piped", directory, state, socket) }()
+			go func() {
+				done <- DockerUpdater(ctx, DockerOptions{Container: "piped", Directory: directory, StateDirectory: state, Socket: socket, ComposeDirectory: ""})
+			}()
 			if scenario == "running" || scenario == "recover" {
 				probe := NewClient(directory, "development").client
 				bounded, stop := context.WithTimeout(context.Background(), 3*time.Second)
@@ -147,20 +149,20 @@ func TestDockerUpdaterStartupRecoveryAndPrivateState(t *testing.T) {
 		})
 	}
 	state := privateDirectory(t)
-	if err := DockerUpdater(context.Background(), "piped", privateDirectory(t), filepath.Join(state, "parent-file", "child"), "/tmp/missing.sock"); err == nil {
+	if err := DockerUpdater(context.Background(), DockerOptions{Container: "piped", Directory: privateDirectory(t), StateDirectory: filepath.Join(state, "parent-file", "child"), Socket: "/tmp/missing.sock", ComposeDirectory: ""}); err == nil {
 		t.Fatal("expected missing engine failure")
 	}
 	file := filepath.Join(state, "file")
 	if err := os.WriteFile(file, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := DockerUpdater(context.Background(), "piped", privateDirectory(t), file, "/tmp/missing.sock"); err == nil {
+	if err := DockerUpdater(context.Background(), DockerOptions{Container: "piped", Directory: privateDirectory(t), StateDirectory: file, Socket: "/tmp/missing.sock", ComposeDirectory: ""}); err == nil {
 		t.Fatal("file accepted as recovery directory")
 	}
 	if err := os.Chmod(state, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := DockerUpdater(context.Background(), "piped", privateDirectory(t), state, "/tmp/missing.sock"); err == nil {
+	if err := DockerUpdater(context.Background(), DockerOptions{Container: "piped", Directory: privateDirectory(t), StateDirectory: state, Socket: "/tmp/missing.sock", ComposeDirectory: ""}); err == nil {
 		t.Fatal("public recovery directory accepted")
 	}
 }

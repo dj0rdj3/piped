@@ -1,4 +1,4 @@
-import { useExecutionSession } from '../../src/features/executions/useExecutionSession.js';
+import { useExecutionSession } from '../../src/features/executions/useExecutionSession.ts';
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { mountModel, mountComponent, deferred, settle } from '../support/component.js';

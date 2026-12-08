@@ -16,6 +16,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"piped/internal/access"
+	"piped/tests/testidentity"
 	"reflect"
 	"strings"
 	"testing"
@@ -92,7 +94,7 @@ func TestHTTPSBrokerPinsOriginPathsAuthenticationAndBounds(t *testing.T) {
 	if _, err := m.httpRequest(context.Background(), call, input); err == nil {
 		t.Fatal("untrusted certificate accepted")
 	}
-	if err := db.DeleteSession(context.Background(), actor.SessionHash); err != nil {
+	if err := db.DeleteSession(context.Background(), actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.httpRequest(context.Background(), call, input); !errors.Is(err, store.ErrUnauthorized) {
@@ -182,7 +184,7 @@ func TestExamplePluginRunsThroughRealWASISandbox(t *testing.T) {
 	if err := db.CreateSession(ctx, user, "session", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	actor := store.Actor{User: user, SessionHash: "session"}
+	actor := access.Authenticated(user, access.SessionIdentity{Hash: "session"})
 	vault, _ := secrets.New(bytes.Repeat([]byte{41}, 32))
 	m, err := New(ctx, Config{Directory: directory, DataDirectory: filepath.Join(t.TempDir(), "storage"), Approvals: map[string]string{"proxmox": hex.EncodeToString(sum[:])}, Store: db, Vault: vault, Authorize: db.Authorize})
 	if err != nil {
@@ -215,23 +217,23 @@ func TestExamplePluginRunsThroughRealWASISandbox(t *testing.T) {
 		_, _ = io.WriteString(w, `{"data":{"search":"lab.test"}}`)
 	}))
 	defer server.Close()
-	// The approved Proxmox manifest accepts the fixture's untrusted certificate.
+	// The operator explicitly enables the approved exception for this fixture.
 	address, username, token := server.URL, "admin@pve!piped", "fixture-token"
 	draftConnection := []SecretChange{{Name: "address", Value: &address}, {Name: "token-username", Value: &username}, {Name: "api-token", Value: &token}}
-	previewed, err := m.Preview(ctx, actor, "proxmox", "preview", json.RawMessage(`{"username":"deploy","domain":"","credential":"`+credential+`","tags":"","pools":"","automatic":true,"interval":15,"notification":"none"}`), 0, draftConnection)
+	previewed, err := m.PreviewConnection(ctx, actor, "proxmox", "preview", json.RawMessage(`{"username":"deploy","domain":"","credential":"`+credential+`","tags":"","pools":"","automatic":true,"interval":15,"notification":"none"}`), 0, ConnectionChanges{Secrets: draftConnection, VerifyCertificates: map[string]bool{"proxmox": false}})
 	if err != nil || previewed.Error != "" || !bytes.Contains(previewed.Data["settings"], []byte(`"domain":"lab.test"`)) {
 		t.Fatal("unsaved Proxmox preview failed", previewed, err)
 	}
 	if files, err := storageNames(m.entries[0].storage); err != nil || len(files) != 0 {
 		t.Fatal("preview saved import options", files, err)
 	}
-	if err := m.TestConnection(ctx, actor, "proxmox", 0, []SecretChange{{Name: "address", Value: &address}, {Name: "token-username", Value: &username}, {Name: "api-token", Value: &token}}); err != nil {
+	if err := m.TestConnectionDraft(ctx, actor, "proxmox", 0, ConnectionChanges{Secrets: draftConnection, VerifyCertificates: map[string]bool{"proxmox": false}}); err != nil {
 		t.Fatal("unsaved Proxmox connection failed", err)
 	}
 	if metadata, err := m.SecretMetadata(ctx, actor, "proxmox"); err != nil || metadata.Version != 0 || len(metadata.Names) != 0 {
 		t.Fatal("Proxmox test saved connection drafts", metadata, err)
 	}
-	if _, err := m.SaveSecrets(ctx, actor, "proxmox", 0, []SecretChange{{Name: "address", Value: &address}, {Name: "token-username", Value: &username}, {Name: "api-token", Value: &token}}); err != nil {
+	if _, err := m.SaveConnection(ctx, actor, "proxmox", 0, ConnectionChanges{Secrets: []SecretChange{{Name: "address", Value: &address}, {Name: "token-username", Value: &username}, {Name: "api-token", Value: &token}}, VerifyCertificates: map[string]bool{"proxmox": false}}); err != nil {
 		t.Fatal(err)
 	}
 	invoke := func(action string, input string) Result {
@@ -338,7 +340,7 @@ func TestExamplePluginRunsThroughRealWASISandbox(t *testing.T) {
 	}
 	branchID := configuration.ConfigurationID
 	branchAddress, branchUser, branchToken := branch.URL, "branch@pve!piped", "branch-token"
-	if _, err := m.SaveSecrets(ctx, actor, branchID, 0, []SecretChange{{Name: "address", Value: &branchAddress}, {Name: "token-username", Value: &branchUser}, {Name: "api-token", Value: &branchToken}}); err != nil {
+	if _, err := m.SaveConnection(ctx, actor, branchID, 0, ConnectionChanges{Secrets: []SecretChange{{Name: "address", Value: &branchAddress}, {Name: "token-username", Value: &branchUser}, {Name: "api-token", Value: &branchToken}}, VerifyCertificates: map[string]bool{"proxmox": false}}); err != nil {
 		t.Fatal(err)
 	}
 	branchOptions := json.RawMessage(`{"username":"branch-user","domain":"","credential":"` + credential + `","tags":"","pools":"","automatic":true,"interval":30,"notification":"` + target.ID + `"}`)
@@ -576,7 +578,7 @@ func TestConnectionSecretFailuresNeverReachTransport(t *testing.T) {
 func TestHTTPSBrokerRechecksAuthorityAfterRemoteResponse(t *testing.T) {
 	m, db, actor, _ := secretFixture(t, connectionManifest())
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if err := db.DeleteSession(context.Background(), actor.SessionHash); err != nil {
+		if err := db.DeleteSession(context.Background(), actor.SessionHash()); err != nil {
 			t.Error(err)
 		}
 		_, _ = io.WriteString(w, `{"data":[]}`)
@@ -602,7 +604,7 @@ func TestScheduledActorsCannotInvokeAnotherPackageActionOrArchive(t *testing.T) 
 		t.Fatal(err)
 	}
 	scheduled, err := db.ClaimPluginSchedule(ctx, "fixture", m.entries[0].SHA256, time.Unix(schedule.NextRun, 0))
-	if err != nil || scheduled.SchedulePlugin == "" {
+	if err != nil || scheduled.Schedule().Configuration == "" {
 		t.Fatal(scheduled, err)
 	}
 	for _, pair := range [][2]string{{"other", "echo"}, {"fixture", "inspect"}} {
@@ -659,7 +661,7 @@ func TestScheduledPluginStateRequiresDelegatedAuthority(t *testing.T) {
 	// without gaining permission to configure another schedule.
 	allowed[store.ScopeHostsWrite] = true
 	delete(allowed, store.ScopePluginsWrite)
-	call.actor.SchedulePlugin = "fixture"
+	call.actor.Identity = access.ScheduleIdentity{Configuration: "fixture"}
 	if _, err := m.storageCall(ctx, call, "storage.write", input); err != nil {
 		t.Fatal("scheduled state maintenance denied", err)
 	}
@@ -671,7 +673,7 @@ func TestScheduledPluginSecretsRequireDelegatedAuthority(t *testing.T) {
 	m, db, actor, _ := secretFixture(t, mft)
 	ctx := context.Background()
 	key := store.APIKey{ID: "configuration-key", UserID: actor.ID, Name: "Restricted configuration", Scopes: []string{store.ScopePluginsWrite}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, actor.User, key, "configuration-hash"); err != nil {
+	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, "configuration-hash"); err != nil {
 		t.Fatal(err)
 	}
 	restricted, err := db.ResolveAPIKey(ctx, "configuration-hash", time.Now().Unix())
@@ -806,7 +808,7 @@ func TestScheduledSecretWritesEnforceDelegationInsideStorage(t *testing.T) {
 			m, db, owner, _ := secretFixture(t, manifest)
 			ctx := context.Background()
 			key := store.APIKey{ID: "narrowed-key", UserID: owner.ID, Name: "Narrowed", Scopes: []string{store.ScopePluginsWrite}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-			if err := db.CreateLocalAPIKey(ctx, owner.User, key, "narrowed-hash"); err != nil {
+			if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, owner.User), key, "narrowed-hash"); err != nil {
 				t.Fatal(err)
 			}
 			caller, err := db.ResolveAPIKey(ctx, "narrowed-hash", time.Now().Unix())

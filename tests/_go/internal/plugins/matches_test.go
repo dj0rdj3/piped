@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"piped/tests/testidentity"
 	"reflect"
 	"strings"
 	"testing"
@@ -53,7 +54,7 @@ func TestHostMatchBrokerValidationAndNormalization(t *testing.T) {
 	if _, err := (&Manager{}).matchHosts(ctx, call, input); err == nil {
 		t.Fatal("unavailable store accepted")
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.matchHosts(ctx, call, input); !errors.Is(err, store.ErrUnauthorized) {
@@ -87,7 +88,7 @@ func TestHostMatchingRequiresGrantAndFreshReadScopeInWASIAndPreview(t *testing.T
 			id := fmt.Sprint(grant, read)
 			key := store.APIKey{ID: id, Name: "Match fixture", UserID: actor.ID, Scopes: scopes, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
 			hash := "host-match-" + id
-			if err := db.CreateLocalAPIKey(ctx, actor.User, key, hash); err != nil {
+			if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, hash); err != nil {
 				t.Fatal(err)
 			}
 			caller, err := db.ResolveAPIKey(ctx, hash, time.Now().Unix())

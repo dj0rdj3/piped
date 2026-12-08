@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"piped/tests/testidentity"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +56,7 @@ func TestPluginSecretsAreEncryptedIsolatedVersionedAndAuthorized(t *testing.T) {
 	if err != nil || len(metadata.Names) != 0 {
 		t.Fatal("secret removal failed", err)
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.SavePluginSecrets(ctx, actor, "one", 3, nil, nil); !errors.Is(err, ErrUnauthorized) {
@@ -112,7 +113,7 @@ func TestConnectionSnapshotsAreVersionedAuthorizedCiphertextCopies(t *testing.T)
 	if err != nil || string(stored) != "sealed-token" {
 		t.Fatal("snapshot mutation changed stored ciphertext", err)
 	}
-	if err := db.DeleteSession(ctx, actor.SessionHash); err != nil {
+	if err := db.DeleteSession(ctx, actor.SessionHash()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.PluginSecretsSnapshot(ctx, actor, "fixture", 1); !errors.Is(err, ErrUnauthorized) {
@@ -126,7 +127,7 @@ func TestPluginSecretWritesRecheckCurrentDelegatedScopes(t *testing.T) {
 	required := []string{ScopePluginsInvoke, ScopeHostsWrite, ScopePluginsSecrets}
 	all := append([]string{ScopePluginsWrite}, required...)
 	key := APIKey{ID: "delegated-secrets", UserID: owner.ID, Name: "Delegated secrets", Scopes: all, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, owner.User, key, "delegated-secrets-hash"); err != nil {
+	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, owner.User), key, "delegated-secrets-hash"); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := db.ResolveAPIKey(ctx, "delegated-secrets-hash", time.Now().Unix())

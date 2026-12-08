@@ -4,7 +4,7 @@ import { Buffer } from 'node:buffer';
 import {
   createOutputBuffer,
   readTerminalOutput,
-} from '../../../../src/features/executions/execution-output.js';
+} from '../../../../src/features/executions/execution-output.ts';
 
 function chunk(id, text) {
   return { id, data: Buffer.from(text).toString('base64') };
@@ -92,7 +92,7 @@ test('cancelled selection cannot append a late response or advance its cursor', 
 
 test('cursor replay is ignored while split UTF-8 decoding continues across live packets', async () => {
   const { appendOutputChunks } =
-    await import('../../../../src/features/executions/execution-output.js');
+    await import('../../../../src/features/executions/execution-output.ts');
   const buffer = createOutputBuffer();
   const first = { id: 20, data: Buffer.from([0xe2, 0x82]).toString('base64') };
   appendOutputChunks(buffer, [first]);
@@ -103,7 +103,7 @@ test('cursor replay is ignored while split UTF-8 decoding continues across live 
 
 test('older pages join split UTF-8 and escapes without changing the live cursor', async () => {
   const { expandOutputHistory, historyCursor, prependOutputPage } =
-    await import('../../../../src/features/executions/execution-output.js');
+    await import('../../../../src/features/executions/execution-output.ts');
   const buffer = createOutputBuffer();
   const original = Buffer.from('start \u20ac\u001b[32mGREEN\u001b[0m\n');
   const request = async () => ({
@@ -125,7 +125,7 @@ test('older pages join split UTF-8 and escapes without changing the live cursor'
 
 test('scrollback appends live output beyond 256 KiB while retaining older pages', async () => {
   const { appendOutputChunks, expandOutputHistory, prependOutputPage } =
-    await import('../../../../src/features/executions/execution-output.js');
+    await import('../../../../src/features/executions/execution-output.ts');
   const buffer = createOutputBuffer();
   buffer.hasEarlier = true;
   appendOutputChunks(
@@ -151,7 +151,7 @@ test('scrollback appends live output beyond 256 KiB while retaining older pages'
 
 test('overlapping older pages are rejected without moving the history cursor', async () => {
   const { appendOutputChunks, historyCursor, prependOutputPage } =
-    await import('../../../../src/features/executions/execution-output.js');
+    await import('../../../../src/features/executions/execution-output.ts');
   const buffer = createOutputBuffer();
   appendOutputChunks(buffer, [chunk(10, 'current')]);
   assert.throws(
@@ -163,7 +163,7 @@ test('overlapping older pages are rejected without moving the history cursor', a
 
 test('a split history chunk must end exactly at the existing byte cursor', async () => {
   const { historyCursor, prependOutputPage } =
-    await import('../../../../src/features/executions/execution-output.js');
+    await import('../../../../src/features/executions/execution-output.ts');
   const buffer = createOutputBuffer();
   await readTerminalOutput(
     buffer,
@@ -185,7 +185,7 @@ test('a split history chunk must end exactly at the existing byte cursor', async
 
 test('scrolling away retains output as live chunks roll out of the bounded tail', async () => {
   const { appendOutputChunks, expandOutputHistory, historyCursor } =
-    await import('../../../../src/features/executions/execution-output.js');
+    await import('../../../../src/features/executions/execution-output.ts');
   const buffer = createOutputBuffer();
   appendOutputChunks(buffer, [chunk(1, 'first line\n')]);
   expandOutputHistory(buffer);
@@ -201,7 +201,7 @@ test('scrolling away retains output as live chunks roll out of the bounded tail'
 
 test('live decoding continues across prepends, split UTF-8, and terminal escape sequences', async () => {
   const { appendOutputChunks, expandOutputHistory, prependOutputPage } =
-    await import('../../../../src/features/executions/execution-output.js');
+    await import('../../../../src/features/executions/execution-output.ts');
   const buffer = createOutputBuffer();
   appendOutputChunks(buffer, [chunk(2, 'progress 10%\rprogress ')]);
   expandOutputHistory(buffer);
@@ -219,7 +219,7 @@ test('live decoding continues across prepends, split UTF-8, and terminal escape 
 
 test('overlapping history pages fail without duplicating persisted terminal output', async () => {
   const { appendOutputChunks, prependOutputPage, expandOutputHistory } =
-    await import('../../../../src/features/executions/execution-output.js');
+    await import('../../../../src/features/executions/execution-output.ts');
   const buffer = createOutputBuffer();
   appendOutputChunks(buffer, [{ id: 10, data: 'dGFpbA==' }]);
   const history = expandOutputHistory(buffer);

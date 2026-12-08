@@ -235,7 +235,7 @@ func TestPluginTransportAuthenticationAndFrameSandbox(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		key, developmentToken, err := auth.NewAPIKey(user, "Fixture", []string{store.ScopePluginsRead}, 1e9*3600)
+		key, developmentToken, err := auth.NewAPIKey(user.User, "Fixture", []string{store.ScopePluginsRead}, 1e9*3600)
 		if err != nil {
 			t.Fatal(err)
 		}

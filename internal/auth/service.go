@@ -9,7 +9,8 @@ import (
 	"errors"
 	"time"
 
-	"piped/internal/store"
+	"piped/internal/access"
+	"piped/internal/problem"
 )
 
 var ErrCredentials = errors.New("invalid username or password")
@@ -17,12 +18,12 @@ var ErrCredentials = errors.New("invalid username or password")
 const SessionLifetime = 8 * time.Hour
 
 type Service struct {
-	Store     *store.Store
+	Store     Repository
 	Hasher    *Hasher
 	dummyHash string
 }
 
-func New(s *store.Store) *Service {
+func New(s Repository) *Service {
 	reference := make([]byte, 48)
 	_, _ = rand.Read(reference)
 	defer clear(reference)
@@ -46,43 +47,47 @@ func TokenHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *Service) Login(ctx context.Context, username, password string) (store.User, string, error) {
+func (s *Service) Login(ctx context.Context, username, password string) (access.User, string, error) {
 	name, nameErr := NormalizeUsername(username)
 	u, err := s.Store.UserByName(ctx, name)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return store.User{}, "", err
+	if err != nil && !errors.Is(err, problem.ErrNotFound) {
+		return access.User{}, "", err
 	}
 	hash := u.PasswordHash
-	if errors.Is(err, store.ErrNotFound) || nameErr != nil {
+	if errors.Is(err, problem.ErrNotFound) || nameErr != nil {
 		hash = s.dummyHash
 	}
 	ok, err := s.Hasher.Verify(hash, password)
 	if err != nil {
-		return store.User{}, "", err
+		return access.User{}, "", err
 	}
 	if !ok || u.ID == 0 || nameErr != nil {
-		return store.User{}, "", ErrCredentials
+		return access.User{}, "", ErrCredentials
 	}
 	token := base64.RawURLEncoding.EncodeToString(randomBytes())
 	now := time.Now()
 	if err := s.Store.CreateSession(ctx, u, TokenHash(token), now.Unix(), now.Add(SessionLifetime).Unix()); err != nil {
-		if errors.Is(err, store.ErrUnauthorized) {
-			return store.User{}, "", ErrCredentials
+		if errors.Is(err, access.ErrUnauthorized) {
+			return access.User{}, "", ErrCredentials
 		}
-		return store.User{}, "", err
+		return access.User{}, "", err
 	}
-	return u, token, nil
+	return u.User, token, nil
 }
 
-func (s *Service) Resolve(ctx context.Context, token string) (store.Actor, error) {
+func (s *Service) Resolve(ctx context.Context, token string) (access.Actor, error) {
 	if len(token) != 43 {
-		return store.Actor{}, store.ErrUnauthorized
+		return access.Actor{}, access.ErrUnauthorized
 	}
 	return s.Store.Session(ctx, TokenHash(token), time.Now().Unix())
 }
 
-func (s *Service) Reauthenticate(actor store.Actor, password string) error {
-	ok, err := s.Hasher.Verify(actor.PasswordHash, password)
+func (s *Service) Reauthenticate(ctx context.Context, actor access.Actor, password string) error {
+	hash, err := s.Store.ReauthenticationHash(ctx, actor)
+	if err != nil {
+		return err
+	}
+	ok, err := s.Hasher.Verify(hash, password)
 	if err != nil {
 		return err
 	}
@@ -92,14 +97,15 @@ func (s *Service) Reauthenticate(actor store.Actor, password string) error {
 	return nil
 }
 
-func (s *Service) InitAdmin(ctx context.Context, username, password string) (store.User, error) {
+func (s *Service) InitAdmin(ctx context.Context, username, password string) (access.User, error) {
 	name, err := NormalizeUsername(username)
 	if err != nil {
-		return store.User{}, err
+		return access.User{}, err
 	}
 	hash, err := s.Hasher.Hash(password)
 	if err != nil {
-		return store.User{}, err
+		return access.User{}, err
 	}
-	return s.Store.InitAdmin(ctx, name, hash)
+	account, err := s.Store.InitAdmin(ctx, name, hash)
+	return account.User, err
 }

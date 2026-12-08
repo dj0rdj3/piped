@@ -1,14 +1,14 @@
-<script setup>
+<script setup lang="ts">
 import { computed, onUnmounted, reactive, ref } from 'vue';
 import { Check, LoaderCircle } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import PageHeading from '../../components/ui/PageHeading.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
 import TerminalOutput from '../executions/TerminalOutput.vue';
-import { api } from '../../lib/api.js';
-import { registerUnsavedChanges } from '../../lib/unsaved-changes.js';
-import { accentColors } from './accent-colors.js';
-import { defaultSettings, terminalFonts } from './terminal-settings.js';
+import { api } from '../../lib/api.ts';
+import { registerUnsavedChanges } from '../../lib/unsaved-changes.ts';
+import { accentColors } from './accent-colors.ts';
+import { defaultSettings, terminalFonts } from './terminal-settings.ts';
 
 const props = defineProps({ currentUser: { type: Object, required: true } });
 const emit = defineEmits(['open-navigation', 'saved', 'signed-out']);
@@ -58,7 +58,8 @@ async function save() {
     Object.assign(settings, result.settings);
     emit('saved', result.settings);
     notice.value = 'Settings saved.';
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (controller.signal.aborted) {
       return;
     }

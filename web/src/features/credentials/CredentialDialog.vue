@@ -1,18 +1,23 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { Credential } from '../../lib/contracts.d.ts';
 import { computed, onUnmounted, ref } from 'vue';
 import { Check, Copy, KeyRound, LoaderCircle, Trash2 } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
 import AppDialog from '../../components/ui/AppDialog.vue';
 import FormInput from '../../components/ui/FormInput.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
-import { api } from '../../lib/api.js';
-import { useClipboard } from '../../composables/useClipboard.js';
-import { formChanges } from '../../lib/unsaved-changes.js';
-import { readKeyFile } from './key-files.js';
+import { api } from '../../lib/api.ts';
+import { useClipboard } from '../../composables/useClipboard.ts';
+import { formChanges } from '../../lib/unsaved-changes.ts';
+import { readKeyFile } from './key-files.ts';
 
 const props = defineProps({
-  mode: { type: String, required: true },
-  target: { type: Object, default: null },
+  mode: {
+    type: String as PropType<'import' | 'generate' | 'rename' | 'delete' | 'public'>,
+    required: true,
+  },
+  target: { type: Object as PropType<Credential>, default: null },
 });
 const emit = defineEmits(['close', 'saved', 'auth-error']);
 const name = ref(props.target?.name || '');
@@ -28,7 +33,7 @@ const {
 const busy = ref(false);
 const readingFiles = ref(0);
 const fileRequests = { public: 0, private: 0 };
-const formDialog = ref(null);
+const formDialog = ref<import('../../lib/contracts.d.ts').DialogHandle | null>(null);
 const dirty = formChanges(
   () => [name.value, privateKey.value, publicKey.value, passphrase.value],
   () => !['delete', 'public'].includes(props.mode),
@@ -40,7 +45,7 @@ const modes = {
   generate: { title: 'Generate SSH key', action: 'Generate key' },
   rename: { title: 'Rename credential', action: 'Save name' },
   delete: { title: 'Remove credential', action: 'Remove credential' },
-  public: { title: 'Public key' },
+  public: { title: 'Public key', action: '' },
 };
 const currentMode = computed(() => modes[props.mode]);
 
@@ -51,8 +56,8 @@ onUnmounted(() => {
   passphrase.value = '';
 });
 
-async function loadKeyFile(event, kind) {
-  if (!event.target.files?.length) {
+async function loadKeyFile(event: Event, kind: 'public' | 'private') {
+  if (!(event.target as HTMLInputElement).files?.length) {
     return;
   }
 
@@ -64,12 +69,13 @@ async function loadKeyFile(event, kind) {
   readingFiles.value++;
 
   try {
-    const text = await readKeyFile(event.target, limit);
+    const text = await readKeyFile(event.target as HTMLInputElement, limit);
     const currentRequest = mounted && requestID === fileRequests[kind];
     if (currentRequest && field.value === previousValue && text !== null) {
       field.value = text;
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (mounted && requestID === fileRequests[kind]) {
       error.value = err.message;
     }
@@ -89,7 +95,13 @@ async function submit() {
     let credential = null;
 
     if (props.mode === 'import' || props.mode === 'generate') {
-      const body = { name: name.value, mode: props.mode };
+      const body: {
+        name: string;
+        mode: string;
+        private_key?: string;
+        public_key?: string;
+        passphrase?: string;
+      } = { name: name.value, mode: props.mode };
       if (props.mode === 'import') {
         body.private_key = privateKey.value;
         body.public_key = publicKey.value;
@@ -111,7 +123,8 @@ async function submit() {
     if (mounted) {
       emit('saved', credential);
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (!mounted) {
       return;
     }
@@ -170,7 +183,7 @@ async function submit() {
         {{ error }}
       </StatusMessage>
       <div class="mt-5 flex justify-end gap-2.5">
-        <AppButton @click="formDialog.requestClose()">Close</AppButton>
+        <AppButton @click="formDialog!.requestClose()">Close</AppButton>
         <AppButton
           variant="primary"
           :aria-disabled="copying"
@@ -346,7 +359,7 @@ async function submit() {
       <div class="mt-5 flex justify-end gap-2.5">
         <AppButton
           :disabled="busy"
-          @click="formDialog.requestClose()"
+          @click="formDialog!.requestClose()"
         >
           Cancel
         </AppButton>

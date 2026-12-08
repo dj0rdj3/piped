@@ -79,6 +79,11 @@ func (s *Store) applyMigrations(ctx context.Context, conn migrationConnection) e
 }
 
 func (s *Store) applyMigrationFiles(ctx context.Context, conn migrationConnection, files fs.FS) error {
+	if s.restoreOperation != "" {
+		if err := s.checkRestoreDestination(ctx, conn); err != nil {
+			return err
+		}
+	}
 	directory := "migrations/" + s.db.dialect
 	history := "CREATE TABLE IF NOT EXISTS schema_migrations (version BIGINT PRIMARY KEY, checksum VARCHAR(64) NOT NULL)"
 	switch s.db.dialect {

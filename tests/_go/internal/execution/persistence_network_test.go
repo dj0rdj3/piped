@@ -190,7 +190,7 @@ func TestCompressionDeadlineRecoversWithHealthyOwnershipConnection(t *testing.T)
 	if driver != "postgres" {
 		t.Skip("PostgreSQL queries require context deadlines after connecting")
 	}
-	proxyDSN, stall, resume, blocked := testdatabase.StallingProxy(t, driver, dsn, "SELECT h.run_id, h.host_id FROM run_hosts h")
+	proxyDSN, stall, resume, blocked := testdatabase.StallingProxy(t, driver, dsn, "SELECT o.run_id, o.host_id FROM run_output o")
 	defer resume()
 	f := newFixtureWithDatabase(t, "parallel", false, store.Config{Driver: driver, DSN: proxyDSN})
 	var logs persistenceLogs

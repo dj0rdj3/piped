@@ -1,4 +1,13 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type {
+  PluginPackage,
+  PluginView,
+  PluginField,
+  PluginComponent,
+  PluginInput,
+  PluginPreview,
+} from '../../lib/contracts.d.ts';
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { TriangleAlert } from '@lucide/vue';
 import AppButton from '../../components/ui/AppButton.vue';
@@ -6,16 +15,16 @@ import FormInput from '../../components/ui/FormInput.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
 import PluginFrame from './PluginFrame.vue';
 import PluginActionStatus from './PluginActionStatus.vue';
-import { api } from '../../lib/api.js';
-import { syncConfigurations } from './sync-configurations.js';
-import { registerUnsavedChanges } from '../../lib/unsaved-changes.js';
+import { api } from '../../lib/api.ts';
+import { syncConfigurations } from './sync-configurations.ts';
+import { registerUnsavedChanges } from '../../lib/unsaved-changes.ts';
 
 const props = defineProps({
-  plugin: { type: Object, required: true },
-  view: { type: Object, required: true },
+  plugin: { type: Object as PropType<PluginPackage>, required: true },
+  view: { type: Object as PropType<PluginView>, required: true },
   connectionDirty: { type: Boolean, default: false },
-  saveConnection: { type: Function, default: null },
-  previewAction: { type: Function, default: null },
+  saveConnection: { type: Function as PropType<() => Promise<boolean>>, default: null },
+  previewAction: { type: Function as PropType<PluginPreview>, default: null },
 });
 const emit = defineEmits(['signed-out']);
 const inputs = reactive(Object.create(null));
@@ -47,7 +56,7 @@ onBeforeUnmount(() => {
   stopGuard();
 });
 
-async function runAction(action, input, signal, preview = false) {
+async function runAction(action: string, input: PluginInput, signal: AbortSignal, preview = false) {
   let result;
   if (preview) {
     if (!props.previewAction) {
@@ -76,7 +85,7 @@ async function runAction(action, input, signal, preview = false) {
       if (!values || typeof values !== 'object' || Array.isArray(values)) {
         continue;
       }
-      for (const field of component.fields) {
+      for (const field of component.fields!) {
         if (['string', 'number', 'boolean'].includes(typeof values[field.id])) {
           const key = `${component.id}:${field.id}`;
           inputs[key] =
@@ -91,7 +100,7 @@ async function runAction(action, input, signal, preview = false) {
   return result.data;
 }
 
-async function execute(operation, signal = controller.signal) {
+async function execute<T>(operation: () => Promise<T>, signal = controller.signal) {
   if (busy.value) {
     throw new Error('Plugin execution is busy.');
   }
@@ -99,7 +108,8 @@ async function execute(operation, signal = controller.signal) {
   error.value = '';
   try {
     return await operation();
-  } catch (err) {
+  } catch (caught) {
+    const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
     if (mounted && !signal.aborted) {
       error.value = err.message;
       if (err.status === 401) {
@@ -115,7 +125,7 @@ async function execute(operation, signal = controller.signal) {
   }
 }
 
-async function invoke(action, input, signal = controller.signal) {
+async function invoke(action: string, input: PluginInput, signal = controller.signal) {
   return execute(() => runAction(action, input, signal), signal);
 }
 
@@ -129,12 +139,12 @@ onMounted(async () => {
   }
 });
 
-function options(field) {
-  const value = output.value?.[field.options];
+function options(field: PluginField) {
+  const value = output.value?.[field.options!];
   return Array.isArray(value) ? value.slice(0, 1000) : [];
 }
 
-function formDirty(component) {
+function formDirty(component: PluginComponent) {
   return (
     (component.save_connection && props.connectionDirty) ||
     (component.fields || []).some(
@@ -143,7 +153,7 @@ function formDirty(component) {
   );
 }
 
-async function submit(component, preview = false) {
+async function submit(component: PluginComponent, preview = false) {
   const input = Object.create(null);
   for (const field of component.fields || []) {
     const value = inputs[`${component.id}:${field.id}`];
@@ -157,7 +167,7 @@ async function submit(component, preview = false) {
   try {
     await execute(async () => {
       if (preview) {
-        await runAction(component.preview_action, input, controller.signal, true);
+        await runAction(component.preview_action!, input, controller.signal, true);
         return;
       }
       if (!component.clean_label || formDirty(component)) {
@@ -170,7 +180,7 @@ async function submit(component, preview = false) {
         if (!mounted || controller.signal.aborted) {
           return;
         }
-        await runAction(component.action, input, controller.signal);
+        await runAction(component.action!, input, controller.signal);
         if (!mounted || controller.signal.aborted) {
           return;
         }
@@ -188,26 +198,26 @@ async function submit(component, preview = false) {
   }
 }
 
-function fieldSections(component) {
-  const sections = [];
+function fieldSections(component: PluginComponent) {
+  const sections: { label: string; fields: PluginField[] }[] = [];
   for (const field of component.fields || []) {
     const label = field.section || '';
-    if (!sections.length || sections.at(-1).label !== label) {
+    if (!sections.length || sections.at(-1)!.label !== label) {
       sections.push({ label, fields: [] });
     }
-    sections.at(-1).fields.push(field);
+    sections.at(-1)!.fields.push(field);
   }
   return sections;
 }
 
-function display(value) {
+function display(value: unknown) {
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
     ? String(value)
     : '';
 }
 
-function rows(component) {
-  const value = output.value?.[component.data];
+function rows(component: PluginComponent) {
+  const value = output.value?.[component.data!];
   return Array.isArray(value) ? value.slice(0, 1000) : [];
 }
 </script>
@@ -229,7 +239,7 @@ function rows(component) {
     >
       <PluginActionStatus
         :plugin-id="plugin.configuration_id || plugin.manifest.id"
-        :action="component.action"
+        :action="component.action!"
         :label="component.label"
         :refresh="statusRefresh"
         @signed-out="emit('signed-out')"
@@ -285,19 +295,19 @@ function rows(component) {
                 :key="column.key"
                 class="max-w-80 px-4 py-2.5 [overflow-wrap:anywhere]"
                 :class="
-                  column.warning_emphasis && display(row?.[column.warning])
+                  column.warning_emphasis && display(row?.[column.warning!])
                     ? 'font-semibold text-error'
                     : ''
                 "
               >
                 {{ display(row?.[column.key]) }}
                 <span
-                  v-if="column.warning && display(row?.[column.warning])"
+                  v-if="column.warning && display(row?.[column.warning!])"
                   class="ml-2 inline-flex align-middle"
                   :class="column.warning_emphasis ? 'text-error' : 'text-warning'"
                   role="img"
-                  :title="display(row?.[column.warning])"
-                  :aria-label="display(row?.[column.warning])"
+                  :title="display(row?.[column.warning!])"
+                  :aria-label="display(row?.[column.warning!])"
                 >
                   <TriangleAlert
                     :size="column.warning_emphasis ? 20 : 15"
@@ -308,7 +318,7 @@ function rows(component) {
             </tr>
             <tr v-if="!rows(component).length">
               <td
-                :colspan="component.columns.length"
+                :colspan="component.columns!.length"
                 class="p-12 text-center text-muted"
               >
                 No results.

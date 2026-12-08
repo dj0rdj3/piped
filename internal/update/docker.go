@@ -36,41 +36,83 @@ type containerInfo struct {
 	Image           string                     `json:"Image"`
 	Config          map[string]json.RawMessage `json:"Config"`
 	HostConfig      map[string]json.RawMessage `json:"HostConfig"`
+	Mounts          []containerMount           `json:"Mounts"`
 	NetworkSettings struct {
 		Networks map[string]map[string]json.RawMessage `json:"Networks"`
+		Ports    map[string][]containerPortBinding     `json:"Ports"`
 	} `json:"NetworkSettings"`
 	State struct {
-		Running bool `json:"Running"`
-		Health  struct {
+		Running   bool   `json:"Running"`
+		StartedAt string `json:"StartedAt"`
+		Health    struct {
 			Status string `json:"Status"`
 		} `json:"Health"`
 	} `json:"State"`
 }
 
+type containerPortBinding struct {
+	HostIP   string `json:"HostIp"`
+	HostPort string `json:"HostPort"`
+}
+
+type containerMount struct {
+	Type        string `json:"Type"`
+	Source      string `json:"Source"`
+	Destination string `json:"Destination"`
+}
+
+type DockerOptions struct {
+	Container        string
+	Directory        string
+	StateDirectory   string
+	Socket           string
+	ComposeDirectory string
+	Companion        string
+	Handoff          string
+}
+
 type dockerJournal struct {
-	Old      string                                `json:"old"`
-	Nonce    string                                `json:"nonce"`
-	Networks map[string]map[string]json.RawMessage `json:"networks"`
+	Old       string                                `json:"old"`
+	Nonce     string                                `json:"nonce"`
+	Networks  map[string]map[string]json.RawMessage `json:"networks"`
+	Companion *companionChange                      `json:"companion,omitempty"`
+	Compose   *composeChange                        `json:"compose,omitempty"`
 }
 
 type dockerDeployment struct {
-	name       string
-	client     *http.Client
-	pending    string
-	journal    dockerJournal
-	old        containerInfo
-	image      string
-	apiVersion string
+	options          DockerOptions
+	name             string
+	client           *http.Client
+	pending          string
+	journal          dockerJournal
+	old              containerInfo
+	image            string
+	apiVersion       string
+	composeDirectory string
 }
 
 // DockerUpdater is the same Piped executable running beside the application.
 // Only this operator-started mode can access the explicitly selected engine.
-func DockerUpdater(ctx context.Context, name, directory, stateDirectory, socket string) error {
+func DockerUpdater(ctx context.Context, options DockerOptions) error {
+	name, directory, stateDirectory, socket, composeDirectory := options.Container, options.Directory, options.StateDirectory, options.Socket, options.ComposeDirectory
+	if options.Companion != "" && (!containerNamePattern.MatchString(options.Companion) || options.Companion == name || !filepath.IsAbs(stateDirectory) || !filepath.IsAbs(directory)) {
+		return errors.New("companion updates require a distinct container name and absolute recovery directory")
+	}
+	if options.Handoff != "" && (options.Companion == "" || !nonceValid(options.Handoff)) {
+		return errors.New("invalid companion handoff options")
+	}
 	if !containerNamePattern.MatchString(name) {
 		return errors.New("invalid Piped container name")
 	}
 	if !filepath.IsAbs(socket) {
 		return errors.New("Docker socket must be an absolute local path")
+	}
+	if composeDirectory != "" {
+		root, err := composeRoot(composeDirectory)
+		if err != nil {
+			return err
+		}
+		_ = root.Close() // This read-only validation handle has no pending writes; Unix Root.Close returns nil.
 	}
 	if err := os.MkdirAll(stateDirectory, 0700); err != nil {
 		return err
@@ -82,17 +124,25 @@ func DockerUpdater(ctx context.Context, name, directory, stateDirectory, socket 
 	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
 		return errors.New("updater recovery directory must be private (0700)")
 	}
-	target := &dockerDeployment{name: name, pending: filepath.Join(stateDirectory, "update.json"), client: &http.Client{
+	target := &dockerDeployment{options: options, name: name, composeDirectory: composeDirectory, pending: filepath.Join(stateDirectory, "update.json"), client: &http.Client{
 		Timeout: 5 * time.Minute,
 		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 		}},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
+	if options.Handoff != "" {
+		return target.runHandoff(ctx)
+	}
 	agent := newAgent(target, directory)
 	return agent.serveTarget(ctx, directory, func() error {
 		if err := target.negotiate(ctx); err != nil {
 			return err
+		}
+		if options.Companion != "" {
+			if err := target.configureCompanionAgent(ctx, agent); err != nil {
+				return err
+			}
 		}
 		data, err := os.ReadFile(target.pending) // #nosec G304 -- Fixed updater journal in the verified private data directory.
 		if err == nil {
@@ -102,6 +152,15 @@ func DockerUpdater(ctx context.Context, name, directory, stateDirectory, socket 
 			nonce, decodeErr := hex.DecodeString(target.journal.Nonce)
 			if !containerIDPattern.MatchString(target.journal.Old) || decodeErr != nil || len(nonce) != 16 {
 				return errors.New("invalid update recovery journal")
+			}
+			if err := target.validateComposeRecovery(); err != nil {
+				return err
+			}
+			if err := target.validateCompanionRecovery(); err != nil {
+				return err
+			}
+			if target.journal.Companion != nil && target.journal.Companion.Authorized {
+				return target.followHandoff(ctx, agent)
 			}
 			if err := target.cleanupCandidate(ctx); err != nil {
 				return err
@@ -218,11 +277,20 @@ func (d *dockerDeployment) Prepare(ctx context.Context, release Release, current
 	if err := json.Unmarshal(old.HostConfig["AutoRemove"], &autoRemove); err != nil || autoRemove {
 		return errors.New("updates require a persistent container without --rm")
 	}
+	if err := requireStablePorts(old); err != nil {
+		return err
+	}
 	d.old = old
 	nonce := make([]byte, 16)
 	// Go's crypto/rand.Read fills the buffer or terminates; it cannot return an error.
 	_, _ = rand.Read(nonce)
 	d.journal = dockerJournal{Old: old.ID, Nonce: hex.EncodeToString(nonce), Networks: networkEndpoints(old)}
+	if err := d.prepareCompanion(ctx, release, current); err != nil {
+		return err
+	}
+	if err := d.prepareCompose(ctx, old); err != nil {
+		return err
+	}
 	// Strings and RawMessages from the successfully decoded inspect response encode safely.
 	journal, _ := json.Marshal(d.journal)
 	if err := writeExclusive(d.pending, journal, 0600); err != nil {
@@ -289,6 +357,14 @@ func (d *dockerDeployment) Prepare(ctx context.Context, release Release, current
 	if metadata.Schema != current.Schema {
 		return ErrManualUpgrade
 	}
+	if d.journal.Compose != nil {
+		digest, err := d.imageDigest(ctx, d.image)
+		if err != nil {
+			return err
+		}
+		d.journal.Compose.After = d.journal.Compose.document(digest)
+		return d.saveJournal()
+	}
 	return nil
 }
 
@@ -304,11 +380,21 @@ func (d *dockerDeployment) cleanupCandidate(ctx context.Context) error {
 }
 
 func (d *dockerDeployment) Stop(ctx context.Context) error {
+	if d.journal.Compose != nil {
+		if err := d.composeState(d.journal.Compose.Before, false, false); err != nil {
+			return err
+		}
+	}
 	_, err := d.request(ctx, http.MethodPost, "/containers/"+d.old.ID+"/stop?t=45", nil)
 	return err
 }
 
 func (d *dockerDeployment) Replace(ctx context.Context) error {
+	if d.journal.Compose != nil {
+		if err := d.composeState(d.journal.Compose.After, true, false); err != nil {
+			return err
+		}
+	}
 	for name := range d.journal.Networks {
 		if name == "host" || name == "none" {
 			continue
@@ -326,7 +412,7 @@ func (d *dockerDeployment) Replace(ctx context.Context) error {
 		config[key] = value
 	}
 	config["Image"] = d.image
-	config["HostConfig"] = d.old.HostConfig
+	config["HostConfig"] = preservedHostConfig(d.old)
 	labels := map[string]string{}
 	if raw, ok := d.old.Config["Labels"]; ok {
 		if err := json.Unmarshal(raw, &labels); err != nil {
@@ -344,6 +430,46 @@ func (d *dockerDeployment) Replace(ctx context.Context) error {
 	}
 	_, err = d.request(ctx, http.MethodPost, "/containers/create?name="+url.QueryEscape(d.name), config)
 	return err
+}
+
+func requireStablePorts(info containerInfo) error {
+	var configured map[string][]containerPortBinding
+	if raw := info.HostConfig["PortBindings"]; raw != nil {
+		if err := json.Unmarshal(raw, &configured); err != nil {
+			return err
+		}
+	}
+	for port, bindings := range info.NetworkSettings.Ports {
+		for _, binding := range bindings {
+			stable := false
+			for _, request := range configured[port] {
+				if request.HostPort != "" && request.HostPort != "0" && request.HostPort == binding.HostPort && (request.HostIP == "" || request.HostIP == binding.HostIP) {
+					stable = true
+				}
+			}
+			if !stable {
+				return errors.New("automatic updates require fixed published host ports so rollback preserves the UI address")
+			}
+		}
+	}
+	return nil
+}
+
+// Docker retains empty/zero requested host ports in HostConfig after allocating
+// their real values. Reusing those requests would silently move the UI's address.
+func preservedHostConfig(info containerInfo) map[string]json.RawMessage {
+	host := map[string]json.RawMessage{}
+	for key, value := range info.HostConfig {
+		host[key] = value
+	}
+	if len(info.NetworkSettings.Ports) > 0 {
+		// Preserve the effective published addresses, including IPv4/IPv6 bindings
+		// created by publish-all, instead of asking Docker to allocate ports again.
+		encoded, _ := json.Marshal(info.NetworkSettings.Ports)
+		host["PortBindings"] = encoded
+		host["PublishAllPorts"] = json.RawMessage(`false`)
+	}
+	return host
 }
 
 func networkEndpoints(info containerInfo) map[string]map[string]json.RawMessage {
@@ -372,6 +498,14 @@ func (d *dockerDeployment) Healthy(ctx context.Context, _ string) error {
 	if err := d.waitHealthy(ctx, 75*time.Second); err != nil {
 		return err
 	}
+	if d.journal.Compose != nil {
+		if err := d.composeState(d.journal.Compose.After, false, false); err != nil {
+			return err
+		}
+	}
+	if d.journal.Companion != nil {
+		return d.beginHandoff(ctx)
+	}
 	// Commit before deleting the stopped backup. A crash before commit rolls back.
 	if err := removeJournal(d.pending); err != nil {
 		return err
@@ -383,6 +517,16 @@ func (d *dockerDeployment) Healthy(ctx context.Context, _ string) error {
 }
 
 func (d *dockerDeployment) Rollback(ctx context.Context) error {
+	if d.journal.Companion != nil {
+		return d.rollbackHandoff(ctx, false)
+	}
+	if err := d.rollbackApplication(ctx); err != nil {
+		return err
+	}
+	return removeJournal(d.pending)
+}
+
+func (d *dockerDeployment) rollbackApplication(ctx context.Context) error {
 	old, err := d.inspect(ctx, d.journal.Old)
 	if err != nil {
 		return err
@@ -391,9 +535,22 @@ func (d *dockerDeployment) Rollback(ctx context.Context) error {
 	if oldName != d.name && oldName != d.name+"-previous-"+old.ID[:12] {
 		return errors.New("recovery journal does not identify the configured Piped container")
 	}
-	if strings.TrimPrefix(old.Name, "/") != d.name {
+	identity, err := d.composeIdentity(old)
+	if err != nil {
+		return err
+	}
+	if d.journal.Compose != nil && (identity == nil || identity.Project != d.journal.Compose.Project || identity.Service != d.journal.Compose.Service) {
+		return errors.New("Compose recovery does not match the retained application")
+	}
+	replacement := ""
+	if oldName != d.name {
 		current, err := d.inspect(ctx, d.name)
-		if err == nil {
+		if err != nil {
+			var status engineError
+			if !errors.As(err, &status) || status != http.StatusNotFound {
+				return err
+			}
+		} else {
 			var labels map[string]string
 			if err := json.Unmarshal(current.Config["Labels"], &labels); err != nil {
 				return err
@@ -401,14 +558,25 @@ func (d *dockerDeployment) Rollback(ctx context.Context) error {
 			if labels["io.piped.update"] != d.journal.Nonce {
 				return errors.New("refusing to replace an unrelated container during recovery")
 			}
-			if _, err := d.request(ctx, http.MethodDelete, "/containers/"+current.ID+"?force=true", nil); err != nil {
-				return err
-			}
+			replacement = current.ID
 		}
+	}
+	if d.journal.Compose != nil {
+		if err := d.composeState(d.journal.Compose.Rollback, true, true); err != nil {
+			return err
+		}
+	}
+	if replacement != "" {
+		if _, err := d.request(ctx, http.MethodDelete, "/containers/"+replacement+"?force=true", nil); err != nil {
+			return err
+		}
+	}
+	if oldName != d.name {
 		if _, err := d.request(ctx, http.MethodPost, "/containers/"+old.ID+"/rename?name="+url.QueryEscape(d.name), nil); err != nil {
 			return err
 		}
 	}
+
 	if !old.State.Running {
 		for name, endpoint := range d.journal.Networks {
 			if name == "host" || name == "none" || old.NetworkSettings.Networks[name] != nil {
@@ -425,7 +593,7 @@ func (d *dockerDeployment) Rollback(ctx context.Context) error {
 	if err := d.waitHealthy(ctx, 60*time.Second); err != nil {
 		return err
 	}
-	return removeJournal(d.pending)
+	return nil
 }
 
 func (d *dockerDeployment) waitHealthy(ctx context.Context, timeout time.Duration) error {

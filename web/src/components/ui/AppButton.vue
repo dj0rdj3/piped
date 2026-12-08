@@ -1,12 +1,14 @@
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue';
 defineProps({
   variant: {
-    type: String,
+    type: String as PropType<'primary' | 'secondary' | 'danger' | 'icon' | 'text'>,
     default: 'secondary',
-    validator: (value) => ['primary', 'secondary', 'danger', 'icon', 'text'].includes(value),
+    validator: (value) =>
+      ['primary', 'secondary', 'danger', 'icon', 'text'].includes(String(value)),
   },
   danger: { type: Boolean, default: false },
-  type: { type: String, default: 'button' },
+  type: { type: String as PropType<'button' | 'submit' | 'reset'>, default: 'button' },
 });
 
 const variants = {

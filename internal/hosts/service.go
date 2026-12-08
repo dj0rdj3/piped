@@ -7,14 +7,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/netip"
+	"piped/internal/pagination"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"piped/internal/access"
+	hostmodel "piped/internal/hosts/model"
 	"piped/internal/problem"
 	"piped/internal/secrets"
-	"piped/internal/store"
 )
 
 var ErrInput = problem.New(problem.Invalid, "invalid host")
@@ -28,11 +30,11 @@ func (*InputError) Kind() problem.Kind { return problem.Invalid }
 func invalid(message string) error { return &InputError{Message: message} }
 
 type Service struct {
-	store *store.Store
+	store Repository
 	vault *secrets.Vault
 }
 
-func New(ctx context.Context, db *store.Store, vault *secrets.Vault) (*Service, error) {
+func New(ctx context.Context, db Repository, vault *secrets.Vault) (*Service, error) {
 	if vault == nil {
 		return nil, errors.New("host encryption is required")
 	}
@@ -91,8 +93,8 @@ func validID(id string) bool {
 	return err == nil && len(decoded) == 16
 }
 
-func validate(input Input) (store.Host, error) {
-	host := store.Host{Name: strings.TrimSpace(input.Name), Address: strings.TrimSpace(input.Address),
+func validate(input Input) (hostmodel.Host, error) {
+	host := hostmodel.Host{Name: strings.TrimSpace(input.Name), Address: strings.TrimSpace(input.Address),
 		Port: input.Port, Username: strings.TrimSpace(input.Username), CredentialID: input.CredentialID,
 		RunAsSudo: input.RunAsSudo, Version: input.Version, Tags: []string{}}
 	if !boundedText(host.Name, 100) {
@@ -143,23 +145,23 @@ func validate(input Input) (store.Host, error) {
 }
 
 // Normalize validates public host fields without writing or accessing credentials.
-func Normalize(input Input) (store.Host, error) { return validate(input) }
+func Normalize(input Input) (hostmodel.Host, error) { return validate(input) }
 
-func (s *Service) Save(ctx context.Context, actor store.Actor, id string, input Input) (store.Host, error) {
+func (s *Service) Save(ctx context.Context, actor access.Actor, id string, input Input) (hostmodel.Host, error) {
 	host, err := validate(input)
 	if err != nil {
-		return store.Host{}, err
+		return hostmodel.Host{}, err
 	}
 	create := id == ""
 	if create {
 		if input.Version != 0 {
-			return store.Host{}, invalid("new hosts must not specify a version")
+			return hostmodel.Host{}, invalid("new hosts must not specify a version")
 		}
 		bytes := make([]byte, 16)
 		_, _ = rand.Read(bytes)
 		id = hex.EncodeToString(bytes)
 	} else if !validID(id) || input.Version < 1 {
-		return store.Host{}, invalid("provide a valid host ID and current version")
+		return hostmodel.Host{}, invalid("provide a valid host ID and current version")
 	}
 	host.ID = id
 	var password, sudoPassword []byte
@@ -179,12 +181,17 @@ func (s *Service) Save(ctx context.Context, actor store.Actor, id string, input 
 	return s.store.SaveHost(ctx, actor, host, password, sudoPassword, create)
 }
 
-func (s *Service) List(ctx context.Context, actor store.Actor) ([]store.Host, error) {
+func (s *Service) List(ctx context.Context, actor access.Actor) ([]hostmodel.Host, error) {
 	return s.store.Hosts(ctx, actor)
 }
-func (s *Service) Delete(ctx context.Context, actor store.Actor, id string, version int64) error {
+func (s *Service) Delete(ctx context.Context, actor access.Actor, id string, version int64) error {
 	if !validID(id) || version < 1 {
 		return invalid("provide a valid host ID and current version")
 	}
 	return s.store.DeleteHost(ctx, actor, id, version)
+}
+
+// Page returns authorized public metadata with the shared pagination contract.
+func (s *Service) Page(ctx context.Context, actor access.Actor, request pagination.ListRequest) (pagination.Page[hostmodel.Host], error) {
+	return s.store.HostsPage(ctx, actor, request)
 }

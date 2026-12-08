@@ -2,10 +2,12 @@ package httpserver
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"piped/internal/access"
 	"strings"
 	"testing"
 	"time"
@@ -80,16 +82,33 @@ func TestFailedAPIKeyRevocationCannotClaimSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Close(); err != nil {
+	defer db.Close()
+	if err := db.CreateSession(ctx, user, "fixture-session", time.Now().Unix(), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
+	failure := errors.New("private revocation storage failure")
+	repository := &failedRevocationRepository{Repository: db, failure: failure}
+	authentication.Store = repository
 	server := &Server{auth: authentication, limiter: newRateLimiter(10, time.Minute)}
 	request := httptest.NewRequest("POST", "/", strings.NewReader(`{"current_password":"fixture-admin-password"}`))
 	request.Header.Set("Content-Type", "application/json")
 	request.SetPathValue("id", "fixture-key")
 	response := httptest.NewRecorder()
-	err = server.revokeAPIKey(response, request, store.Actor{User: user, SessionHash: "fixture-session"})
-	if err == nil || response.Code == http.StatusNoContent || response.Body.Len() != 0 {
+	err = server.revokeAPIKey(response, request, access.Authenticated(user, access.SessionIdentity{Hash: "fixture-session"}))
+	if !repository.reached || !errors.Is(err, failure) || response.Code == http.StatusNoContent || response.Body.Len() != 0 {
 		t.Fatal("failed revocation reported success", response.Code, err)
 	}
+}
+
+// Reauthentication uses real storage. Only the following revocation fails, so
+// the regression proves that the handler cannot acknowledge a failed mutation.
+type failedRevocationRepository struct {
+	auth.Repository
+	failure error
+	reached bool
+}
+
+func (repository *failedRevocationRepository) RevokeUserAPIKey(context.Context, store.Actor, string) error {
+	repository.reached = true
+	return repository.failure
 }

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"piped/internal/config"
 	"piped/internal/httpserver"
-	"piped/internal/secrets"
 )
 
 type cliOptions struct {
@@ -31,6 +31,12 @@ type cliOptions struct {
 	updateDirectory      string
 	updateStateDirectory string
 	dockerSocket         string
+	composeDirectory     string
+	updaterCompanion     string
+	updaterHandoff       string
+	recoveryFile         string
+	passphraseStdin      bool
+	restoreTargetConfig  string
 }
 
 func parseOptions(args []string, output io.Writer) (cliOptions, error) {
@@ -42,7 +48,7 @@ func parseOptions(args []string, output io.Writer) (cliOptions, error) {
 		options.command, args = args[0], args[1:]
 	}
 	switch options.command {
-	case "serve", "register", "keygen", "version", "healthcheck", "updater":
+	case "serve", "register", "keygen", "version", "healthcheck", "updater", "export", "restore", "database-version":
 	case "init-admin", "api-key":
 		if !httpserver.DevelopmentBuild {
 			return options, errors.New("this setup command is available only in piped-dev")
@@ -58,6 +64,20 @@ func parseOptions(args []string, output io.Writer) (cliOptions, error) {
 		flags.StringVar(&options.updateDirectory, "directory", "/var/lib/piped", "Piped's shared private data directory")
 		flags.StringVar(&options.updateStateDirectory, "state-directory", "/tmp/piped-updater", "private updater recovery directory outside the application's mounts")
 		flags.StringVar(&options.dockerSocket, "docker-socket", "/var/run/docker.sock", "local Docker Engine socket")
+		flags.StringVar(&options.composeDirectory, "compose-directory", "", "operator-mounted Compose project directory for integrated image pins")
+	}
+	if options.command == "updater" {
+		flags.StringVar(&options.updaterCompanion, "updater-container", "", "trusted companion container to replace with the application")
+		flags.StringVar(&options.updaterHandoff, "handoff", "", "internal companion handoff operation")
+	}
+	if options.command == "serve" {
+		flags.StringVar(&options.recoveryFile, "restore", "", "restore an encrypted archive into a bare installation, then start")
+	}
+	if options.command == "export" || options.command == "restore" || options.command == "serve" {
+		flags.BoolVar(&options.passphraseStdin, "passphrase-stdin", false, "read the recovery passphrase from standard input")
+	}
+	if options.command == "restore" || options.command == "serve" {
+		flags.StringVar(&options.restoreTargetConfig, "target-config", "", "private destination database settings for unattended restore")
 	}
 	flags.Usage = func() {
 		binary := "piped"
@@ -68,6 +88,9 @@ func parseOptions(args []string, output io.Writer) (cliOptions, error) {
 			fmt.Fprintln(output, "Usage:", binary)
 			fmt.Fprintln(output, "      ", binary, "register")
 			fmt.Fprintln(output, "      ", binary, "keygen")
+			fmt.Fprintln(output, "      ", binary, "export [--passphrase-stdin] FILE")
+			fmt.Fprintln(output, "      ", binary, "restore [--passphrase-stdin] FILE")
+			fmt.Fprintln(output, "      ", binary, "database-version")
 			fmt.Fprintln(output, "\nRun without a command to start the server. Configuration: /var/lib/piped/.env (override with PIPED_ENV_FILE).")
 			if httpserver.DevelopmentBuild {
 				fmt.Fprintln(output, "Development setup: init-admin, api-key. Flags override .env for this invocation.")
@@ -103,8 +126,19 @@ func parseOptions(args []string, output io.Writer) (cliOptions, error) {
 	if err := flags.Parse(args); err != nil {
 		return options, err
 	}
-	if flags.NArg() > 0 {
+	if options.command == "export" || options.command == "restore" {
+		if flags.NArg() != 1 {
+			return options, errors.New("provide one recovery archive path")
+		}
+		options.recoveryFile = flags.Arg(0)
+	} else if flags.NArg() > 0 {
 		return options, errors.New("unexpected positional arguments")
+	}
+	if options.passphraseStdin && options.recoveryFile == "" {
+		return options, errors.New("--passphrase-stdin requires export, restore, or --restore")
+	}
+	if options.restoreTargetConfig != "" && options.recoveryFile == "" {
+		return options, errors.New("--target-config requires restore or --restore")
 	}
 	emptyOverride := false
 	flags.Visit(func(option *flag.Flag) {
@@ -119,13 +153,13 @@ func parseOptions(args []string, output io.Writer) (cliOptions, error) {
 	return options, nil
 }
 
-func loadConfiguration(options cliOptions) (*secrets.Configuration, error) {
-	var configuration *secrets.Configuration
+func loadConfiguration(options cliOptions) (*config.Configuration, error) {
+	var configuration *config.Configuration
 	var err error
 	if options.command == "serve" {
-		configuration, err = secrets.LoadConfiguration(options.envFile)
+		configuration, err = config.LoadConfiguration(options.envFile)
 	} else {
-		configuration, err = secrets.LoadSettings(options.envFile)
+		configuration, err = config.LoadSettings(options.envFile)
 	}
 	if err != nil {
 		return nil, err

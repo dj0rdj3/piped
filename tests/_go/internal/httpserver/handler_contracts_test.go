@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"piped/internal/access"
 	"strings"
 	"testing"
 	"time"
@@ -100,19 +101,19 @@ func (f executionHandlerFixture) Runtime(ctx context.Context, actor store.Actor)
 }
 
 func TestExecutionHandlersDeliverOneCommandToTheSelectedHost(t *testing.T) {
-	actor := store.Actor{User: store.User{ID: 7}, SessionHash: "fixture-session"}
+	actor := store.Actor{User: store.User{ID: 7}, Identity: access.SessionIdentity{Hash: "fixture-session"}}
 	inputCalls, cancelCalls := 0, 0
 	s := &Server{executions: executionHandlerFixture{
 		input: func(ctx context.Context, a store.Actor, r execution.InputRequest) error {
 			inputCalls++
-			if a.SessionHash != actor.SessionHash || a.ID != actor.ID || ctx.Err() != nil || r.RunID != "selected-run" || r.HostID != "selected-host" || r.Data != "fixture\r" {
+			if a.SessionHash() != actor.SessionHash() || a.ID != actor.ID || ctx.Err() != nil || r.RunID != "selected-run" || r.HostID != "selected-host" || r.Data != "fixture\r" {
 				t.Error("input was delivered with wrong identity, target, or bytes", a, r)
 			}
 			return nil
 		},
 		cancel: func(ctx context.Context, a store.Actor, r execution.HostRequest) error {
 			cancelCalls++
-			if a.SessionHash != actor.SessionHash || ctx.Err() != nil || r.RunID != "selected-run" || r.HostID != "selected-host" {
+			if a.SessionHash() != actor.SessionHash() || ctx.Err() != nil || r.RunID != "selected-run" || r.HostID != "selected-host" {
 				t.Error("cancel was delivered to wrong identity or target", a, r)
 			}
 			return nil
