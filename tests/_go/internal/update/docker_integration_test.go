@@ -117,6 +117,22 @@ func TestDockerUpdateRecreatesRealContainerAndRestoresFailedCandidate(t *testing
 			if err != nil {
 				t.Fatal(err)
 			}
+			// Static addresses require an explicitly configured subnet on supported
+			// Docker versions. Reuse the engine's allocation without hardcoding a
+			// subnet that could overlap the developer's existing networks.
+			if _, err := engine.request(ctx, "DELETE", "/networks/"+network.ID, nil); err != nil {
+				t.Fatal(err)
+			}
+			data, err = engine.request(ctx, "POST", "/networks/create", map[string]any{
+				"Name": name, "Driver": "bridge",
+				"IPAM": map[string]any{"Config": []map[string]string{{"Subnet": prefix.String()}}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(data, &network); err != nil {
+				t.Fatal(err)
+			}
 			address := prefix.Addr()
 			for range 10 {
 				address = address.Next()

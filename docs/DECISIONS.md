@@ -2943,3 +2943,17 @@ Run this fixture on real memory-backed storage in CI through the test-only
 `PIPED_TEST_FILE_STREAM_DIRECTORY` override. Other storage tests continue to use
 their ordinary filesystems and syscall fault fixtures. This also avoids repeatedly
 writing gigabytes to SSDs during correctness verification.
+
+## 2026-12-13 - Hosted verification fixture corrections
+
+Keep verification reports out of source control. An always-run artifact upload may
+have no files after an earlier setup or test failure; ignore that empty upload while
+retaining any available reports and the original failing status. Successful suites
+still record the exact checked commit, and publication requires every suite to pass.
+
+Separate the entrypoint fixture build budget from the ten-second invalid-command
+check. A cold CGO-free build during race verification can exceed sixty seconds.
+Give compilation five minutes without changing application deadlines or assertions.
+The real Docker update fixture must explicitly configure its subnet before choosing
+a static address. Recreate the engine-allocated empty network with that subnet to
+avoid hardcoded address ranges while retaining static-address preservation checks.

@@ -84,7 +84,7 @@ jobs:
         with:
           name: verification-${{ matrix.suite }}-${{ github.sha }}-${{ github.run_attempt }}
           retention-days: 14
-          if-no-files-found: error
+          if-no-files-found: ignore
           path: |
             test-results/checked-*.txt
             test-results/coverage/go-all.out

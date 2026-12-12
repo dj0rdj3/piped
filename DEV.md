@@ -217,6 +217,11 @@ action deadline. CI uses `/dev/shm` so this correctness test does not depend on 
 throughput or repeatedly write gigabytes to SSDs. Allow at least 2 GiB of space for atomic replacement.
 Keep the ordinary `TMPDIR` executable for Go tooling; this override affects only the file fixture.
 
+Verification uploads any available reports after a failure. If setup or a suite fails before
+creating reports, the empty upload is skipped without adding another error. Only a successful
+suite records its checked commit, and publication still requires every suite to succeed.
+`test-results/` stays ignored by Git.
+
 Docker commands require Docker Engine with Buildx/BuildKit. Container checks clean up their
 disposable resources. Setup reports go to `test-results/setup-containers.json`; the database matrix
 writes `.cache/database-checks.json`. Use

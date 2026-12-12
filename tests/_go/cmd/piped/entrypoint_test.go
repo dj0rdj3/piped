@@ -14,8 +14,8 @@ import (
 )
 
 func TestEntryPointErrorsExitWithoutCreatingDeploymentFiles(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
+	buildContext, cancelBuild := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancelBuild()
 	directory := t.TempDir()
 	binary := filepath.Join(directory, "piped")
 	args := []string{"build", "-buildvcs=false", "-o", binary}
@@ -26,11 +26,13 @@ func TestEntryPointErrorsExitWithoutCreatingDeploymentFiles(t *testing.T) {
 		args = append(args, "-cover", "-covermode="+mode)
 	}
 	args = append(args, ".")
-	build := exec.CommandContext(ctx, "go", args...)
+	build := exec.CommandContext(buildContext, "go", args...)
 	build.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build entrypoint fixture: %v\n%s", err, output)
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	command := exec.CommandContext(ctx, binary, "unsupported-command")
 	command.Dir = directory
 	var stdout, stderr bytes.Buffer

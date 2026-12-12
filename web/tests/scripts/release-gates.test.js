@@ -155,7 +155,7 @@ function assertReleaseGate(release, verification) {
   assert.match(checks, /commit: \$\{\{ steps\.verified\.outputs\.commit \}\}/);
   assert.match(verification, /value: \$\{\{ jobs\.checks\.outputs\.commit \}\}/);
   assert.match(suites, /retention-days: 14/);
-  assert.match(suites, /if-no-files-found: error/);
+  assert.match(suites, /if-no-files-found: ignore/);
   assert.match(
     suites,
     /name: verification-\$\{\{ matrix\.suite \}\}-\$\{\{ github\.sha \}\}-\$\{\{ github\.run_attempt \}\}/,
@@ -195,6 +195,7 @@ test('release publication requires full verification of the same commit and reta
     ['test "$SUITES_RESULT" = success', 'true'],
     ['fail-fast: false', 'fail-fast: true'],
     ['max-parallel: 3', 'max-parallel: 20'],
+    ['if-no-files-found: ignore', 'if-no-files-found: error'],
   ]) {
     assert.throws(() => assertReleaseGate(release, verification.replace(...replacement)));
   }
@@ -260,6 +261,25 @@ test('release publication requires full verification of the same commit and reta
     /^check-capacity: frontend docker-image$/m,
     'capacity checks must prepare their own Docker fixture base',
   );
+});
+
+test('verification reports remain untracked and ignored by Git', () => {
+  const ignored = spawnSync(
+    'git',
+    ['check-ignore', '--no-index', 'test-results/checked-quality.txt'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+    },
+  );
+  assert.equal(ignored.status, 0, ignored.stderr);
+  assert.equal(ignored.stdout.trim(), 'test-results/checked-quality.txt');
+  const tracked = spawnSync('git', ['ls-files', '--', 'test-results'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.equal(tracked.status, 0, tracked.stderr);
+  assert.equal(tracked.stdout, '', 'verification reports must not be committed');
 });
 
 test('separate CI profiles execute the complete local check recipe without omitting or duplicating checks', () => {
