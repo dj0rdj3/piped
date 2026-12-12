@@ -8,7 +8,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const origin = 'http://127.0.0.1:9095';
 const chrome = '/ms-playwright/chromium-1248/chrome-linux64/chrome';
-const enforcement = ['ConnectionAllowlists', 'ConnectionAllowlistEmbeddedEnforcement'];
 
 async function until(operation, description, timeout = 20000) {
   const deadline = Date.now() + timeout;
@@ -144,8 +143,6 @@ async function connect() {
 }
 
 async function testBrowser(mode) {
-  const enabled = mode === 'embedded';
-  const networkPolicy = mode !== 'unsupported';
   const flags = [
     '--headless=new',
     '--no-sandbox',
@@ -153,14 +150,9 @@ async function testBrowser(mode) {
     '--no-default-browser-check',
     // The isolated Linux container has no physical pointing device.
     '--blink-settings=availableHoverTypes=2,primaryHoverType=2,availablePointerTypes=4,primaryPointerType=4',
-    // Include the only interface in this network-none container in ICE gathering.
-    '--allow-loopback-in-peer-connection',
     '--remote-debugging-address=127.0.0.1',
     '--remote-debugging-port=9222',
     `--user-data-dir=/tmp/chrome-${mode}`,
-    `--enable-features=${networkPolicy ? enforcement.join(',') : ''}`,
-    `--disable-features=${networkPolicy ? '' : enforcement.join(',')}`,
-    `${enabled ? '--enable-blink-features' : '--disable-blink-features'}=ConnectionAllowlistEmbeddedEnforcement`,
     'about:blank',
   ];
   const process = spawn(chrome, flags, {
@@ -183,80 +175,38 @@ async function testBrowser(mode) {
     });
     const version = await browser.send('Browser.getVersion');
     console.log(`Testing ${version.product}, native mode ${mode}`);
-    const reflected = await browser.evaluate(() => {
-      const frame = document.createElement('iframe');
-      frame.setAttribute('connectionallowlist', '()');
-      return frame.connectionAllowlist ?? null;
-    });
-    assert.equal(reflected, enabled ? '()' : null, 'native iframe IDL reflection');
-    const probeResults = {};
-    for (const policy of enabled ? ['unrestricted', 'restricted'] : ['restricted']) {
-      await fetch(`${origin}/fixture/stats?reset=1`);
-      await browser.navigate(`/fixture/probe/${policy}`);
-      const probe = await until(
-        () => browser.evaluate(() => window.probeResult || null),
-        `${policy} probes`,
-      );
-      const observed = await (await fetch(`${origin}/fixture/stats`)).json();
-      assert.equal(probe.error, undefined, JSON.stringify(probe));
-      assert.notEqual(probe.worker, 'timeout', 'worker probe must finish');
-      assert.notEqual(probe.descendant, 'timeout', 'descendant probe must finish');
-      const blocked = networkPolicy && policy === 'restricted';
-      for (const path of [
-        '/fetch',
-        '/xhr',
-        '/image',
-        '/beacon',
-        '/websocket',
-        '/worker',
-        '/descendant',
-        'stun',
-      ]) {
-        assert.equal(
-          (observed.events[path] || 0) > 0,
-          !blocked,
-          `${policy}: ${path}: ${JSON.stringify({ probe, observed })}`,
-        );
-      }
-      const navigationURL = 'http://127.0.0.1:9096/navigation';
-      await browser.evaluate((url) => {
-        window.location.href = url;
-      }, navigationURL);
-      let navigationError;
-      if (blocked) {
-        // Chromium rejects this before issuing a request or a loadingFailed event.
-        navigationError = await until(
-          () =>
-            browser.evaluate(() => {
-              if (
-                window.location.protocol !== 'chrome-error:' ||
-                !document.body?.innerText.includes('ERR_NETWORK_ACCESS_REVOKED')
-              ) {
-                return false;
-              }
-              return { url: window.location.href, text: document.body.innerText };
-            }),
-          'native navigation error page',
-        );
-        assert.match(
-          navigationError.text,
-          /ERR_NETWORK_ACCESS_REVOKED/,
-          JSON.stringify(navigationError),
-        );
-      } else {
-        await until(async () => {
-          const latest = await (await fetch(`${origin}/fixture/stats`)).json();
-          return latest.events['/navigation'];
-        }, 'navigation positive control');
-      }
-      const navigated = await (await fetch(`${origin}/fixture/stats`)).json();
-      assert.equal((navigated.events['/navigation'] || 0) > 0, !blocked, `${policy}: navigation`);
-      probeResults[policy] = {
-        probe,
-        observed,
-        navigation: { events: navigated.events['/navigation'] || 0, error: navigationError },
-      };
+    // Positive controls run outside the plugin sandbox. The same loopback sinks
+    // must be reachable before package code is required to leave them untouched.
+    await fetch(`${origin}/fixture/stats?reset=1`);
+    await browser.navigate('/fixture/probe/unrestricted');
+    const probe = await until(
+      () => browser.evaluate(() => window.probeResult || null),
+      'network positive controls',
+    );
+    const positive = await (await fetch(`${origin}/fixture/stats`)).json();
+    assert.equal(probe.error, undefined, JSON.stringify(probe));
+    assert.notEqual(probe.worker, 'timeout');
+    assert.notEqual(probe.descendant, 'timeout');
+    for (const path of [
+      '/fetch',
+      '/xhr',
+      '/image',
+      '/beacon',
+      '/websocket',
+      '/worker',
+      '/descendant',
+    ]) {
+      assert.ok(positive.events[path] > 0, `positive control did not reach ${path}`);
     }
+    assert.equal(await browser.evaluate(() => typeof window.RTCPeerConnection), 'function');
+    await browser.evaluate(() => {
+      window.location.href = 'http://127.0.0.1:9096/navigation';
+    });
+    await until(
+      async () => (await (await fetch(`${origin}/fixture/stats`)).json()).events['/navigation'],
+      'navigation positive control',
+    );
+    const probeResults = { unrestricted: { probe, observed: positive } };
     await fetch(`${origin}/fixture/stats?reset=1`);
     await browser.navigate('/login');
     await fill(browser, '#username', 'browser-check');
@@ -288,26 +238,31 @@ async function testBrowser(mode) {
     });
     await browser.navigate('/plugins');
     await clickButton(browser, 'Open');
-    if (enabled) {
-      await until(() => browser.reports[0], `real SDK report (${browser.errors.join('; ')})`);
-      assert.deepEqual(browser.reports[0], {
-        parentDOM: 'denied',
-        cookies: 'denied',
-        storage: 'denied',
-        echo: 'native browser echo',
-        capabilityDenied: true,
-        fetch: 'denied',
-      });
-    } else {
-      await until(
-        () =>
-          browser.evaluate(() =>
-            document.body.textContent.includes('cannot enforce plugin network isolation'),
-          ),
-        'unsupported browser notice',
-      );
-      assert.equal(await browser.evaluate(() => document.querySelectorAll('iframe').length), 0);
-    }
+    await until(() => browser.reports[0], `real SDK report (${browser.errors.join('; ')})`);
+    assert.deepEqual(browser.reports[0], {
+      formDefaults: { notes: 'Saved notes', choice: 'second', checkbox: 'on', deselected: -1 },
+      parentDOM: 'denied',
+      cookies: 'denied',
+      storage: 'denied',
+      echo: 'native browser echo',
+      capabilityDenied: true,
+      fetch: 'denied',
+      webrtc: 'denied',
+      imports: 'denied',
+      eval: 'denied',
+    });
+    const rendered = await until(async () => {
+      const stats = await (await fetch(`${origin}/fixture/stats`)).json();
+      const failure = stats.actions.find((action) => action.result?.data?.input?.renderedError);
+      assert.equal(failure, undefined, JSON.stringify(failure));
+      return stats.actions.find((action) => action.result?.data?.input?.rendered)?.result.data.input
+        .rendered;
+    }, 'rendered Vue, classic scripts and native events');
+    assert.deepEqual(rendered, {
+      vue: 'Count 1',
+      classic: 'classic:edited draft',
+      selections: { single: 'c', multiple: ['b', 'c'] },
+    });
     await until(
       () =>
         browser.evaluate(() =>
@@ -343,10 +298,7 @@ async function testBrowser(mode) {
     );
     const observed = await (await fetch(`${origin}/fixture/stats`)).json();
     assert.deepEqual(observed.events, {}, 'plugin must not reach canary sinks');
-    assert.equal(observed.documents.length, enabled ? 1 : 0, JSON.stringify(observed.documents));
-    if (enabled) {
-      assert.deepEqual(observed.documents[0], { requirement: '()', destination: 'iframe' });
-    }
+    assert.deepEqual(observed.documents, [{ requirement: '', destination: 'iframe' }]);
     assert.deepEqual(browser.errors, [], 'uncaught browser errors');
     const storage = await testPluginStorage(browser);
     const workflow = await testPluginWorkflow(browser);
@@ -366,7 +318,6 @@ async function testBrowser(mode) {
     return {
       version,
       flags,
-      reflected,
       probeResults,
       report: browser.reports[0],
       observed,
@@ -1102,7 +1053,7 @@ async function clickButton(browser, label) {
   );
 }
 
-async function testUnsupportedEngine(engine) {
+async function testPortableEngine(engine) {
   const profile = `/tmp/${engine}-profile`;
   await mkdir(profile, { recursive: true });
   const url = `${origin}/fixture/browser-start/${engine}`;
@@ -1141,21 +1092,36 @@ async function testUnsupportedEngine(engine) {
       60000,
     );
     assert.equal(report.ok, true, JSON.stringify(report));
-    assert.equal(report.reflected, null);
-    assert.equal(report.notice, true);
-    assert.equal(report.iframeCount, 0);
+    assert.equal(report.iframeCount, 1);
+    assert.deepEqual(report.rendered, {
+      vue: 'Count 1',
+      classic: 'classic:edited draft',
+      selections: { single: 'c', multiple: ['b', 'c'] },
+    });
+    assert.deepEqual(report.customReport, {
+      formDefaults: { notes: 'Saved notes', choice: 'second', checkbox: 'on', deselected: -1 },
+      parentDOM: 'denied',
+      cookies: 'denied',
+      storage: 'denied',
+      echo: 'native browser echo',
+      capabilityDenied: true,
+      fetch: 'denied',
+      webrtc: 'denied',
+      imports: 'denied',
+      eval: 'denied',
+    });
     assert.equal(report.echo, `${engine} native WASI echo`);
     assert.equal(report.capabilityDenied, true);
     assert.equal(report.status, true);
     assert.equal(report.directStatus, 403);
-    assert.deepEqual(report.observed.documents, []);
+    assert.deepEqual(report.observed.documents, [{ requirement: '', destination: 'iframe' }]);
     assert.deepEqual(report.observed.events, {});
     assert.deepEqual(
       report.observed.actions.map((action) => action.action),
-      ['native-options', 'echo', 'unknown'],
+      ['echo', 'unknown', 'echo', 'echo', 'echo', 'native-options', 'echo', 'unknown'],
     );
     console.log(
-      `Testing ${engine}: ${report.userAgent}: fail-closed UI, form echo and WASI capability denial passed`,
+      `Testing ${engine}: ${report.userAgent}: portable custom UI, form echo and WASI capability denial passed`,
     );
     return { executable, flags, ...report };
   } catch (error) {
@@ -1176,11 +1142,9 @@ try {
   assert.ok(['chromium', 'firefox', 'webkit'].includes(engine), 'choose a browser engine');
   const results = {};
   if (engine === 'chromium') {
-    results.embedded = await testBrowser('embedded');
-    results.responseOnly = await testBrowser('response-only');
-    results.unsupported = await testBrowser('unsupported');
+    results.chromium = await testBrowser('portable');
   } else {
-    results[engine] = await testUnsupportedEngine(engine);
+    results[engine] = await testPortableEngine(engine);
   }
   console.log(`BROWSER_RESULT=${JSON.stringify(results)}`);
 } finally {

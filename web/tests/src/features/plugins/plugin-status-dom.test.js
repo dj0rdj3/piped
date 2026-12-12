@@ -54,7 +54,17 @@ test('plugin status polls independently, renders timestamps, refreshes and repor
   assert.match(view.element.textContent, /Unavailable/);
   poll();
   await settle();
-  assert.deepEqual(view.events, [['signed-out']]);
+  assert.deepEqual(
+    view.events.filter(([name]) => name === 'signed-out'),
+    [['signed-out']],
+  );
+  assert.deepEqual(
+    view.events.filter(([name]) => name === 'review-required'),
+    [
+      ['review-required', false],
+      ['review-required', false],
+    ],
+  );
   poll();
   await settle();
   assert.equal(

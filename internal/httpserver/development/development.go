@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"piped/internal/auth"
 	"piped/internal/httpserver/keyauth"
 	"piped/internal/httpserver/response"
 	"piped/internal/store"
@@ -42,7 +43,9 @@ func Register(mux *http.ServeMux, config Config, routes []response.Route, me res
 func (s *server) developmentAuth(next http.Handler) http.Handler {
 	return keyauth.New(keyauth.Config{
 		Origin: s.config.Origin, Listen: s.config.Listen, Logger: s.config.Logger,
-		Allow: s.config.Allow, ClientIP: s.config.ClientIP, Resolve: s.config.Auth.ResolveAPIKey,
+		Allow: s.config.Allow, ClientIP: s.config.ClientIP, Resolve: func(ctx context.Context, token string) (store.Actor, error) {
+			return auth.ResolveAPIKey(ctx, s.config.Auth, token)
+		},
 	}, func(w http.ResponseWriter, r *http.Request, actor store.Actor) {
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), developmentActorKey{}, actor)))
 	})

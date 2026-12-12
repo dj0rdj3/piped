@@ -180,10 +180,10 @@ func TestSQLiteReclamationConvertsExistingFilesOnlyAtServerPreparation(t *testin
 	}
 	beforeOutput := readAllOutput(t, db, actor)
 	// Model an existing database created before incremental vacuum was enabled.
-	if _, err := db.db.ExecContext(ctx, `PRAGMA auto_vacuum = NONE`); err != nil {
+	if _, err := db.db.DB.ExecContext(ctx, `PRAGMA auto_vacuum = NONE`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.db.ExecContext(ctx, `VACUUM`); err != nil {
+	if _, err := db.db.DB.ExecContext(ctx, `VACUUM`); err != nil {
 		t.Fatal(err)
 	}
 	filename := dbFilename(t, db)

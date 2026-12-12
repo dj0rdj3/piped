@@ -37,6 +37,9 @@ type cliOptions struct {
 	recoveryFile         string
 	passphraseStdin      bool
 	restoreTargetConfig  string
+	checkpointAction     string
+	checkpointVersion    string
+	checkpointSchema     string
 }
 
 func parseOptions(args []string, output io.Writer) (cliOptions, error) {
@@ -48,7 +51,7 @@ func parseOptions(args []string, output io.Writer) (cliOptions, error) {
 		options.command, args = args[0], args[1:]
 	}
 	switch options.command {
-	case "serve", "register", "keygen", "version", "healthcheck", "updater", "export", "restore", "database-version":
+	case "serve", "register", "keygen", "version", "healthcheck", "updater", "export", "restore", "database-version", "update-checkpoint", "diagnose":
 	case "init-admin", "api-key":
 		if !httpserver.DevelopmentBuild {
 			return options, errors.New("this setup command is available only in piped-dev")
@@ -59,6 +62,11 @@ func parseOptions(args []string, output io.Writer) (cliOptions, error) {
 
 	flags := flag.NewFlagSet(options.command, flag.ContinueOnError)
 	flags.SetOutput(output)
+	if options.command == "update-checkpoint" {
+		flags.StringVar(&options.checkpointAction, "action", "", "private updater checkpoint operation")
+		flags.StringVar(&options.checkpointVersion, "target-version", "", "verified candidate release")
+		flags.StringVar(&options.checkpointSchema, "target-schema", "", "verified candidate schema fingerprint")
+	}
 	if options.command == "updater" {
 		flags.StringVar(&options.updateContainer, "container", "piped", "Piped container to update")
 		flags.StringVar(&options.updateDirectory, "directory", "/var/lib/piped", "Piped's shared private data directory")
@@ -91,6 +99,7 @@ func parseOptions(args []string, output io.Writer) (cliOptions, error) {
 			fmt.Fprintln(output, "      ", binary, "export [--passphrase-stdin] FILE")
 			fmt.Fprintln(output, "      ", binary, "restore [--passphrase-stdin] FILE")
 			fmt.Fprintln(output, "      ", binary, "database-version")
+			fmt.Fprintln(output, "      ", binary, "diagnose")
 			fmt.Fprintln(output, "\nRun without a command to start the server. Configuration: /var/lib/piped/.env (override with PIPED_ENV_FILE).")
 			if httpserver.DevelopmentBuild {
 				fmt.Fprintln(output, "Development setup: init-admin, api-key. Flags override .env for this invocation.")

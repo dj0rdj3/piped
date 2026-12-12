@@ -1,26 +1,32 @@
 import { afterEach, beforeEach, vi } from 'vitest';
 
-const browser = window;
-const page = document;
+const browser = globalThis.window;
+const page = globalThis.document;
 
 beforeEach(() => {
-  globalThis.window = browser;
-  browser.history.replaceState(null, '', '/');
-  browser.localStorage.clear();
+  if (browser) {
+    globalThis.window = browser;
+    browser.history.replaceState(null, '', '/');
+    browser.localStorage.clear();
+  }
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  globalThis.window = browser;
-  page.body.replaceChildren();
+  if (browser) {
+    globalThis.window = browser;
+    page.body.replaceChildren();
+  }
 });
 
 // jsdom does not implement the dialog top layer; native behavior remains covered
 // by browser checks. Unit tests still dispatch and assert cancellation events.
-Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
-  configurable: true,
-  value() {
-    this.open = true;
-  },
-});
+if (globalThis.HTMLDialogElement) {
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    value() {
+      this.open = true;
+    },
+  });
+}

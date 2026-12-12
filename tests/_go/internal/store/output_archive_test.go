@@ -226,7 +226,7 @@ func TestOutputArchiveRecoverySmallWritesAndConcurrentReaders(t *testing.T) {
 	if _, _, err := db.RunOutputBefore(ctx, actor, "archive", "host", want[0].ID, 2); !errors.Is(err, ErrOutputCursor) {
 		t.Fatalf("invalid byte offset accepted: %v", err)
 	}
-	if err := db.DeleteCompletedRun(ctx, actor, "archive"); err != nil {
+	if err := DeleteCompletedRun(ctx, db, actor, "archive"); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.CompressRunOutput(ctx, "archive", "host"); !errors.Is(err, ErrNotFound) {

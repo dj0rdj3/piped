@@ -38,6 +38,8 @@ const {
   followingOutput,
   outputLoading,
   streamConnected,
+  hasLaterOutput,
+  historyLoading,
   host,
   interactive,
   cancellable,
@@ -49,6 +51,7 @@ const {
   pauseFollowing,
   onTerminalKey,
   jumpToLatest,
+  loadNewerOutput,
   action,
   send,
   decide,
@@ -206,6 +209,15 @@ const {
               @touchstart.passive="pauseFollowing"
               @keydown="onTerminalKey"
             />
+            <button
+              v-if="hasLaterOutput"
+              type="button"
+              :disabled="historyLoading"
+              class="absolute bottom-3 left-3 cursor-pointer rounded-md border border-neutral-600 bg-neutral-800 px-3 py-2 text-xs text-neutral-100 shadow-md hover:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-50"
+              @click="loadNewerOutput"
+            >
+              {{ historyLoading ? 'Loading...' : 'Load newer output' }}
+            </button>
             <button
               v-if="!followingOutput"
               type="button"

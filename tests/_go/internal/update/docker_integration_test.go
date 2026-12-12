@@ -132,7 +132,7 @@ func TestDockerUpdateRecreatesRealContainerAndRestoresFailedCandidate(t *testing
 				t.Fatal(err)
 			}
 			original, oldPlugins, newPlugins := installOfficialFixture(t, directory, "/var/lib/piped", original)
-			config := map[string]any{"Image": images[0], "User": fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()), "Env": []string{"PIPED_CONTAINER=1"}, "ExposedPorts": map[string]any{"8080/tcp": map[string]any{}}, "HostConfig": map[string]any{"Binds": []string{directory + ":/var/lib/piped"}, "NetworkMode": name, "PortBindings": map[string]any{"8080/tcp": []map[string]string{{"HostIp": "127.0.0.1", "HostPort": ""}}}, "CapDrop": []string{"ALL"}, "SecurityOpt": []string{"no-new-privileges=true"}, "RestartPolicy": map[string]string{"Name": "unless-stopped"}}, "NetworkingConfig": map[string]any{"EndpointsConfig": map[string]any{name: map[string]any{"IPAMConfig": map[string]string{"IPv4Address": address.String()}, "Aliases": []string{"piped-fixture"}}}}}
+			config := map[string]any{"Image": images[0], "User": fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()), "Env": []string{"PIPED_CONTAINER=1"}, "ExposedPorts": map[string]any{"8080/tcp": map[string]any{}}, "HostConfig": map[string]any{"Binds": []string{directory + ":/var/lib/piped"}, "NetworkMode": name, "PortBindings": map[string]any{"8080/tcp": []map[string]string{{"HostIp": "127.0.0.1", "HostPort": loopbackFixturePort(t)}}}, "CapDrop": []string{"ALL"}, "SecurityOpt": []string{"no-new-privileges=true"}, "RestartPolicy": map[string]string{"Name": "unless-stopped"}}, "NetworkingConfig": map[string]any{"EndpointsConfig": map[string]any{name: map[string]any{"IPAMConfig": map[string]string{"IPv4Address": address.String()}, "Aliases": []string{"piped-fixture"}}}}}
 			data, err = engine.request(ctx, "POST", "/containers/create?name="+name, config)
 			if err != nil {
 				t.Fatal(err)
@@ -161,18 +161,30 @@ func TestDockerUpdateRecreatesRealContainerAndRestoresFailedCandidate(t *testing
 			base := engine.client.Transport
 			d.client = &http.Client{Timeout: 30 * time.Second, Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 				if strings.HasSuffix(r.URL.Path, "/images/create") {
-					if r.URL.Query().Get("fromImage") != "ghcr.io/dj0rdj3/piped:v1.0.0-update-test.2" {
+					if r.URL.Query().Get("fromImage") != composeNewDigest {
 						t.Error("unexpected release pull")
 					}
 					return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"status":"local fixture already verified"}`)), Header: make(http.Header)}, nil
 				}
-				if strings.Contains(r.URL.Path, "/images/ghcr.io/dj0rdj3/piped:") {
+				if strings.Contains(r.URL.Path, "/images/ghcr.io/dj0rdj3/piped@sha256:") {
 					cloned := r.Clone(r.Context())
 					target := *r.URL
 					target.Path = d.apiVersion + "/images/" + images[1] + "/json"
 					target.RawPath = ""
 					cloned.URL = &target
-					return base.RoundTrip(cloned)
+					response, err := base.RoundTrip(cloned)
+					if err != nil {
+						return nil, err
+					}
+					body := fixtureValue(io.ReadAll(io.LimitReader(response.Body, 1<<20)))
+					response.Body.Close()
+					var inspected map[string]json.RawMessage
+					if err := json.Unmarshal(body, &inspected); err != nil {
+						return nil, err
+					}
+					inspected["RepoDigests"] = fixtureValue(json.Marshal([]string{composeNewDigest}))
+					response.Body = io.NopCloser(bytes.NewReader(fixtureValue(json.Marshal(inspected))))
+					return response, nil
 				}
 				if scenario == "rollback" && strings.HasSuffix(r.URL.Path, "/containers/"+name+"/start") {
 					return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader("injected startup failure")), Header: make(http.Header)}, nil
@@ -183,14 +195,26 @@ func TestDockerUpdateRecreatesRealContainerAndRestoresFailedCandidate(t *testing
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := prepareOfficialPlugins(ctx, officialHTTP(t, oldPlugins, newPlugins), directory, metadata.Version, "v1.0.0-update-test.2"); err != nil {
+			pluginClient := officialHTTP(t, oldPlugins, newPlugins)
+			if err := prepareOfficialPlugins(fixtureProofContext(ctx, pluginClient, metadata.Version, "v1.0.0-update-test.2"), pluginClient, directory, metadata.Version, "v1.0.0-update-test.2"); err != nil {
 				t.Fatal(err)
 			}
-			if err := d.Prepare(ctx, Release{Version: "v1.0.0-update-test.2"}, metadata); err != nil {
+			proofContext := preparedFixtureContext(t, ctx, d, "v1.0.0-update-test.2")
+			proof, err := releaseProof(proofContext, "v1.0.0-update-test.2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Both images use this checkout's unchanged schema. Bind the synthetic
+			// release proof to that schema, rather than a unit-test placeholder.
+			proof.Schema = metadata.Schema
+			if err := d.Prepare(proofContext, Release{Version: "v1.0.0-update-test.2"}, metadata); err != nil {
 				t.Fatal(err)
 			}
 			if err := d.Stop(ctx); err != nil {
 				t.Fatal(err)
+			}
+			if err := d.Backup(ctx); err != nil {
+				t.Fatal("real container did not create a verified offline checkpoint", err)
 			}
 			if err := d.Replace(ctx); err != nil {
 				t.Fatal(err)

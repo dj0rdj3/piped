@@ -1,0 +1,126 @@
+name: Verification
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+    outputs:
+      commit:
+        description: Exact commit that passed every required check
+        value: ${{ jobs.checks.outputs.commit }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  suites:
+    name: Verify ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - suite: quality
+            command: make check-static test-frontend
+          - suite: production
+            command: make test-production
+          - suite: development
+            command: make test-development
+          - suite: race-production
+            command: make test-race-production
+          - suite: race-development
+            command: make test-race-development
+          - suite: coverage
+            command: make coverage-all
+          - suite: browsers
+            command: make check-plugin-browser
+          - suite: updates
+            command: make check-update-integration
+          - suite: capacity
+            command: make check-capacity
+          - suite: artifacts
+            command: make build build-dev lint-docker && npm --prefix web run site:build
+          - suite: install
+            command: make check-install
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the exact requested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install the pinned development toolchain
+        run: sh scripts/setup.sh
+
+      - name: Build embedded production assets before Go tooling
+        run: make frontend
+
+      - name: Run the required suite
+        run: ${{ matrix.command }}
+
+      - name: Record the checked input
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+          mkdir -p test-results
+          git rev-parse HEAD > "test-results/checked-$SUITE.txt"
+
+      - name: Retain bounded verification reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-${{ matrix.suite }}-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            test-results/checked-*.txt
+            test-results/coverage/go-all.out
+            test-results/coverage/go-all.txt
+            test-results/coverage/databases.json
+            test-results/coverage/web/coverage-summary.json
+            test-results/plugin-native-browser.json
+            test-results/output-io.json
+            test-results/capacity-soak.json
+            test-results/install-containers.json
+            test-results/test-contracts.json
+
+  checks:
+    name: Require every verification suite
+    if: ${{ always() }}
+    needs: suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.verified.outputs.commit }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Require all matrix jobs to succeed
+        env:
+          SUITES_RESULT: ${{ needs.suites.result }}
+        run: test "$SUITES_RESULT" = success
+
+      - name: Check out the exact verified commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Record the verified commit
+        id: verified
+        run: |
+          commit="$(git rev-parse HEAD)"
+          test "$commit" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+          printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"

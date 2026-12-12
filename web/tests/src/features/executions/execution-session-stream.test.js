@@ -93,6 +93,154 @@ async function streamingSession(t, { initialRun, request, truncated = true, prop
   return { ...fixture, run, sockets, timers, frames, calls, element };
 }
 
+async function fillPausedWindow(h) {
+  h.sockets[0].open();
+  h.sockets[1].open();
+  h.state.pauseFollowing();
+  let id = 10;
+  const data = btoa('x'.repeat(4096));
+  for (let page = 0; page < 17; page++) {
+    await h.sockets[1].message({
+      type: 'output',
+      chunks: Array.from({ length: 16 }, () => ({ id: ++id, data })),
+    });
+  }
+  [...h.frames.values()][0]();
+  await settle();
+  assert.equal(h.state.hasLaterOutput, true);
+}
+
+test('forward history loads preserve anchors, serialize requests, and can be reached by scrolling', async (t) => {
+  const next = deferred();
+  const h = await streamingSession(t, {
+    request(path) {
+      if (path.includes('after=265')) {
+        return next.promise;
+      }
+      if (path.includes('after=281')) {
+        return { chunks: [{ id: 282, data: btoa('x'.repeat(4096)) }] };
+      }
+    },
+  });
+  await h.state.loadNewerOutput();
+  await fillPausedWindow(h);
+  const restored = [];
+  h.state.terminalComponent = {
+    element: h.element,
+    capturePosition: () => ({ top: 120, rows: 250 }),
+    measureRows: (text) => {
+      assert.ok(text.length > 1048576);
+      return 401;
+    },
+    restorePosition: (...args) => restored.push(args),
+  };
+  h.element.scrollTop = 400;
+  h.state.onTerminalScroll();
+  await h.state.loadNewerOutput();
+  assert.equal(h.state.historyLoading, true);
+  assert.equal(h.calls.filter(({ path }) => path.endsWith('after=265')).length, 1);
+  next.resolve({
+    chunks: Array.from({ length: 16 }, (_, index) => ({
+      id: 266 + index,
+      data: btoa('x'.repeat(4096)),
+    })),
+  });
+  await settle();
+  assert.deepEqual(restored, [[{ top: 120, rows: 250 }, 401, true]]);
+  assert.equal(h.state.historyLoading, false);
+  assert.equal(h.state.hasLaterOutput, true);
+  await h.state.loadNewerOutput();
+  assert.equal(h.state.hasLaterOutput, false);
+  await h.state.jumpToLatest();
+  assert.equal(h.state.followingOutput, true);
+});
+
+test('forward history failures are visible and late responses cannot replace another selection', async (t) => {
+  const next = deferred();
+  let mode = 'pending';
+  const h = await streamingSession(t, {
+    request(path) {
+      if (path.includes('after=265')) {
+        if (mode === 'empty') {
+          return { chunks: [] };
+        }
+        if (mode === 'error') {
+          throw new Error('History read unavailable');
+        }
+        return next.promise;
+      }
+    },
+  });
+  await fillPausedWindow(h);
+  mode = 'empty';
+  await h.state.loadNewerOutput();
+  assert.match(h.state.error, /temporarily unavailable/);
+  mode = 'error';
+  await h.state.loadNewerOutput();
+  assert.equal(h.state.error, 'History read unavailable');
+  mode = 'pending';
+  const pending = h.state.loadNewerOutput();
+  h.state.hostID = 'second';
+  h.state.selectHost();
+  next.resolve({ chunks: [{ id: 266, data: btoa('stale') }] });
+  await pending;
+  await settle();
+  assert.equal(h.state.output, 'tail\n');
+  assert.equal(h.state.hasLaterOutput, false);
+});
+
+test('forward history rejection after unmount cannot report an error or revive the view', async (t) => {
+  const next = deferred();
+  const h = await streamingSession(t, {
+    request: (path) => (path.includes('after=265') ? next.promise : undefined),
+  });
+  await fillPausedWindow(h);
+  const operation = h.state.loadNewerOutput();
+  h.unmount();
+  next.reject(new Error('late failure'));
+  await operation;
+  assert.equal(h.state.error, '');
+});
+
+test('backward history delegates logical anchor restoration to the terminal renderer', async (t) => {
+  const h = await streamingSession(t);
+  h.sockets[0].open();
+  h.sockets[1].open();
+  const restored = [];
+  h.state.terminalComponent = {
+    element: h.element,
+    capturePosition: () => ({ top: 15, rows: 2 }),
+    measureRows: (text) => {
+      assert.equal(text, 'older\ntail\n');
+      return 3;
+    },
+    restorePosition: (...args) => restored.push(args),
+  };
+  const request = h.state.loadOlderOutput();
+  await h.sockets[1].message({
+    type: 'history',
+    id: 1,
+    chunks: [{ id: 9, data: btoa('older\n') }],
+    has_more: false,
+  });
+  await request;
+  assert.deepEqual(restored, [[{ top: 15, rows: 2 }, 3, false]]);
+});
+
+test('run details are reloaded after leaving the bounded detail cache', async (t) => {
+  const h = await streamingSession(t);
+  for (let index = 0; index < 10; index++) {
+    h.state.runID = `another-${index}`;
+    h.state.applyRunState({ run: { ...h.run, id: `another-${index}` }, host_keys: [] });
+  }
+  const before = h.calls.filter(({ path }) => path === '/runs/run-one').length;
+  h.state.runID = 'run-one';
+  h.state.selectRun();
+  await settle();
+  assert.ok(h.calls.filter(({ path }) => path === '/runs/run-one').length > before);
+  assert.equal(h.state.run.id, 'run-one');
+});
+
 test('live output is batched for rendering while status and input remain responsive', async (t) => {
   const h = await streamingSession(t);
   const [control, output] = h.sockets;

@@ -18,9 +18,9 @@ function pageHarness(t) {
   const app = renderer.createApp({
     setup() {
       page = usePageLoad(
-        () =>
+        (signal) =>
           new Promise((resolve, reject) => {
-            requests.push({ resolve, reject });
+            requests.push({ resolve, reject, signal });
           }),
         (result) => results.push(result),
         () => signedOut++,
@@ -66,6 +66,8 @@ for (const outcome of ['success', 'failure', 'unauthorized']) {
   test(`superseded ${outcome} cannot update the page or sign out`, async (t) => {
     const { page, requests, results, signedOut } = pageHarness(t);
     const latest = page.load();
+    assert.equal(requests[0].signal.aborted, true);
+    assert.equal(requests[1].signal.aborted, false);
     if (outcome === 'success') {
       requests[0].resolve('stale');
     } else {
@@ -107,6 +109,7 @@ for (const outcome of ['success', 'failure', 'unauthorized']) {
   test(`unmounted pages ignore pending ${outcome}`, async (t) => {
     const { page, requests, results, unmount, signedOut } = pageHarness(t);
     unmount();
+    assert.equal(requests[0].signal.aborted, true);
     if (outcome === 'success') {
       requests[0].resolve('late');
     } else {

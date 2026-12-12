@@ -88,7 +88,7 @@ func TestHostMatchingRequiresGrantAndFreshReadScopeInWASIAndPreview(t *testing.T
 			id := fmt.Sprint(grant, read)
 			key := store.APIKey{ID: id, Name: "Match fixture", UserID: actor.ID, Scopes: scopes, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
 			hash := "host-match-" + id
-			if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, hash); err != nil {
+			if err := store.CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, actor.User), key, hash); err != nil {
 				t.Fatal(err)
 			}
 			caller, err := db.ResolveAPIKey(ctx, hash, time.Now().Unix())

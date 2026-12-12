@@ -44,9 +44,12 @@ func newFixture(t *testing.T, mode string, stop bool) *engineFixture {
 	return newFixtureWithDatabase(t, mode, stop, store.Config{Driver: driver, DSN: dsn, Path: databasePath})
 }
 
-func newFixtureWithDatabase(t *testing.T, mode string, stop bool, configuration store.Config) *engineFixture {
+func newFixtureWithDatabase(t *testing.T, mode string, stop bool, configuration store.Config, contexts ...context.Context) *engineFixture {
 	t.Helper()
 	ctx := context.Background()
+	if len(contexts) > 0 {
+		ctx = contexts[0]
+	}
 	db, err := store.OpenDatabase(ctx, configuration)
 	if err != nil {
 		t.Fatal(err)
@@ -408,7 +411,7 @@ func TestExecutionScopesRevocationAndStaleVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.CreateLocalAPIKey(ctx, testidentity.Account(t, f.db, f.actor.User), key, auth.TokenHash(token)); err != nil {
+	if err := store.CreateLocalAPIKey(ctx, f.db, testidentity.Account(t, f.db, f.actor.User), key, auth.TokenHash(token)); err != nil {
 		t.Fatal(err)
 	}
 	actor, err := f.db.ResolveAPIKey(ctx, auth.TokenHash(token), time.Now().Unix())
@@ -425,14 +428,14 @@ func TestExecutionScopesRevocationAndStaleVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.CreateLocalAPIKey(ctx, testidentity.Account(t, f.db, f.actor.User), key, auth.TokenHash(token)); err != nil {
+	if err := store.CreateLocalAPIKey(ctx, f.db, testidentity.Account(t, f.db, f.actor.User), key, auth.TokenHash(token)); err != nil {
 		t.Fatal(err)
 	}
 	actor, err = f.db.ResolveAPIKey(ctx, auth.TokenHash(token), time.Now().Unix())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.RevokeLocalAPIKey(ctx, key.ID); err != nil {
+	if err := store.RevokeLocalAPIKey(ctx, f.db, key.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.engine.Start(ctx, actor, StartRequest{JobID: f.job.ID, Version: 1, RequestID: "fixture-intent"}); !errors.Is(err, store.ErrUnauthorized) {
@@ -533,7 +536,7 @@ func TestInterruptedRunRecoveryAndCompletedFixtureDeletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.DeleteCompletedRun(ctx, f.actor, run.ID); !errors.Is(err, store.ErrRunActive) {
+	if err := store.DeleteCompletedRun(ctx, f.db, f.actor, run.ID); !errors.Is(err, store.ErrRunActive) {
 		t.Fatalf("removed active execution: %v", err)
 	}
 	f.engine.Close()
@@ -554,7 +557,7 @@ func TestInterruptedRunRecoveryAndCompletedFixtureDeletion(t *testing.T) {
 			t.Fatal("host not marked interrupted")
 		}
 	}
-	if err := f.db.DeleteCompletedRun(ctx, f.actor, run.ID); err != nil {
+	if err := store.DeleteCompletedRun(ctx, f.db, f.actor, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.db.Run(ctx, f.actor, run.ID); !errors.Is(err, store.ErrNotFound) {

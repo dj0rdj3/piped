@@ -1,0 +1,257 @@
+{
+  "archive_sha256": "f432d3d5d39ea83a6cfd2901e9634f43108665de23db0d1c645c2185c3d6987a",
+  "commit": "952513f4bd81d0184ba294e830a24dc45ecf25e9",
+  "credential": {
+    "id": "8691ae517c443c240b86bf37974194a3",
+    "name": "historical credential",
+    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL6QxxNQ87IDAMO5I/kRxZESCYzEmjT9JT2vFpM5fjvq beta7-fixture@debian",
+    "fingerprint": "SHA256:8//DOXVJ0NB6r/W+NVS6ie1oyIekzZPvr2lwYBViGV8",
+    "algorithm": "ssh-ed25519",
+    "has_passphrase": false,
+    "created_at": 1796825867
+  },
+  "database": {
+    "format": 1,
+    "driver": "sqlite",
+    "schema": "c04f782a295556d7945ca76c0e553089136b9656602440c2f4d9b1e8275d3f6f",
+    "migrations": [
+      {
+        "version": 1,
+        "checksum": "a48190277e559f820bde36eadec32326a673c427c69a5d7739ed46e2928ef549"
+      },
+      {
+        "version": 2,
+        "checksum": "61f5f4adddecc8f04bb613ab988ce3092177243862fd6f1a5ef4281d03cbdecd"
+      },
+      {
+        "version": 3,
+        "checksum": "e449c3049748f11f90fb748ab4fb7c0a003129d84d2b344eee19619a8bc426b2"
+      },
+      {
+        "version": 4,
+        "checksum": "44f7a914dc37f86b0eac1a4699c4239ec91d7f51700e3e47b40cb49245975117"
+      },
+      {
+        "version": 5,
+        "checksum": "663ebac10ca879e540d2b75d41ba4ea7bf917b35312f7de78ac26218b720ebc4"
+      },
+      {
+        "version": 6,
+        "checksum": "e7613819e3b3ee5295866d44aaf4b22cf7c035f63886774711b046a74aeda2a8"
+      },
+      {
+        "version": 7,
+        "checksum": "40c40df49124b5301f1afe1426b9e4ba92d667249ed271d88aa4a9ba67639974"
+      },
+      {
+        "version": 8,
+        "checksum": "a80ebe6f58ea0ff721f057a7b87e165e647b73d2cf8a38ca9d594b101619951b"
+      },
+      {
+        "version": 9,
+        "checksum": "d946cb936ae54c39329887bead89a35843990778a70313e41dc55bcc6962600e"
+      },
+      {
+        "version": 10,
+        "checksum": "f8dda2ad448b97aeda469b0fe0db3f09c09b4e899e587fa680c170f6a947e91c"
+      },
+      {
+        "version": 11,
+        "checksum": "9f892f650c625ee706c68d5c53db87081df29ab692383da0495fb2ef16a93360"
+      },
+      {
+        "version": 12,
+        "checksum": "3415e64c5174d4b12f6643c627f91fe9231768ae392693732c1af89c859d4a33"
+      },
+      {
+        "version": 13,
+        "checksum": "5ee62c75f2cce81baa7282e9356ed015fe12a28572a7a75a7eb1f5a5567035fe"
+      },
+      {
+        "version": 14,
+        "checksum": "65fa4998bb16c7106e5184221385382286a5ad24d6ba7d97e0ba7f6d54d0aefa"
+      },
+      {
+        "version": 15,
+        "checksum": "7ead59890d9317a83907a05f2bb35b642f519ea5d6ea8728bd5b2d443e5ce2f1"
+      },
+      {
+        "version": 16,
+        "checksum": "1e075416bef0dc5afcd6494b1bbb7dec07f0af2273e047faf4b2d1a2e9f9eaab"
+      },
+      {
+        "version": 17,
+        "checksum": "a7de380582a229be93c81c56e8ba7d8aae9966ab3a7dccf484d5b035d57f5484"
+      },
+      {
+        "version": 18,
+        "checksum": "adda82d133e2ae94deb01c4edf91a63a58009de7dde5396f5862665851fe5ef7"
+      },
+      {
+        "version": 19,
+        "checksum": "1bfee099fbba37858070472f34f7b9b46a421cadc6777b435329520a967c4d28"
+      },
+      {
+        "version": 20,
+        "checksum": "ca8dc6b2373df7f599ee4c0855112c8e01795bc137baea58b81ee1b5a5d9c3ed"
+      },
+      {
+        "version": 21,
+        "checksum": "255bbf9f55b1da963c04183c2d1e64448418158cc5c2a06f524ce2dab55611a3"
+      },
+      {
+        "version": 22,
+        "checksum": "2a8a6070d1e2a10dad45fe0197852f67f73d486ce0249e3eea94218a2be50878"
+      },
+      {
+        "version": 23,
+        "checksum": "992ce6836a0b568880e3471668f8c4f00faf652cb8e6593728337880a2fef3c5"
+      },
+      {
+        "version": 24,
+        "checksum": "51f11ad9effb1403545086f32343a1fcd1fb466eaecf27fb87aae7e461db10ee"
+      },
+      {
+        "version": 25,
+        "checksum": "1bc3955ec0b29e0a6c3c88d82a9315674549047d16d74f5dbd6f84ba78ae128c"
+      },
+      {
+        "version": 26,
+        "checksum": "0408fe3cdeaecf79c29c9efa69f54b61f94a88f8d74f7c6f9dc585f669cd0472"
+      },
+      {
+        "version": 27,
+        "checksum": "0fcb13e16a4577ff6a2b96d8271926d7b3a705ef3b0bdaeb1bcd9c92b3b8d9b7"
+      },
+      {
+        "version": 28,
+        "checksum": "cbd238cd156817d7476b1fb103173b7cff5d6ea466a9f28ef797463908f82f54"
+      },
+      {
+        "version": 29,
+        "checksum": "fa46426e58eac46e928e59212950aafc407f5dc42795e802c6400390b4cda68a"
+      },
+      {
+        "version": 30,
+        "checksum": "1b26d6ab02f32758565801d95c71e88d1f4a7060f7d696d91a86d041a1fd153b"
+      },
+      {
+        "version": 31,
+        "checksum": "842c34063203636a02d0beb7adb0b9a9eba0f90b0571f214c20954a420417898"
+      },
+      {
+        "version": 32,
+        "checksum": "a162f0b8a74c97d170307e47e6f9aac8c2a154e18af3f65b9bb3c43faac7d409"
+      },
+      {
+        "version": 33,
+        "checksum": "ee09c5edecc3323ec3f7a0aeeebfca2071ee728d8f67802be2c20e8d23422001"
+      },
+      {
+        "version": 34,
+        "checksum": "f1be28a63c64fd362866fbc9fcf9e46de7d380ed5c672e957f2f520003534a2e"
+      }
+    ],
+    "pending_migrations": 0
+  },
+  "development_key_id": "fc2e989259c0d1f8769c24ebffcd0e92",
+  "host": {
+    "id": "0d1148a8385632b50a40c8091bc7cfb0",
+    "name": "historical-password-host",
+    "address": "127.0.0.1",
+    "port": 22,
+    "username": "root",
+    "credential_id": "",
+    "credential_name": "",
+    "has_password": true,
+    "run_as_sudo": true,
+    "has_sudo_password": true,
+    "tags": [
+      "history"
+    ],
+    "version": 1,
+    "created_at": 1796825867
+  },
+  "job": {
+    "notification_target_ids": [
+      "2f7e90d82b5c5982151bd94f2d14bbe3"
+    ],
+    "schedule": {
+      "cron": "0 0 * * *",
+      "enabled": false
+    },
+    "secret_names": [
+      "APP_RECOVERY_SECRET"
+    ],
+    "id": "2260d28db95e98a1a9a39d5370ac0519",
+    "name": "historical job",
+    "script": "printf 'historical job\\n'",
+    "host_ids": [
+      "0d1148a8385632b50a40c8091bc7cfb0",
+      "740cd76b5692edea14c55c49085ef680"
+    ],
+    "host_tags": [
+      "history"
+    ],
+    "excluded_host_ids": [],
+    "execution_mode": "sequential",
+    "run_as_sudo": true,
+    "stop_on_failure": false,
+    "version": 1,
+    "created_at": 1796825867
+  },
+  "key_host": {
+    "id": "740cd76b5692edea14c55c49085ef680",
+    "name": "historical-key-host",
+    "address": "127.0.0.1",
+    "port": 22,
+    "username": "root",
+    "credential_id": "8691ae517c443c240b86bf37974194a3",
+    "credential_name": "historical credential",
+    "has_password": false,
+    "run_as_sudo": false,
+    "has_sudo_password": false,
+    "tags": [
+      "history"
+    ],
+    "version": 1,
+    "created_at": 1796825867
+  },
+  "notification": {
+    "endpoint": {
+      "url": "https://example.invalid/hook",
+      "headers": {
+        "Authorization": "Bearer $WEBHOOK_TOKEN"
+      }
+    },
+    "secret_names": [
+      "WEBHOOK_TOKEN"
+    ],
+    "type": "webhook",
+    "id": "2f7e90d82b5c5982151bd94f2d14bbe3",
+    "name": "historical webhook",
+    "method": "POST",
+    "body": "{\"text\":\"$job $status\"}",
+    "content_type": "application/json",
+    "enabled": true,
+    "default_enabled": false,
+    "version": 1
+  },
+  "personal_key_hash": "b3936e790a0298ce6cd9d783d29381c52db8222e672c9f366f1dda0233420963",
+  "plugin_sha256": "9b1a0754a509f58c7f0670e1dabe1cfc2d55df298f34dd9b71aa52705c212bd0",
+  "release": "v1.0.0-beta7",
+  "run_id": "11111111111111111111111111111111",
+  "session_hash": "9300f9933ff28ad1148a91f27af183aa6542ca9c174322a530c59863a585c52f",
+  "snapshot_sha256": "0713055949da94eb7cca0966cf056fd6933403618c6d6657f53659e7be5ae1e3",
+  "state_sha256": "d3ceeb697f50e242148141488b5592d01c2ba8f88746ca99fa48923fb55a5bb0",
+  "user": {
+    "id": 1,
+    "username": "beta7-fixture",
+    "created_at": 1796825867,
+    "settings": {
+      "accent_color": "lime",
+      "terminal_font": "system",
+      "terminal_font_size": 12
+    }
+  }
+}

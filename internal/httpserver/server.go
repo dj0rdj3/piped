@@ -23,6 +23,7 @@ import (
 	"piped/internal/jobs"
 	"piped/internal/notifications"
 	"piped/internal/plugins"
+	"piped/internal/recovery"
 	"piped/internal/store"
 	"piped/internal/update"
 )
@@ -30,6 +31,7 @@ import (
 const DevelopmentBuild = development.Enabled
 
 type Config struct {
+	UpgradeGate    *recovery.UpgradeGate
 	Updates        *update.Client
 	Plugins        *plugins.Manager
 	Notifications  *notifications.Service

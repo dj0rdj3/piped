@@ -127,7 +127,7 @@ func TestPluginSecretWritesRecheckCurrentDelegatedScopes(t *testing.T) {
 	required := []string{ScopePluginsInvoke, ScopeHostsWrite, ScopePluginsSecrets}
 	all := append([]string{ScopePluginsWrite}, required...)
 	key := APIKey{ID: "delegated-secrets", UserID: owner.ID, Name: "Delegated secrets", Scopes: all, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, owner.User), key, "delegated-secrets-hash"); err != nil {
+	if err := CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, owner.User), key, "delegated-secrets-hash"); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := db.ResolveAPIKey(ctx, "delegated-secrets-hash", time.Now().Unix())

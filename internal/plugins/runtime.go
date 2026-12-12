@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -376,17 +377,28 @@ func (m *Manager) invoke(ctx context.Context, actor store.Actor, id, action stri
 	ctx = context.WithValue(ctx, invocationKey{}, call)
 	request, _ := json.Marshal(Request{API: 1, Action: action, Input: input})
 	output := &boundedOutput{limit: MaxOutput}
+	started := time.Now()
 	module, runErr := m.runtime.InstantiateModule(ctx, e.compiled, wazero.NewModuleConfig().WithName("").WithStdin(bytes.NewReader(request)).WithStdout(output).WithStderr(io.Discard))
+	code := "plugin_runtime_error"
 	if module != nil {
 		_ = module.Close(context.Background())
 	}
 	if runErr == nil && !output.exceeded {
+		code = "plugin_protocol_error"
 		runErr = decode(output.Bytes(), &result)
 		if result.Data == nil || !textOK(result.Error, 512, true) {
 			runErr = errors.New("invalid plugin result")
 		}
 	}
 	if runErr != nil || output.exceeded {
+		switch {
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			code = "plugin_action_timeout"
+		case ctx.Err() != nil:
+			code = "plugin_action_cancelled"
+		case output.exceeded:
+			code = "plugin_output_limit"
+		}
 		m.mu.Lock()
 		e.failures++
 		if e.failures >= 5 {
@@ -394,7 +406,10 @@ func (m *Manager) invoke(ctx context.Context, actor store.Actor, id, action stri
 			e.State = "failed"
 		}
 		m.mu.Unlock()
-		return Result{}, problem.New(problem.Unavailable, "plugin action failed or exceeded its limits")
+		// One fixed diagnostic per failed action, bounded by quarantine. Never log
+		// guest stderr, action input, secrets, file names or the underlying error.
+		slog.Warn("plugin execution stopped", "plugin", e.Manifest.ID, "action", action, "code", code, "duration_ms", time.Since(started).Milliseconds(), "file_bytes", call.fileBytes)
+		return Result{}, problem.NewCoded(problem.Unavailable, code, "plugin action failed or exceeded its limits")
 	}
 	if err := m.config.Authorize(ctx, actor, store.ScopePluginsInvoke); err != nil {
 		return Result{}, err

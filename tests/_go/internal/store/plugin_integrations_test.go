@@ -239,7 +239,7 @@ func TestPluginInventoryAndScheduleDelegationRecheckKeyScopes(t *testing.T) {
 	db, actor := integrationFixture(t)
 	ctx := context.Background()
 	key := APIKey{ID: "scoped-key", UserID: actor.ID, Name: "Scoped plugin", Scopes: []string{ScopePluginsWrite}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, "scoped-plugin-hash"); err != nil {
+	if err := CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, actor.User), key, "scoped-plugin-hash"); err != nil {
 		t.Fatal(err)
 	}
 	scoped, err := db.ResolveAPIKey(ctx, "scoped-plugin-hash", time.Now().Unix())
@@ -267,7 +267,7 @@ func TestPluginInvocationRevocationRejectsOtherwiseAuthorizedHostWrites(t *testi
 	db, actor := integrationFixture(t)
 	ctx := context.Background()
 	key := APIKey{ID: "invoke-key", UserID: actor.ID, Name: "Plugin", Scopes: []string{ScopePluginsInvoke, ScopeHostsWrite}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, "invocation-hash"); err != nil {
+	if err := CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, actor.User), key, "invocation-hash"); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := db.ResolveAPIKey(ctx, "invocation-hash", time.Now().Unix())
@@ -526,7 +526,7 @@ func TestHostMatchingRechecksCurrentCallerScopes(t *testing.T) {
 	ctx := context.Background()
 	all := []string{ScopeHostsRead, ScopePluginsInvoke}
 	key := APIKey{ID: "match-scope-key", UserID: owner.ID, Name: "Match scopes", Scopes: all, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, owner.User), key, "match-scope-hash"); err != nil {
+	if err := CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, owner.User), key, "match-scope-hash"); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := db.ResolveAPIKey(ctx, "match-scope-hash", time.Now().Unix())

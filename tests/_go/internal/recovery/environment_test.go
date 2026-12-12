@@ -109,3 +109,30 @@ func TestEncryptedExportFreezesEnvironmentOnlyStateAndRestoreIgnoresAmbientSourc
 		t.Fatal("environment-only database records were lost", err)
 	}
 }
+
+func TestRestoreReserveUsesOnlyExplicitCapacityEnvironment(t *testing.T) {
+	source, _ := installationDatabase(t, "sqlite", "")
+	archive := filepath.Join(t.TempDir(), "backup")
+	passphrase := []byte("capacity restore fixture passphrase")
+	if err := Export(context.Background(), source, archive, "development", passphrase); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PIPED_ENCRYPTION_KEY", "unrelated-source-key")
+	t.Setenv("PIPED_DATABASE_DRIVER", "postgres")
+	t.Setenv("PIPED_DATABASE_DSN", "must-not-connect")
+	for _, reserve := range []string{"invalid", "-1", "1048577"} {
+		t.Setenv("PIPED_MIN_FREE_DISK_MIB", reserve)
+		destination := filepath.Join(t.TempDir(), "restored", ".env")
+		if err := Restore(context.Background(), archive, destination, passphrase, store.Config{Driver: "sqlite"}); err == nil || !strings.Contains(err.Error(), "PIPED_MIN_FREE_DISK_MIB") {
+			t.Fatal("invalid restore reserve accepted", err)
+		}
+		if _, err := os.Stat(destination); !os.IsNotExist(err) {
+			t.Fatal("failed reserve check published a configuration", err)
+		}
+	}
+	t.Setenv("PIPED_MIN_FREE_DISK_MIB", "0")
+	destination := filepath.Join(t.TempDir(), "restored", ".env")
+	if err := Restore(context.Background(), archive, destination, passphrase, store.Config{Driver: "sqlite"}); err != nil {
+		t.Fatal("explicit reserve disable failed", err)
+	}
+}

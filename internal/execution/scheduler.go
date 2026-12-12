@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"piped/internal/capacity"
 	"piped/internal/cron"
 	"piped/internal/store"
 )
@@ -93,7 +94,7 @@ func (e *Engine) runSchedules(at time.Time) {
 			}
 		}
 		e.mu.Unlock()
-		if err != nil && !errors.Is(err, store.ErrScheduleSkipped) && e.ctx.Err() == nil {
+		if err != nil && !errors.Is(err, store.ErrScheduleSkipped) && !errors.Is(err, capacity.ErrLimited) && e.ctx.Err() == nil {
 			e.logger.Error("scheduled execution admission failed", "job", candidate.ID, "error", err)
 		}
 	}

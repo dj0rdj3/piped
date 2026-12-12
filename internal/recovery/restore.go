@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"piped/internal/capacity"
 	"piped/internal/config"
 	"piped/internal/secrets"
 	"piped/internal/store"
@@ -49,6 +50,15 @@ func Restore(ctx context.Context, source, envFile string, passphrase []byte, tar
 	}
 	if !info.Mode().IsRegular() || info.Size() > maxEncryptedRecoveryBytes {
 		return ErrArchive
+	}
+	minimum, err := config.ParseMinimumFreeDiskMiB(os.Getenv("PIPED_MIN_FREE_DISK_MIB"))
+	if err != nil {
+		return err
+	}
+	guarded, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if capacity.FromContext(ctx) == nil {
+		ctx = capacity.WithMonitor(guarded, capacity.Watch(guarded, minimum, destination))
 	}
 	parent := filepath.Dir(destination)
 	if err := os.MkdirAll(parent, 0700); err != nil {
@@ -156,7 +166,7 @@ func restoreSnapshot(ctx context.Context, stage string, vault *secrets.Vault) (s
 	if err != nil {
 		return "", ErrArchive
 	}
-	importErr := db.ImportSnapshot(ctx, decodedSnapshot, snapshotID, nil)
+	importErr := db.ImportSnapshot(ctx, &snapshotBudgetReader{input: &capacity.Reader{Context: ctx, Directory: stage, Input: decodedSnapshot}, remaining: maxRecoveryBytes}, snapshotID, nil)
 	importErr = errors.Join(importErr, decodedSnapshot.Close())
 	if err := errors.Join(importErr, snapshot.Close()); err != nil {
 		return "", err
@@ -268,10 +278,13 @@ func validateArchivedCA(stage string, required bool) error {
 }
 
 func validConfigurationName(name string) bool {
+	if reservedUpgradeName(name) {
+		return false
+	}
 	for _, reserved := range []string{".", "..", "piped.db", "piped.db-wal", "piped.db-shm", "configuration.env", "manifest.json", "database.jsonl.gz", "trusted-ca.pem", restoreJournal, ".piped-restored.json", "plugins", "plugin-data", "official"} {
 		if name == reserved {
 			return false
 		}
 	}
-	return !strings.HasPrefix(name, ".piped-plugins-")
+	return true
 }

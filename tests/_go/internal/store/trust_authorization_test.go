@@ -14,7 +14,7 @@ func TestTrustMutationRechecksBothScopesAndRevocation(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().Unix()
 	key := APIKey{ID: "trust-key", Name: "Trust", UserID: actor.ID, CreatedAt: now, ExpiresAt: now + 3600, Scopes: []string{ScopeHostsWrite}}
-	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, "trust-hash"); err != nil {
+	if err := CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, actor.User), key, "trust-hash"); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := db.ResolveAPIKey(ctx, "trust-hash", now)
@@ -32,7 +32,7 @@ func TestTrustMutationRechecksBothScopesAndRevocation(t *testing.T) {
 	if err := db.ApproveHostKey(ctx, caller, "host", "localhost", 22, "reviewed-key"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.RevokeLocalAPIKey(ctx, key.ID); err != nil {
+	if err := RevokeLocalAPIKey(ctx, db, key.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.ApproveHostKey(ctx, caller, "host", "localhost", 22, "replacement-key"); !errors.Is(err, ErrUnauthorized) {

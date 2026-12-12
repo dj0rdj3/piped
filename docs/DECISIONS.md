@@ -317,104 +317,104 @@ workflow. Simplicity and convenience must not compromise security or correctness
 
 Responses below preserve the user's answers; the sections above organize their implications.
 
-| ID | Topic | User response |
-| --- | --- | --- |
-| Q01 | Audience and installation | “personal use to small team, homelab. both docker image and standalone binary.” Delivery order later revised: binary initially, Docker later (R01). |
-| Q02 | Authentication and sharing | “yes. shared everything.” Local username/password login confirmed; all users later confirmed as admins in F06. |
-| Q03 | Additional host features | “yes dns names and tags, no everything else.” |
-| Q04 | Credential types and key handling | “passwords shouldnt be reused but per-host. all credentials should be encrypted at rest.” Key passphrases and manual public-key installation later confirmed in F03. |
-| Q05 | Deployment encryption key and private-key access | “yes. no.” A deployment-supplied encryption key is acceptable; subsequent private-key viewing/downloading is not. |
-| Q06 | Host-key verification | “there should be a popup showing the key and giving the accept/deny option” |
-| Q07 | Job structure and sudo | “just a single shell script. each host should have a sudo password secret as well” |
-| Q08 | Execution controls | “configurable in the job (sequential or parallel). only cancellation, per host. host stopping others should be configurable as well.” |
-| Q09 | Manual execution and schedules | “one time means whenever manually ran through the gui. recurring through cron, timezone of the host system.” |
-| Q10 | Interaction and history | “most importantly, live interactive output with a command line to intervene for a specific host. all job output history logs kept for x days (configurable).” |
-| Q11 | Scale and network | “100+ hosts, 1-10 users, 5-10 simultaneous jobs. internal only.” |
-| Q12 | Integrations and UI | “not initially but build with option to add webhooks and api later. use tailwind css and lucide icons, draw ui look inspiration from termix and semaphore ui.” |
-| Q13 | Overall priority | “above all, keep it all clean, modern, simple and easy to understand.” |
+| ID  | Topic                                            | User response                                                                                                                                                        |
+| --- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q01 | Audience and installation                        | “personal use to small team, homelab. both docker image and standalone binary.” Delivery order later revised: binary initially, Docker later (R01).                  |
+| Q02 | Authentication and sharing                       | “yes. shared everything.” Local username/password login confirmed; all users later confirmed as admins in F06.                                                       |
+| Q03 | Additional host features                         | “yes dns names and tags, no everything else.”                                                                                                                        |
+| Q04 | Credential types and key handling                | “passwords shouldnt be reused but per-host. all credentials should be encrypted at rest.” Key passphrases and manual public-key installation later confirmed in F03. |
+| Q05 | Deployment encryption key and private-key access | “yes. no.” A deployment-supplied encryption key is acceptable; subsequent private-key viewing/downloading is not.                                                    |
+| Q06 | Host-key verification                            | “there should be a popup showing the key and giving the accept/deny option”                                                                                          |
+| Q07 | Job structure and sudo                           | “just a single shell script. each host should have a sudo password secret as well”                                                                                   |
+| Q08 | Execution controls                               | “configurable in the job (sequential or parallel). only cancellation, per host. host stopping others should be configurable as well.”                                |
+| Q09 | Manual execution and schedules                   | “one time means whenever manually ran through the gui. recurring through cron, timezone of the host system.”                                                         |
+| Q10 | Interaction and history                          | “most importantly, live interactive output with a command line to intervene for a specific host. all job output history logs kept for x days (configurable).”        |
+| Q11 | Scale and network                                | “100+ hosts, 1-10 users, 5-10 simultaneous jobs. internal only.”                                                                                                     |
+| Q12 | Integrations and UI                              | “not initially but build with option to add webhooks and api later. use tailwind css and lucide icons, draw ui look inspiration from termix and semaphore ui.”       |
+| Q13 | Overall priority                                 | “above all, keep it all clean, modern, simple and easy to understand.”                                                                                               |
 
 ## Follow-up questions and responses
 
 All seven follow-up questions have been answered. Responses below record the final decisions,
 including where the user chose a different approach from the suggested options.
 
-| ID | Question | Response / decision |
-| --- | --- | --- |
-| F01 | Intervention model | “running scripts terminal.” Input goes directly to the selected host's running script terminal. |
-| F02 | Optional sudo secret and elevation control | “yes. should have a run as sudo per host not job, so you can execute the same command on multiple hosts even if some require a password, some are passwordless, and some are root.” |
-| F03 | Key passphrases and public-key installation | “yes. yes.” Support passphrase-protected keys; manual public-key installation is sufficient. |
-| F04 | Unapproved and changed host keys | “wait for approval. yes, popup again.” Scheduled runs wait; changed keys block execution pending fresh approval. |
-| F05 | Cancellation behavior | “yes. yes.” Terminate the remote script and children; apply the job's stop-other-hosts policy to cancellations. |
-| F06 | Permissions | “everyone is an admin and can manage everything” |
-| F07 | Overlapping and missed schedules | “skip. skip.” Skip scheduled occurrences while that job is running and skip schedules missed during downtime. |
+| ID  | Question                                    | Response / decision                                                                                                                                                                 |
+| --- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F01 | Intervention model                          | “running scripts terminal.” Input goes directly to the selected host's running script terminal.                                                                                     |
+| F02 | Optional sudo secret and elevation control  | “yes. should have a run as sudo per host not job, so you can execute the same command on multiple hosts even if some require a password, some are passwordless, and some are root.” |
+| F03 | Key passphrases and public-key installation | “yes. yes.” Support passphrase-protected keys; manual public-key installation is sufficient.                                                                                        |
+| F04 | Unapproved and changed host keys            | “wait for approval. yes, popup again.” Scheduled runs wait; changed keys block execution pending fresh approval.                                                                    |
+| F05 | Cancellation behavior                       | “yes. yes.” Terminate the remote script and children; apply the job's stop-other-hosts policy to cancellations.                                                                     |
+| F06 | Permissions                                 | “everyone is an admin and can manage everything”                                                                                                                                    |
+| F07 | Overlapping and missed schedules            | “skip. skip.” Skip scheduled occurrences while that job is running and skip schedules missed during downtime.                                                                       |
 
 ## Subsequent user refinements
 
 These later instructions take precedence over earlier requirements where they differ.
 
-| ID | Topic | User instruction |
-| --- | --- | --- |
-| R01 | Delivery order | “for the beginning only binary, later docker.” |
-| R02 | Library restraint and approval | “use libraries when necessary but do not over-rely on libraries to do the simplest things. ask when introducing new libraries.” |
-| R03 | Highest priorities | “most importantly of everything, keep it **secure** and well written with lots of tests.” |
-| R04 | Setup authorization | “you can begin setting up the basics. install the necessary libraries and tooling for working with the tech stack.” Development tooling and dependency setup are authorized; product implementation remains deferred. |
-| R05 | Frontend build tooling | “Approve Vite and its Vue/Tailwind plugins.” Vite, `@vitejs/plugin-vue`, and `@tailwindcss/vite` are approved. |
-| R06 | Privileged commands | “if there are any commands that need to be ran with sudo just give them to me and i will execute them.” Provide privileged installation commands for the user to execute. |
-| R07 | Implementation authorization | “begin making the go server/vue frontend. database and auth first.” |
-| R08 | Backend dependency approval | “Approve SQLite driver and Argon2id library.” Use `github.com/mattn/go-sqlite3` and `golang.org/x/crypto`. |
-| R09 | Command-line registration and startup | Add `piped register` with interactive administrator username and hidden password input. Running `piped` with no arguments starts the server. |
-| R10 | Password minimum | “drop the password requirement to 8 characters.” Apply an eight-character minimum across registration and account management. |
-| R11 | UI appearance and copy | Automatic light/dark mode, a lime-green accent, and concise functional UI text; remove extra explanations and taglines. |
-| R12 | UI density | “less padding around the ui.” Tighten page and component spacing. |
-| R13 | Neutral palette | Use white/black/neutral backgrounds and surfaces, with only a few lime-accented elements. |
-| R14 | Account UI naming | Call the account administration screen “User management”; use users rather than team/member terminology. |
-| R15 | Logo and page naming | Keep the logo lime-accented and shorten the account screen label to “Users”. Supersedes R14's page name. |
-| R16 | Mobile overflow and status accents | Fix unnecessary mobile scrolling; replace colored left borders with straight thin lines clipped by the corner radius. |
-| R17 | Credential implementation and master-key storage | Implement the credentials page and backend with security as the priority. Store the deployment encryption key in a `.env` file. |
-| R18 | Key comments, import forms, and page URLs | Public-key comments use the current app username and system hostname. Provide paste/file inputs for both keys, preserve the form when file selection is cancelled, and support direct-entry frontend routes such as `/users`. |
-| R19 | Login URL and original import comments | Use a dedicated `/login` URL rather than showing sign-in at a protected page URL. Preserve imported public keys' original comments. Supersedes R18's comment behavior for imported public keys. |
-| R20 | Tailwind-first styling | Always use Tailwind classes. Custom CSS is a last resort for styling that cannot be expressed through Tailwind utilities. |
-| R21 | Future code quality | Use linters, write easily readable code, and componentize where useful without overdoing it. Apply these as standing rules for future code changes. |
-| R22 | ASCII source and justified extraction | Use HTML entities for special characters where possible. Keep unconditional FormInput classes inline, and always question whether extracting a value, helper, or component improves the code. |
-| R23 | Development integrations | Integrate MCP, WebMCP, and an API with keys for development. The official Go MCP SDK and its required dependencies are approved. |
-| R24 | Production isolation | Above all, keep the integrations secure and inaccessible in production. Exclude server implementations and browser tools from production builds; require a separate development build and explicit enablement. |
-| R25 | Internal agent access only | Do not provide a GUI for the development API. Only AI tooling needs it and should handle access automatically. Remove the API-key page and browser management endpoints; keep programmatic local key issuance and revocation. |
-| R26 | Shared encryption-file default | Always default to `.env`, including `make dev` and development binaries. Do not select an environment-specific encryption filename. |
-| R27 | Shared local environment | Remove the separate development data folder and configuration setup. Development uses the existing local `.env`, `data/piped.db`, and accounts. Keep the development-only integration build restrictions. |
-| R28 | Use development integrations | Make proactive use of all relevant MCP, WebMCP, and internal development API features in future development for easier implementation and verification. Handle scoped keys and cleanup automatically. |
-| R29 | Execution engine | Build the execution engine on the existing Jobs page. |
-| R30 | Log retention | Configure retention in `.env`; use 7 days when no value is supplied. |
-| R31 | Page revisits | Closing and revisiting Jobs restores history and input to the same running terminal. |
+| ID  | Topic                                            | User instruction                                                                                                                                                                                                              |
+| --- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R01 | Delivery order                                   | “for the beginning only binary, later docker.”                                                                                                                                                                                |
+| R02 | Library restraint and approval                   | “use libraries when necessary but do not over-rely on libraries to do the simplest things. ask when introducing new libraries.”                                                                                               |
+| R03 | Highest priorities                               | “most importantly of everything, keep it **secure** and well written with lots of tests.”                                                                                                                                     |
+| R04 | Setup authorization                              | “you can begin setting up the basics. install the necessary libraries and tooling for working with the tech stack.” Development tooling and dependency setup are authorized; product implementation remains deferred.         |
+| R05 | Frontend build tooling                           | “Approve Vite and its Vue/Tailwind plugins.” Vite, `@vitejs/plugin-vue`, and `@tailwindcss/vite` are approved.                                                                                                                |
+| R06 | Privileged commands                              | “if there are any commands that need to be ran with sudo just give them to me and i will execute them.” Provide privileged installation commands for the user to execute.                                                     |
+| R07 | Implementation authorization                     | “begin making the go server/vue frontend. database and auth first.”                                                                                                                                                           |
+| R08 | Backend dependency approval                      | “Approve SQLite driver and Argon2id library.” Use `github.com/mattn/go-sqlite3` and `golang.org/x/crypto`.                                                                                                                    |
+| R09 | Command-line registration and startup            | Add `piped register` with interactive administrator username and hidden password input. Running `piped` with no arguments starts the server.                                                                                  |
+| R10 | Password minimum                                 | “drop the password requirement to 8 characters.” Apply an eight-character minimum across registration and account management.                                                                                                 |
+| R11 | UI appearance and copy                           | Automatic light/dark mode, a lime-green accent, and concise functional UI text; remove extra explanations and taglines.                                                                                                       |
+| R12 | UI density                                       | “less padding around the ui.” Tighten page and component spacing.                                                                                                                                                             |
+| R13 | Neutral palette                                  | Use white/black/neutral backgrounds and surfaces, with only a few lime-accented elements.                                                                                                                                     |
+| R14 | Account UI naming                                | Call the account administration screen “User management”; use users rather than team/member terminology.                                                                                                                      |
+| R15 | Logo and page naming                             | Keep the logo lime-accented and shorten the account screen label to “Users”. Supersedes R14's page name.                                                                                                                      |
+| R16 | Mobile overflow and status accents               | Fix unnecessary mobile scrolling; replace colored left borders with straight thin lines clipped by the corner radius.                                                                                                         |
+| R17 | Credential implementation and master-key storage | Implement the credentials page and backend with security as the priority. Store the deployment encryption key in a `.env` file.                                                                                               |
+| R18 | Key comments, import forms, and page URLs        | Public-key comments use the current app username and system hostname. Provide paste/file inputs for both keys, preserve the form when file selection is cancelled, and support direct-entry frontend routes such as `/users`. |
+| R19 | Login URL and original import comments           | Use a dedicated `/login` URL rather than showing sign-in at a protected page URL. Preserve imported public keys' original comments. Supersedes R18's comment behavior for imported public keys.                               |
+| R20 | Tailwind-first styling                           | Always use Tailwind classes. Custom CSS is a last resort for styling that cannot be expressed through Tailwind utilities.                                                                                                     |
+| R21 | Future code quality                              | Use linters, write easily readable code, and componentize where useful without overdoing it. Apply these as standing rules for future code changes.                                                                           |
+| R22 | ASCII source and justified extraction            | Use HTML entities for special characters where possible. Keep unconditional FormInput classes inline, and always question whether extracting a value, helper, or component improves the code.                                 |
+| R23 | Development integrations                         | Integrate MCP, WebMCP, and an API with keys for development. The official Go MCP SDK and its required dependencies are approved.                                                                                              |
+| R24 | Production isolation                             | Above all, keep the integrations secure and inaccessible in production. Exclude server implementations and browser tools from production builds; require a separate development build and explicit enablement.                |
+| R25 | Internal agent access only                       | Do not provide a GUI for the development API. Only AI tooling needs it and should handle access automatically. Remove the API-key page and browser management endpoints; keep programmatic local key issuance and revocation. |
+| R26 | Shared encryption-file default                   | Always default to `.env`, including `make dev` and development binaries. Do not select an environment-specific encryption filename.                                                                                           |
+| R27 | Shared local environment                         | Remove the separate development data folder and configuration setup. Development uses the existing local `.env`, `data/piped.db`, and accounts. Keep the development-only integration build restrictions.                     |
+| R28 | Use development integrations                     | Make proactive use of all relevant MCP, WebMCP, and internal development API features in future development for easier implementation and verification. Handle scoped keys and cleanup automatically.                         |
+| R29 | Execution engine                                 | Build the execution engine on the existing Jobs page.                                                                                                                                                                         |
+| R30 | Log retention                                    | Configure retention in `.env`; use 7 days when no value is supplied.                                                                                                                                                          |
+| R31 | Page revisits                                    | Closing and revisiting Jobs restores history and input to the same running terminal.                                                                                                                                          |
 
 ## Decision log
 
-| Date | Source | Confirmed decision |
-| --- | --- | --- |
-| 2026-11-23 | Initial request | Gather requirements and maintain this Markdown reference; do not implement yet. |
-| 2026-11-23 | Initial request | Build a simpler SSH command service inspired by Rundeck and Termix using Go, Vue, and SQLite, with future PostgreSQL/MariaDB support. |
-| 2026-11-23 | Initial request | Include host management, SSH key import/generation, jobs with a script editor, manual/recurring execution, authentication, and user management. |
-| 2026-11-23 | Q01–Q03 | Homelab/personal/small-team use; Docker image and standalone binary; local login and shared resources; DNS names and tags. |
-| 2026-11-23 | Q04–Q06 | Per-host passwords; encrypted secrets at rest with deployment-supplied key; no subsequent private-key viewing/export; explicit SSH host-key approval popup. |
-| 2026-11-23 | Q07–Q09 | Single-script jobs; per-host sudo secrets; per-job sequential/parallel mode and failure policy; per-host cancellation; manual GUI runs and cron using service-host timezone. |
-| 2026-11-23 | Q10–Q11 | Interactive per-host intervention is a priority; configurable log retention in days; 100+ hosts, 1–10 users, 5–10 simultaneous jobs; internal access only. |
-| 2026-11-23 | Q12–Q13 | Tailwind CSS and Lucide; Termix/Semaphore UI inspiration; future API/webhooks; prioritize clean, modern, simple, understandable design. |
-| 2026-11-23 | F01–F02 | Interactive input goes to the running script's terminal; optional sudo password and Run as sudo setting per host support password-based sudo, passwordless sudo, and root connections in the same job. |
-| 2026-11-23 | F03–F04 | Passphrase-protected SSH keys; manually install public keys; scheduled runs wait for host-key approval; changed keys require a fresh approval popup. |
-| 2026-11-23 | F05–F07 | Cancellation terminates remote script/children and follows the stop-other-hosts policy; every user is an admin; skip overlapping scheduled runs and schedules missed during downtime. |
-| 2026-11-23 | R01 | Standalone binary only initially; Docker image deferred. Supersedes the earlier first-version delivery of both formats. |
-| 2026-11-23 | R02 | Keep dependencies purposeful and minimal; ask before introducing any new library. |
-| 2026-11-23 | R03 | Security is the highest priority; require well-written code and extensive meaningful automated tests. |
-| 2026-11-23 | R17 | Implement reusable SSH key management; store the master encryption key in a private deployment `.env` file. |
-| 2026-11-23 | R04–R06 | Set up the development environment and approved dependencies. Use Vite with its official Vue/Tailwind plugins. The user will execute commands requiring sudo. |
-| 2026-11-23 | R07–R08 | Begin server/frontend implementation with database and authentication first; approve the SQLite driver and Argon2id library. |
-| 2026-11-23 | R09 | Provide interactive initial administrator registration via `piped register`; default to server startup when no command is supplied. |
-| 2026-11-23 | R10 | Lower the password minimum to eight characters. |
-| 2026-11-23 | R11 | Follow system light/dark mode, use lime accents, and remove unnecessary UI prose. |
-| 2026-11-23 | R12 | Reduce spacing around the UI for a more compact layout. |
-| 2026-11-23 | R13 | Remove green tints from the UI surfaces; reserve lime accents for primary actions and small highlights. |
-| 2026-11-23 | R14 | Rename the account UI to User management and remove team/member terminology from its visible labels. |
-| 2026-11-23 | R15 | Restore the accented logo and label the page, navigation, and breadcrumb “Users”. |
-| 2026-11-23 | R16 | Contain mobile table overflow and use clipped straight status accent lines. |
+| Date       | Source          | Confirmed decision                                                                                                                                                                                     |
+| ---------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-11-23 | Initial request | Gather requirements and maintain this Markdown reference; do not implement yet.                                                                                                                        |
+| 2026-11-23 | Initial request | Build a simpler SSH command service inspired by Rundeck and Termix using Go, Vue, and SQLite, with future PostgreSQL/MariaDB support.                                                                  |
+| 2026-11-23 | Initial request | Include host management, SSH key import/generation, jobs with a script editor, manual/recurring execution, authentication, and user management.                                                        |
+| 2026-11-23 | Q01–Q03         | Homelab/personal/small-team use; Docker image and standalone binary; local login and shared resources; DNS names and tags.                                                                             |
+| 2026-11-23 | Q04–Q06         | Per-host passwords; encrypted secrets at rest with deployment-supplied key; no subsequent private-key viewing/export; explicit SSH host-key approval popup.                                            |
+| 2026-11-23 | Q07–Q09         | Single-script jobs; per-host sudo secrets; per-job sequential/parallel mode and failure policy; per-host cancellation; manual GUI runs and cron using service-host timezone.                           |
+| 2026-11-23 | Q10–Q11         | Interactive per-host intervention is a priority; configurable log retention in days; 100+ hosts, 1–10 users, 5–10 simultaneous jobs; internal access only.                                             |
+| 2026-11-23 | Q12–Q13         | Tailwind CSS and Lucide; Termix/Semaphore UI inspiration; future API/webhooks; prioritize clean, modern, simple, understandable design.                                                                |
+| 2026-11-23 | F01–F02         | Interactive input goes to the running script's terminal; optional sudo password and Run as sudo setting per host support password-based sudo, passwordless sudo, and root connections in the same job. |
+| 2026-11-23 | F03–F04         | Passphrase-protected SSH keys; manually install public keys; scheduled runs wait for host-key approval; changed keys require a fresh approval popup.                                                   |
+| 2026-11-23 | F05–F07         | Cancellation terminates remote script/children and follows the stop-other-hosts policy; every user is an admin; skip overlapping scheduled runs and schedules missed during downtime.                  |
+| 2026-11-23 | R01             | Standalone binary only initially; Docker image deferred. Supersedes the earlier first-version delivery of both formats.                                                                                |
+| 2026-11-23 | R02             | Keep dependencies purposeful and minimal; ask before introducing any new library.                                                                                                                      |
+| 2026-11-23 | R03             | Security is the highest priority; require well-written code and extensive meaningful automated tests.                                                                                                  |
+| 2026-11-23 | R17             | Implement reusable SSH key management; store the master encryption key in a private deployment `.env` file.                                                                                            |
+| 2026-11-23 | R04–R06         | Set up the development environment and approved dependencies. Use Vite with its official Vue/Tailwind plugins. The user will execute commands requiring sudo.                                          |
+| 2026-11-23 | R07–R08         | Begin server/frontend implementation with database and authentication first; approve the SQLite driver and Argon2id library.                                                                           |
+| 2026-11-23 | R09             | Provide interactive initial administrator registration via `piped register`; default to server startup when no command is supplied.                                                                    |
+| 2026-11-23 | R10             | Lower the password minimum to eight characters.                                                                                                                                                        |
+| 2026-11-23 | R11             | Follow system light/dark mode, use lime accents, and remove unnecessary UI prose.                                                                                                                      |
+| 2026-11-23 | R12             | Reduce spacing around the UI for a more compact layout.                                                                                                                                                |
+| 2026-11-23 | R13             | Remove green tints from the UI surfaces; reserve lime accents for primary actions and small highlights.                                                                                                |
+| 2026-11-23 | R14             | Rename the account UI to User management and remove team/member terminology from its visible labels.                                                                                                   |
+| 2026-11-23 | R15             | Restore the accented logo and label the page, navigation, and breadcrumb “Users”.                                                                                                                      |
+| 2026-11-23 | R16             | Contain mobile table overflow and use clipped straight status accent lines.                                                                                                                            |
 
 ## Details not yet selected
 
@@ -487,7 +487,6 @@ Job host selection uses one list. Selected rows contain their ordering controls 
 the checkbox; do not repeat selected hosts in a second list. Deselect hosts by unchecking
 the checkbox, without a separate X button.
 
-
 ### Execution engine implementation (2026-11-23)
 
 R29 authorizes the execution engine previously deferred after job authoring. The Jobs
@@ -521,14 +520,12 @@ integration implementations as before. No additional dependencies were introduce
 
 Cron scheduling was deferred during the manual execution-engine implementation; R34 below implements it.
 
-
 R31 (2026-11-23): Closing and revisiting the page must preserve run history and restore
 live interaction with the same running terminal. Executions outlive browser requests.
 The Jobs page remembers the selected job, run, and host per browser/account using only
 public IDs, then reloads persisted output and reattaches input on return. Input drafts,
 terminal contents, and credentials are not stored in browser persistence. This does not
 resume an execution across a service restart.
-
 
 R32 (2026-11-23): Sudo is optional per job. Use the host's sudo configuration only when
 both the job and host enable it. Hosts without sudo run as their SSH user; root connections
@@ -552,7 +549,6 @@ need mktemp, chmod, rm, and /bin/bash for the private helper, which is removed b
 cleanup. Absolute sudo paths are not transparently rewritten; a real sudo invocation may
 fail under no_new_privs. These controls are for trusted administrator scripts, not general
 isolation from arbitrary code or existing root/system privileges. No new library is introduced.
-
 
 R33 (2026-11-23): Jobs support named secrets injected into script environments on each
 target. Values are encrypted at rest with the deployment vault, bound to the job ID and
@@ -583,7 +579,6 @@ environment. Administrators can edit scripts, so write-only fields do not preven
 administrator from intentionally revealing a value through another channel. No new library
 is introduced.
 
-
 R34 (2026-11-23): Implement cron scheduling for jobs in the Piped server's local timezone.
 Skip occurrences while the same job has any unfinished run (including manual executions
 and host-key approval waits); never queue or retry that occurrence. Start at the next
@@ -605,7 +600,6 @@ Internal tooling must hold jobs:write plus runs:write to enable or edit an enabl
 including edits omitting schedule. Jobs:write may disable it. Browser changes use the authenticated administrator session (R35). An enabled schedule is persistent service configuration,
 not tied to the creator's login session or temporary key expiry. No new dependencies.
 
-
 R35 (2026-11-23): Require password confirmation only for user management. Creating,
 editing, and removing jobs, hosts, and SSH credentials use the signed-in administrator
 session without resubmitting the login password. Preserve authentication, same-origin
@@ -621,7 +615,6 @@ output when switching back. Show an explicit loading state and distinguish finis
 runs with no output. Format the run-history listing dates as YYYY-MM-DD HH:MM using
 24-hour time in the browser's local timezone.
 
-
 R37 (2026-11-23): Show executions and terminal history in a large modal rather than
 an inline Jobs section. Fill the available viewport with padding on every edge and
 larger horizontal margins. Let the terminal grow with the modal; keep the run selector,
@@ -630,7 +623,6 @@ leaves running jobs untouched, and existing selection/history restoration remain
 
 R38 (2026-11-23): Order sidebar navigation as Jobs, Hosts, Credentials, Users.
 
-
 R39 (2026-11-23): Double the execution modal's previous horizontal margins on larger
 screens (96px per side at the small breakpoint and 160px at the large breakpoint).
 Use 16px margins on all four sides on small screens. Remove the address/port from the
@@ -638,12 +630,10 @@ normal execution status row; retain endpoint identity in the SSH host-key verifi
 popup. On the jobs listing, show only the host name for one target; for two or more
 targets show only the host count, without listing their names.
 
-
 R40 (2026-11-23): Show per-host execution status only in the host tab, with its exit
 code when available (including exit 0). Remove the duplicate status row. Keep host-key
 review and cancellation actions available when applicable, without leaving an empty row
 for completed runs.
-
 
 R41 (2026-11-23): Live terminals use authenticated WebSockets for persisted output,
 run/host state, and acknowledged terminal input. Keep SQLite history and cursor-based
@@ -661,14 +651,12 @@ to 4 per session/64 total, input to 4096 bytes, frames to 32 KiB, and network wr
 by message ID and duplicate/non-increasing IDs are rejected. HTTP operations remain a
 fallback; cancel/host-key actions keep their existing authentication and approval checks.
 
-
 R42 (2026-11-23): Scrolling to the top of terminal output loads older retained history
 in bounded pages over the authenticated WebSocket, including for completed runs. The
 initial 256 KiB is a fast starting view, not a limit on browsable history. Preserve the
 visible scroll anchor while prepending, keep live output separate while reading older
 history, and offer Jump to latest. Byte offsets at chunk boundaries prevent lost or
 repeated bytes, including split UTF-8/control sequences. No new dependencies.
-
 
 R43 (2026-11-23): Continue appending live output to the displayed terminal while browsing
 older history without moving the scroll position. Scrolling away retains the displayed
@@ -1146,7 +1134,6 @@ application dependencies or settings are required. Document the API and verify b
 profiles, purpose isolation, revocation/expiry/scopes, browser interactions, and
 production artifact exclusion of internal tooling.
 
-
 R114 (2026-11-25): Allow personal production API keys without expiration. Show exactly
 these expiry presets: 1h, 1d, 7d, 30d, 90d, and No expiration (the requested label for
 forever keys). Retain the 30d default. An explicit zero expires_in_hours selects no
@@ -1155,7 +1142,6 @@ with SQL NULL expiry and expose expires_at as zero metadata. Preserve existing k
 finite expiry boundaries, revocation, password/account invalidation, scopes, and
 production/development isolation. Internal development keys must still expire, and
 internal tooling continues using short-lived keys. No new dependencies or settings.
-
 
 R115 (2026-11-25): Remove the explanation above the API Keys table and make its table
 header uniform with the established pages, including the count, refresh/search controls,
@@ -1166,12 +1152,10 @@ avoid redundant explanatory copy, and introduce variations only when the task ne
 The Vite development proxy matches `/api/` requests so `/api-keys` remains a frontend
 page route on direct entry.
 
-
 R116 (2026-11-25): Match API key revocation to the other pages' destructive row
 actions: use the shared icon button's danger styling, the standard right-aligned action
 container, the existing 17px trash icon, and a concise Revoke tooltip. Preserve the
 accessible key-specific label and existing revocation confirmation/password flow.
-
 
 R117 (2026-11-25): Review and align the entire API Keys page and its creation,
 one-time display, and revocation dialogs with existing UI patterns. Include the
@@ -1180,7 +1164,6 @@ functionality, password confirmation, owner-only management, explicit scopes and
 expiry choices, one-time token handling, unsaved-change guards, stale-response
 protection, transactional authorization, and production/development separation.
 
-
 R118 (2026-11-25): Apply a focused consistency and simplification pass to the remaining
 pages, dialogs, and their backend paths. Keep the review brief in light of the recent
 deep reviews. Fix clear UI inconsistencies and small readability/lifecycle issues;
@@ -1188,13 +1171,11 @@ preserve security, functionality, existing data/configuration/dependencies, and
 production exclusion of all internal development tooling. Use focused verification
 for changed paths rather than repeating the full database/distribution matrices.
 
-
 R119 (2026-11-25): Do not clean caches on every run or at the end of every task.
 Preserve build and dependency caches for reuse; clean them only occasionally when
 needed (stale/corrupt/excessively large caches) or explicitly requested. Continue
 removing temporary verification files and test records after use. This supersedes
 any interpretation of R67 as routine per-task cache clearing.
-
 
 R120 (2026-11-25): Add notifications, starting with reusable webhook targets inspired
 by Proxmox. Configure URL, POST/PUT/GET method, headers, body format/template, enabled
@@ -1228,7 +1209,6 @@ Expose target CRUD through browser routes, production/development APIs, and inte
 MCP with separate notifications:read/write scopes. Internal WebMCP supports metadata
 reads. Preserve production exclusion of all internal integrations and key issuance.
 
-
 R121 (2026-11-25): Make Notifications' Add target action a dropdown with Webhook
 as the currently available option. Leave room for future notification types. Keep
 the creation form specific to its selected type and show target type in the list.
@@ -1236,7 +1216,6 @@ Persist an immutable type discriminator, defaulting existing targets and omitted
 API creation types to webhook. Reject unsupported types rather than treating them
 as webhooks. Keep existing webhook configuration, encryption, job defaults, and
 delivery behavior. No new dependencies or environment settings are needed.
-
 
 R122 (2026-11-25): Remove the Webhook connection heading and its encryption helper.
 Make webhook URL and headers readable, editable, and unencrypted. This supersedes
@@ -1262,7 +1241,6 @@ redirect/TLS protections, sanitized logging, and production isolation. Reuse the
 named-secret editor for job and webhook forms without changing job behavior.
 No new dependencies or environment settings are introduced.
 
-
 R123 (2026-11-25): Make notification template names and secret names fully
 case-insensitive: built-ins, $output:N, body/URL/header secret lookup, reserved-name
 checks, duplicate checks, and preservation/replacement on edit. Preserve literal
@@ -1273,7 +1251,6 @@ them explicitly without choosing or dropping values automatically. This supersed
 R122's case-sensitive notification names. SSH job environment variable rules remain
 unchanged. No new dependencies, schema changes, or environment settings are needed.
 
-
 R124 (2026-11-25): Clean up and simplify frontend and backend code where useful
 without sacrificing security or functionality. Consolidate duplicated webhook
 rendering and endpoint validation, clarify transactional secret preservation,
@@ -1283,7 +1260,6 @@ startup conversion, delivery protections, and form lifecycle/dirty-state behavio
 No new dependencies, schema changes, environment settings, or user-visible
 configuration changes are needed.
 
-
 R125 (2026-11-25): Review notification frontend/backend behavior and security and
 fix discovered issues. Validate JSON body templates before expansion so variables
 cannot alter JSON structure or complete escape sequences. Enforce the rendered
@@ -1291,7 +1267,6 @@ body limit over substitutions and literal text, including trailing text. Reject
 unsafe/oversized delivery before making an outbound request. Reject explicit URL
 ports outside 1-65535 rather than saving unusable destinations. Preserve existing
 notification security and behavior; use regression tests and live interface checks.
-
 
 R126 (2026-11-25): Squash migrations to one file per application table for SQLite,
 PostgreSQL, and MariaDB/MySQL, with final columns, defaults, constraints, and indexes
@@ -1303,13 +1278,11 @@ binary; corrupt, pending, unknown, and incomplete histories remain rejected. Kee
 driver-specific locking, transactional/pending-DDL safety, and CGO-free builds.
 No dependencies or environment settings are added.
 
-
 R127 (2026-11-25): As a standing rule, keep README additions extremely short,
 limited to actual user-facing features. Do not describe migration organization as
 a feature and do not add or relocate lengthy explanations to README.md or DEV.md.
 This supersedes standing README update rules when they would require lengthy
 explanations. No README/DEV entry is needed for this migration squash.
-
 
 R128 (2026-11-25): Remove old migration compatibility rather than preserving
 pre-squash development databases. Delete baseline-adoption code and fixtures,
@@ -1318,7 +1291,6 @@ Retain one file per table, normal checksum/sequence validation, pending-DDL safe
 and current notification behavior/security. Reset the local development database
 when needed; keep .env byte-for-byte unchanged. This supersedes R126's baseline
 adoption and R122/R124's legacy conversion requirements. No README/DEV additions.
-
 
 R129 (2026-11-25): Remove compatibility arising from earlier development versions
 project-wide, while retaining compatibility serving current functional purposes
@@ -1329,7 +1301,6 @@ and implicit notification-type backfilling for old clients. Notification writes
 now require an explicit supported type. Retain normal optional update semantics.
 Keep .env unchanged and reset the local development database for the clean schema.
 
-
 R130 (2026-11-25): Review compatibility-removal changes and fix regressions without
 restoring development-version adapters. Include notification secrets in missing
 vault-verification checks so startup cannot silently initialize a new verifier
@@ -1339,13 +1310,11 @@ from signing out a newly authenticated account. Retain current authorization,
 registration cleanup, settings, and strict migration checks. Preserve .env and
 local records; use isolated fixtures for corruption/race regression tests.
 
-
 R131 (2026-11-25): Make a quick (at most 2-3 minutes) cleanup pass over recent
 frontend/backend changes, preserving security and functionality. Use the WebMCP
 registration abort signal as its single lifecycle state, simplify iteration over
 pending migrations, and keep vault-secret checks readable. Use focused checks;
 no configuration, schema, dependency, or user-data changes.
-
 
 R132 (2026-11-25): Compress the whole execution log for each host when its job
 finishes there, replacing the uncompressed data. Decompress on demand in chunks
@@ -1359,7 +1328,6 @@ compression during startup/hourly maintenance, including recovered executions,
 without changing execution outcomes. Preserve retention and authorization. Use the
 standard library, with no new dependencies or environment settings.
 
-
 R133 (2026-11-25): Review compression and decompression for correctness, security,
 and simplification without removing functionality. Bound both database query branches
 before merging output, limit archive prefetch and compressed input size, reject trailing
@@ -1372,7 +1340,6 @@ and incompressible output, freed-page reuse, and compaction only in isolated fix
 Report occupied space separately from allocated file size: compression releases reusable
 pages but does not automatically shrink SQLite files. Do not vacuum or reset the local
 development database. No new dependencies, schema changes, or settings.
-
 
 R134 (2026-11-25): Automatically return freed SQLite disk space in the background
 without pausing running jobs. Use incremental auto-vacuum, small bounded steps, a
@@ -1391,14 +1358,12 @@ restriction on vacuuming the existing development database. Preserve records,
 secrets, output cursors, private permissions, .env, other database backends, and
 the unchanged UI. No dependencies, environment settings, or schema migrations.
 
-
 R135 (2026-11-25): Keep the SQLite reclamation review under three minutes. Pin
 the startup mode change and VACUUM to one fail-fast maintenance connection; prepare
 reclamation before run recovery so a failed conversion cannot change run status.
 Close maintenance resources if recovery fails and recheck foreground activity before
 WAL truncation. Preserve bounded steps, durability, data, settings, and dependencies;
 use focused lint, conversion/locking, race, and integration checks.
-
 
 R136 (2026-11-25): Run full checks and verify failed SQLite startup conversion
 leaves all existing table contents, runs, host statuses, sessions, output cursors,
@@ -1408,7 +1373,6 @@ reclamation while another host persists logs. Include PostgreSQL and MariaDB
 startup/logging/output checks; SQLite maintenance remains inactive on them. Keep
 this verification under five minutes and preserve local application data/settings.
 
-
 R137 (2026-11-25): Verify actual PostgreSQL and MariaDB database disk allocation
 before compression, after compression, and after reclaiming deleted-row space,
 within five minutes. Use disposable disk-backed databases and both build profiles.
@@ -1417,7 +1381,6 @@ TOAST/index storage and MariaDB file-per-table allocation. Check ordinary vacuum
 reuse-only vacuum, full rebuild, and InnoDB purge/OPTIMIZE behavior in fixtures.
 Verify byte-exact output after cleanup. Keep potentially blocking rebuilds out of
 production and preserve user databases, configuration, and dependencies.
-
 
 R138 (2026-11-25): Automatically reclaim PostgreSQL/MariaDB log-file space in
 the background, within a five-minute implementation/check window. To protect
@@ -1432,7 +1395,6 @@ settings cannot leak into execution queries. Preserve data, cursors, SQLite/MySQ
 behavior, credentials, and configuration. Test actual disk reclamation after idle
 and deferral during active runs on disposable databases in both profiles.
 
-
 R139 (2026-11-25): Review server reclamation under three minutes, including locks
 and admission. Cancel maintenance before waiting for the admission mutex at shutdown;
 limit maintenance pool acquisition and apply fail-fast session settings before table
@@ -1442,7 +1404,6 @@ as a conservative floor and retaining higher observed durations. Keep eligibilit
 checks under the manual/scheduled admission lock and fail closed on schedule errors.
 Manual future starts cannot be predicted and retain bounded serialization. Avoid
 server maintenance/schedule scans on SQLite/MySQL. Use targeted lint/race tests.
-
 
 R140 (2026-11-25): Run full project checks and the complete PostgreSQL/MariaDB
 internal-test matrix in both build profiles, under five minutes. Verify the exact
@@ -1610,7 +1571,6 @@ frontend views and consolidate transactional string-list reads. Preserve selecti
 semantics, validation, authorization, encryption, ordering, snapshots, and scheduling.
 No new dependencies, configuration settings, or schema changes.
 
-
 R163 (2026-11-25): All six resource-page tables use infinite scrolling, with an
 initial batch sized to the available viewport plus a scrolling buffer. Fetch more
 before reaching the bottom, serialize fast-scroll requests, cancel superseded
@@ -1621,7 +1581,6 @@ show a retryable error on unavailable/timed-out requests without discarding load
 rows. Verify 500 of each resource, rapid scrolling, viewport changes, failures, and
 cleanup through authenticated development interfaces. No new dependencies/settings.
 
-
 R164 (2026-11-25): Keep table loading indicators out of view during normal scrolling
 against a responsive server. Increase the initial buffer to one viewport and begin
 opportunistic prefetch on the first downward scroll movement, maintaining at least
@@ -1629,7 +1588,6 @@ three viewports ahead rather than waiting near the last loaded row. Retain the
 furthest scroll target during pending requests so fast scrolling refills the buffer
 without duplicate requests. Keep visible loading/error feedback when the server is
 slow or unavailable, cancellation, filtering, and bounded page sizes.
-
 
 R165 (2026-11-25): Simplify the recent frontend/backend pagination and prefetch
 implementation while preserving behavior and security. Use cancellation as the
@@ -1759,7 +1717,6 @@ theme tokens, and retain automatic light/dark mode. Use native labeled radios an
 checkmarks for accessible selection. Persist a validated accent_color on the user
 record, editing the existing users migrations and reconciling the local database
 in place. The user explicitly requested no backups for this change.
-
 
 R179 (2026-11-29): Implement the plugin foundation discussed in the plugin-design
 chat, using backend WASM and a versioned SDK/extension contract. Support both
@@ -2313,7 +2270,6 @@ VM/CT still deletes its owned Piped host ID after local edits, while skipped or
 filtered guests stay present and preserve those edits. Manual hosts are never
 adopted or deleted. Normal job-reference protections continue to apply.
 
-
 ## 2026-12-05: Cascading host deletion and empty jobs
 
 The user replaced the earlier protection against deleting assigned hosts. Manual
@@ -2322,7 +2278,6 @@ transaction, advance affected job versions and pause schedules with no effective
 targets after tags and exclusions. Keep job definitions editable and preserve run
 history. Show a Hosts warning triangle and disable Run and schedule activation
 until targets exist; schedules do not automatically resume when hosts return.
-
 
 ## 2026-12-05: Patch matcher-cache poisoning in development tooling
 
@@ -2543,7 +2498,6 @@ into an empty server database selected through a hidden new-DSN prompt. Archived
 DSNs must never reconnect to the source installation. Authentication completes in private staging before atomic
 installation publication; existing installations are never overwritten.
 
-
 ## 2026-12-07 - Bounded disk and verification work
 
 Coalesce already-masked terminal output before durable multi-row writes. A short
@@ -2558,7 +2512,6 @@ bounded CPU and runtime memory targets after a verification OOM. These are runti
 memory targets, not hard operating-system limits; explicit operator overrides
 remain available. Database containers retain their existing hard resource limits.
 
-
 ## 2026-12-07 - Configuration-owned HTTPS trust
 
 Keep the approved archive as the ceiling on certificate exceptions. New connection
@@ -2571,7 +2524,6 @@ travel with encrypted installation recovery.
 
 See [Go TLS configuration](https://pkg.go.dev/crypto/tls#Config) for the certificate
 and hostname checks affected by the explicit exception.
-
 
 ## 2026-12-07 - Restore control files and commit identity
 
@@ -2628,7 +2580,6 @@ non-boolean values before the save, test and preview handlers in
 stored policies. Regression tests cover every handler and persisted malformed
 policies; a controlled mutation verifies that accepting null makes the tests fail.
 
-
 ## 2026-12-08 - Environment precedence and recovery identity
 
 The user requested environment-first runtime configuration in both binary and
@@ -2648,7 +2599,6 @@ without silently changing the operator's process environment. Test launchers
 remove runtime settings to prevent ambient production DSNs from redirecting
 fixtures, while retaining test database and coverage controls.
 
-
 ## 2026-12-08 - Compose deployment examples
 
 Use the shared `compose.yaml` for Docker service examples in the README, source
@@ -2663,7 +2613,6 @@ companion example explicitly limited to existing unmanaged containers. One-off
 recovery commands retain direct Docker invocation when they need a temporary
 archive mount and a separate destination. This changes documentation and the
 shared deployment example, without changing application behavior.
-
 
 ## 2026-12-08 - UI updates for Compose
 
@@ -2692,7 +2641,6 @@ Do not forge Compose's config hash or execute operator manifests from UI input.
 
 Docker documents the default override merge in its
 [Compose file merge guide](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/).
-
 
 ## 2026-12-08 - Coordinated companion self updates
 
@@ -2734,3 +2682,252 @@ Do not reopen update admission until Docker confirms removal of the completed
 worker. Otherwise a transient deletion failure could leave the old worker
 restarting while a subsequent update overwrites its completion receipt. Preserve
 its result and block a new operation until cleanup succeeds.
+
+## 2026-12-09 - Production readiness hardening
+
+Schema work acquires execution ownership before changing a database. Unchanged
+schemas remain readable to CLI operations while the server owns executions, and
+migration history still validates every embedded checksum. This adds ownership
+queries at startup in exchange for excluding live-server DDL.
+
+Bound expanded terminal history to a 1 MiB reading window and 4096 chunks, with
+at most eight loaded host windows. Evicted windows retain only their cursor and
+viewport bookmark and reload from authorized server history. Earlier and newer
+pages keep the reading anchor; the complete durable transcript remains on the
+server. Backward HTTP cursors use the same bounded storage contract as terminal
+stream replay. This trades extra bounded reads when switching older windows for
+predictable browser memory.
+
+Refresh the native supervisor through an OS exec only after old workers and the
+server have joined. Keep durable candidate/rollback intent and the previous
+executable until a second server startup under the new supervisor passes readiness.
+Rollback intent is published before restoration and survives repeated interruption.
+This adds a short second restart while ensuring later updates use the new updater
+logic. Already running beta7 supervisors need one manual restart after installation;
+new code cannot replace code that an older supervisor has already loaded.
+
+Give the Compose application a one-minute stop grace period, exceeding the updater's
+45-second application shutdown budget. Preserve the companion's two-minute grace.
+
+Model frontend transport contracts by method and path, with separate read and write
+responses and explicit request bodies. Check public Go routes and DTO fields against
+the declarations and use positive, negative and controlled-mutation compiler tests.
+Keep runtime validation at the backend boundary. This uses the approved TypeScript
+toolchain and avoids an additional schema or runtime validation library.
+
+Reuse an exact-commit verification workflow for pull requests, main and release tags.
+Run full defensive checks before giving a release job publication permissions, then
+verify that its checkout matches the successful job output. Retain bounded reports
+and use immutable action commits. This increases CI time and provides one consistent
+release gate. No release is published as part of this implementation work.
+
+Use logical snapshot format 2 with one named-column header per table. Retain the
+published beta7 positional catalog unchanged when reading format 1, so added fields
+do not change the meaning of existing values. Only canonical host-defined table
+and column identifiers reach SQL, and all values remain parameters. Reject mixed
+encodings, duplicate headers and unknown or duplicate columns before committing.
+Single table headers avoid repeating schema metadata in large output histories.
+
+Keep a genuine encrypted beta7 installation fixture and logical snapshot generated
+from commit `952513f4bd81d0184ba294e830a24dc45ecf25e9`, with reviewed digests and
+synthetic accounts, credentials, secrets, history, personal/development keys and
+plugin files. Restore it across all database families and re-export through the
+current reader. Freeze the published migration checksums while allowing subsequent
+versioned DDL to alter tables. Test a real added column and table against both
+snapshot encodings. Future migrations that transform data require an explicit
+restore adapter and a historical regression; named columns supply additive defaults,
+not arbitrary data transformations.
+
+## 2026-12-09 - Authenticated release identities
+
+Use the explicitly approved sigstore-go v1.4.1 verifier rather than implementing
+signature verification locally. One canonical signed manifest binds binary and
+plugin hashes, the schema, dependency inventory, commit and immutable image index.
+Keep checksum verification as an independent agreement check. Refresh public-good
+trust through authenticated TUF metadata with bounded direct HTTPS requests and
+in-memory caches; an unavailable verifier prevents downtime. Plugin TLS exceptions
+never affect this trust boundary. Exact workflow, tag, commit, public repository and
+immutable owner IDs prevent accepting a valid signature from an unrelated workflow.
+Require SCT, log inclusion and observed signing-time evidence.
+
+The release job alone receives the OIDC and attestation permissions required by
+[GitHub artifact attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations).
+The action is pinned to an immutable commit. Metadata generation inspects both
+CGO-free binaries' actual module graphs and the locked npm graph; SPDX explicitly
+labels its coverage and unknown licenses. No private key is stored in this repository.
+Tests sign real synthetic certificates, SCTs, DSSE statements and Rekor proofs,
+and refresh genuinely signed test TUF repositories. Test roots are injected only
+into copied local fixture builds; there is no runtime verification bypass.
+See the [Sigstore verifier](https://github.com/sigstore/sigstore-go/blob/main/docs/verification.md)
+and [Fulcio identity claims](https://github.com/sigstore/fulcio/blob/main/docs/oid-info.md).
+
+## 2026-12-09 - Bounded storage pressure and deployment resources
+
+Coalesce small output commits for at most 50 ms without weakening FULL durability;
+acknowledge only the committed result and never replay uncertain packets. This
+trades a small prompt delay for fewer durable writes. Measured 100 concurrent small
+packets used one commit rather than 100. Bounded retention passes and demand-driven
+output timers avoid large cascades and idle polling. Append immutable migrations
+for the retention index; schema changes remain manual upgrades with backup.
+
+Use a cached five-second local capacity probe, expiring after fifteen seconds,
+and a configurable 256 MiB reserve with explicit zero-disable. Keep HTTP readiness
+and output acknowledgements free of filesystem probes. Destination checks protect
+plugin writes and offline recovery independently, so recovery can export to a
+healthy external volume. This cannot reserve storage against other writers or
+inspect a remote database server's disk. An actual 16 MiB tmpfs exhaustion test
+preserved acknowledged output and durable failure history after reopening.
+
+Derive editable deployment maxima from the supported-workload soak, leaving room
+for bounded password work and WASI guests. Disable extra swap to avoid hidden disk
+pressure. Keep Docker ownership cleanup conservative: track new verified immutable
+IDs, preserve actual current/previous and all pre-existing/shared references, and
+use non-forcing digest deletion with parent pruning disabled. Never turn ambiguous
+ownership into permission to delete an operator image.
+
+Push release images by digest before signing, then publish user-facing image tags
+only after signed release assets exist. This avoids exposing a floating image tag
+whose provenance has not been published. Docker documents
+[push-by-digest](https://docs.docker.com/build/exporters/image-registry/) and
+[index copying](https://docs.docker.com/reference/cli/docker/buildx/imagetools/create/).
+
+The Sigstore dependency introduced dynamic reflection that retained exported
+internal methods in production despite unreachable development callers. Keep CLI
+key issuance/revocation, fixture cleanup and development-token resolution as
+explicit package functions, outside reflected service/repository method sets.
+Production linking omits them; development callers and existing authorization
+checks remain intact. Preserve the binary/marker exclusion checks and add both
+old method names and new function names to their denylist. Regression tests reject
+reintroducing those reflected methods. This is a dependency integration correction,
+not an exception to artifact isolation.
+
+## 2026-12-09 - Migration and update interruption corrections
+
+The release 1 review reproduced migration DDL continuing after its separate
+execution-lock SQL session died. Pending server migrations now acquire both locks
+on the DDL session and discard that physical connection after completion. Losing
+it cannot leave a different connection executing DDL. Unchanged schemas still
+permit ordinary CLI access; SQLite retains its inode lock.
+
+Rebuild companion admission state from the private completion receipt after
+observing the active journal. Verify the exact worker nonce/image and keep new
+updates blocked through companion restart until Docker confirms removal. Preserve
+manual upgrades by ignoring an older completed receipt only after its worker is
+confirmed absent. Extend the real consecutive UI-update sequence with a companion
+restart while worker deletion is delayed; do not reconcile Compose between updates.
+
+Ordinary native rollback now persists the restored directory before deleting its
+pending marker. Separate sync barriers retain intent on restoration failure and
+make a later journal-removal failure safe to retry. The retained executable remains.
+
+A final capacity refusal now calls an explicit preparation abort with an independent
+bounded context. Native cleanup checks the recorded file identities and metadata;
+Docker cleanup verifies the pending journal, untouched live app and Compose pins.
+It does not stop the application or overwrite changed operator state. Failed cleanup
+retains recovery authority and reports recovery instructions. Successful cleanup
+removes the failed official-plugin candidate and allows an ordinary healthy retry.
+
+The wider stable-readiness review also reproduced a candidate supervisor surviving
+ordinary startup rollback. A later UI update that skipped that candidate could
+then fail its supervisor identity check. Startup now records supervisor rollback
+intent before restoring the executable and reloads the retained supervisor before
+admission. Reuse the existing handoff recovery path so a second interruption keeps
+the same authority. The real native sequence starts in this interrupted state,
+skips its candidate, completes two updates, and verifies failed-start rollback.
+
+## 2026-12-10: Verified single-command binary installation
+
+The user requested a root-level install script, with the script first in the docs
+and manual installation retained. Use portable POSIX shell and the existing
+SHA-256 release files, downloaded over verified HTTPS. Keep the default release
+pin aligned with current installation links. The installer never runs a downloaded
+binary or overwrites an existing executable. Verify again after copying into the
+destination filesystem, then publish by a no-clobber hard link. Existing configuration
+and data remain untouched; a newly created data directory is private and belongs
+to the invoking account. Limit privileged work to protected installation paths.
+
+Account creation and startup remain a separate interactive command, so a piped
+installer never consumes password input or starts a server as a side effect. No
+automatic package or system-service changes are needed. Test GNU and BusyBox tools
+on major Linux distribution families, plus corruption, races, unsafe paths, and
+privilege failures in isolated fixtures.
+
+## 2026-12-11: Apply Go HTTP and JSON security patches
+
+The installer verification scan reported GO-2026-7052, GO-2026-7051,
+GO-2026-7049, GO-2026-7039, GO-2026-7038, and GO-2026-7037 in the
+existing Go toolchain and HTTP dependency. Their affected paths include the
+application's HTTP clients, server handling, and JSON decoding. The advisories
+cover excessive resource use and incorrect HTTPS proxy connection pooling.
+
+Require Go 1.27.5 in the module, development setup, and container build; update
+the setup archive checksums from the official download manifest. Update the
+existing x/net dependency to 0.64.0 and its required x/crypto dependency to
+0.60.0. No new libraries are added. Keep the vulnerability gate unchanged and
+verify both build profiles with the patched toolchain. Setup regressions must
+replace Go 1.27.4 and select the correct verified archive on both architectures.
+
+[Go 1.27.5 security fixes](https://go.dev/doc/devel/release#go1.27.5) and
+[official download checksums](https://go.dev/dl/?mode=json) identify the patched
+release and archive digests.
+
+## 2026-12-12: Portable custom views and production verification
+
+Require all user-facing features to work in stock Chrome and Firefox without
+experimental flags or security overrides. The previous custom-view boundary
+depended on experimental embedded connection allowlists. Replace that dependency
+with package code in opaque-origin, network-restricted workers and a trusted
+renderer that validates remote DOM updates. Keep the existing declared-action
+bridge and its authentication, challenge, port, message and lifecycle protections.
+Package code must never run in the real renderer or application DOM. Keep eval
+and remote imports blocked, and test actual worker egress, native events, Vue
+render functions, navigation attempts, forged packets and private state isolation
+in both default browsers.
+
+The user explicitly approved pinned `@remote-dom/core` and
+`@remote-dom/polyfill` runtime dependencies. Their virtual DOM replaces reliance
+on a full browser document; document that contract and keep all existing product
+capabilities, native controls, SDK actions, themes and unsaved-change guards.
+
+Split independent verification suites into bounded matrix jobs with an aggregate
+gate that requires every job to succeed for the exact release commit. No retries,
+skipped gates or reduced coverage thresholds can turn a failure into release
+approval. A historical beta7 live-updater rehearsal is not required; current
+update, migration, recovery, rollback and consecutive companion-update guarantees
+remain required.
+
+Run normal and race tests for each build profile in separate CI jobs. The pure-Go
+SQLite suite is expensive under the race detector; separating profiles reduces
+the critical path without changing its assertions, concurrency or deadlines.
+Local `make check` remains complete. A recipe-equivalence regression verifies that
+the decomposed jobs contain every local check exactly once.
+
+Pin Docker build images and the Dockerfile frontend by digest. Keep CA/timezone
+packages deliberately refreshable and include their actual versions in signed
+release inventories. Improve manual installation, complete installation moves,
+explicit plugin reapproval, bounded browser requests and safe diagnostics without
+publishing a release.
+
+## 2026-12-12 - Separate maintenance documentation
+
+Move website backup, restore, upgrade and troubleshooting guidance to one dedicated
+page, keeping installation focused on setup. Preserve the existing procedures and
+security guarantees, update both documentation sidebars and the sitemap, and keep
+short links at the old installation anchors for existing bookmarks.
+
+## 2026-12-12 - Default output retention
+
+The user changed the default completed-run history and output retention from seven
+to 30 days. Apply it to omitted or empty settings and newly generated private
+configuration. Preserve explicit environment and file values, including existing
+seven-day settings. The supported 1-36500 day range, environment precedence,
+compression, bounded cleanup and durability guarantees remain unchanged.
+
+## 2026-12-12 - Stable v1.0.0 release
+
+The user approved publishing v1.0.0 with commit message `production readiness`.
+Update current binary downloads and installer defaults to v1.0.0 and use the stable
+`:latest` image channel in deployment examples. Keep historical beta recovery
+fixtures and explicit historical installer-container pins unchanged. Publication
+retains the complete exact-commit verification gate, signed release provenance,
+checksums, CGO-free artifacts and matching Pages deployment.

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -105,6 +106,9 @@ func OfficialPluginUpdates(directory, version string) (map[string][]byte, error)
 }
 
 func prepareOfficialPlugins(ctx context.Context, client *http.Client, directory, current, candidate string) error {
+	if _, err := readOfficialPlugins(directory, candidate); err != nil {
+		return err
+	}
 	previous, err := readOfficialPlugins(directory, current)
 	if err != nil {
 		return err
@@ -155,6 +159,30 @@ func downloadOfficialPlugins(ctx context.Context, client *http.Client, version s
 		return nil, err
 	}
 	return inspectOfficialBundle(data)
+}
+
+// A failed candidate is never a rollback source. Remove only its validated,
+// fixed private snapshot; leave current, historical and malformed files alone.
+func discardOfficialCandidate(directory, current, candidate string) error {
+	installed, currentErr := parseVersion(current)
+	offered, candidateErr := parseVersion(candidate)
+	if currentErr != nil || candidateErr != nil || !newer(offered, installed) {
+		return nil
+	}
+	snapshot, err := readOfficialPlugins(directory, candidate)
+	if err != nil {
+		return err
+	}
+	if snapshot.Packages == nil {
+		return nil
+	}
+	return os.Remove(filepath.Join(directory, officialSnapshotName(candidate)))
+}
+
+func cleanOfficialCandidate(directory, current, candidate string) {
+	if err := discardOfficialCandidate(directory, current, candidate); err != nil {
+		slog.Warn("failed candidate plugin snapshot cleanup deferred", "error", err)
+	}
 }
 
 func pruneOfficialPlugins(directory, previous, current string) error {

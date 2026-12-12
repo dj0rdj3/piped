@@ -43,7 +43,7 @@ func archiveMetadata(t *testing.T, metadata Metadata) string {
 func containerFixture(t *testing.T, id, name, nonce string, running bool) containerInfo {
 	t.Helper()
 	var info containerInfo
-	data := `{"Id":"` + id + `","Name":"/` + name + `","Image":"sha256:old","Config":{"Image":"ghcr.io/dj0rdj3/piped:beta","Env":["PIPED_CONTAINER=1"],"Labels":{"deployment":"kept","io.piped.update":"` + nonce + `"},"WorkingDir":"/var/lib/piped","User":"10001:10001"},"HostConfig":{"AutoRemove":false,"LogConfig":{"Type":"local","Config":{"max-size":"10m","max-file":"3"}},"Binds":["/private/piped:/var/lib/piped"],"PortBindings":{"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"}]},"RestartPolicy":{"Name":"unless-stopped"},"CapDrop":["ALL"],"SecurityOpt":["no-new-privileges=true"]},"NetworkSettings":{"Networks":{"private":{"NetworkID":"engine-generated","EndpointID":"must-not-be-reused","IPAddress":"172.20.0.2","IPAMConfig":{"IPv4Address":"172.20.0.2"},"Aliases":["piped","jobs"],"DriverOpts":{"opt":"kept"}}}},"State":{"Running":true,"Health":{"Status":"healthy"}}}`
+	data := `{"Id":"` + id + `","Name":"/` + name + `","Image":"sha256:` + strings.Repeat("a", 64) + `","Config":{"Image":"ghcr.io/dj0rdj3/piped:beta","Env":["PIPED_CONTAINER=1"],"Labels":{"deployment":"kept","io.piped.update":"` + nonce + `"},"WorkingDir":"/var/lib/piped","User":"10001:10001"},"HostConfig":{"AutoRemove":false,"LogConfig":{"Type":"local","Config":{"max-size":"10m","max-file":"3"}},"Binds":["/private/piped:/var/lib/piped"],"PortBindings":{"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"}]},"RestartPolicy":{"Name":"unless-stopped"},"CapDrop":["ALL"],"SecurityOpt":["no-new-privileges=true"]},"NetworkSettings":{"Networks":{"private":{"NetworkID":"engine-generated","EndpointID":"must-not-be-reused","IPAddress":"172.20.0.2","IPAMConfig":{"IPv4Address":"172.20.0.2"},"Aliases":["piped","jobs"],"DriverOpts":{"opt":"kept"}}}},"State":{"Running":true,"Health":{"Status":"healthy"}}}`
 	if err := json.Unmarshal([]byte(data), &info); err != nil {
 		t.Fatal(err)
 	}
@@ -53,9 +53,41 @@ func containerFixture(t *testing.T, id, name, nonce string, running bool) contai
 
 func dockerFixture(t *testing.T, handle func(*http.Request) (int, string)) *dockerDeployment {
 	t.Helper()
+	preflightContainer := ""
+	preflightExecution := "c32e9a62a4d306f17d0a8fc0389165ec901e89a209cd98a018cb7d33cc2e2b8a"
 	return &dockerDeployment{name: "piped", pending: filepath.Join(t.TempDir(), "pending.json"), apiVersion: "/v1.57", client: &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host != "docker" || r.URL.Scheme != "http" {
 			t.Errorf("unexpected Docker origin: %s", r.URL)
+		}
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/images/json") {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(encodeFixture(t, []map[string]string{{"Id": composeOldImage}, {"Id": imageID}}))), Header: make(http.Header), Request: r}, nil
+		}
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/exec") && r.Body != nil {
+			data, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Body = io.NopCloser(bytes.NewReader(data))
+			var command struct {
+				Cmd                          []string
+				Privileged, Tty, AttachStdin bool
+			}
+			if err := json.Unmarshal(data, &command); err != nil {
+				t.Fatal(err)
+			}
+			if reflect.DeepEqual(command.Cmd, []string{"/usr/local/bin/piped", "update-checkpoint", "--action", "preflight"}) {
+				if command.Privileged || command.Tty || command.AttachStdin {
+					t.Fatal("preflight requested elevated or interactive execution")
+				}
+				preflightContainer = strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1.57/containers/"), "/exec")
+				return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader(`{"Id":"` + preflightExecution + `"}`)), Header: make(http.Header), Request: r}, nil
+			}
+		}
+		if preflightContainer != "" && r.Method == http.MethodPost && r.URL.Path == "/v1.57/exec/"+preflightExecution+"/start" {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("")), Header: make(http.Header), Request: r}, nil
+		}
+		if preflightContainer != "" && r.Method == http.MethodGet && r.URL.Path == "/v1.57/exec/"+preflightExecution+"/json" {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"ContainerID":"` + preflightContainer + `","Running":false,"ExitCode":0}`)), Header: make(http.Header), Request: r}, nil
 		}
 		status, body := handle(r)
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header), Request: r}, nil
@@ -92,12 +124,12 @@ func TestDockerUpdatePreservesDeploymentAndVerifiesBeforeStopping(t *testing.T) 
 		case "GET /containers/piped/json":
 			return 200, encodeFixture(t, old)
 		case "POST /images/create":
-			if r.URL.Query().Get("fromImage") != "ghcr.io/dj0rdj3/piped:v1.0.1" {
+			if r.URL.Query().Get("fromImage") != composeNewDigest {
 				t.Error("mutable or foreign image selected")
 			}
 			return 200, "{\"status\":\"Pull complete\"}\n"
-		case "GET /images/ghcr.io/dj0rdj3/piped:v1.0.1/json":
-			return 200, `{"Id":"` + imageID + `"}`
+		case "GET /images/" + composeNewDigest + "/json":
+			return 200, `{"Id":"` + imageID + `","RepoDigests":["` + composeNewDigest + `"]}`
 		case "POST /containers/create":
 			if strings.HasPrefix(r.URL.Query().Get("name"), "piped-update-check-") {
 				return 201, `{"Id":"` + candidateContainerID + `"}`
@@ -134,7 +166,7 @@ func TestDockerUpdatePreservesDeploymentAndVerifiesBeforeStopping(t *testing.T) 
 	if err != nil || metadata != current {
 		t.Fatal(metadata, err)
 	}
-	if err := d.Prepare(context.Background(), Release{Version: "v1.0.1"}, current); err != nil {
+	if err := d.Prepare(preparedFixtureContext(t, context.Background(), d, "v1.0.1"), Release{Version: "v1.0.1"}, current); err != nil {
 		t.Fatal(err)
 	}
 	for _, call := range calls {
@@ -233,7 +265,7 @@ func TestDockerPreparationFailuresNeverStopCurrentContainer(t *testing.T) {
 						return 200, `{"error":"unauthorized"}`
 					}
 					return 200, `{"status":"ready"}`
-				case "GET /images/ghcr.io/dj0rdj3/piped:v1.0.1/json":
+				case "GET /images/" + composeNewDigest + "/json":
 					if scenario == "image-inspect" {
 						return 404, "missing"
 					}
@@ -243,7 +275,7 @@ func TestDockerPreparationFailuresNeverStopCurrentContainer(t *testing.T) {
 					if scenario == "image-id" {
 						return 200, `{"Id":"untrusted"}`
 					}
-					return 200, `{"Id":"` + imageID + `"}`
+					return 200, `{"Id":"` + imageID + `","RepoDigests":["` + composeNewDigest + `"]}`
 				case "POST /containers/create":
 					if scenario == "candidate-create" {
 						return 500, "failure"
@@ -302,7 +334,7 @@ func TestDockerPreparationFailuresNeverStopCurrentContainer(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := d.Prepare(context.Background(), Release{Version: version}, current); err == nil {
+			if err := d.Prepare(preparedFixtureContext(t, context.Background(), d, version), Release{Version: version}, current); err == nil {
 				t.Fatal("unverified image accepted")
 			}
 		})

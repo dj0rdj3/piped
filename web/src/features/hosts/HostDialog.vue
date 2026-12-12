@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PropType } from 'vue';
+import type { HostInput } from '../../lib/api-contracts.d.ts';
 import type { Host } from '../../lib/contracts.d.ts';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { LoaderCircle, Server, Trash2 } from '@lucide/vue';
@@ -71,7 +72,7 @@ const {
   loading: loadingCredentials,
   error: credentialError,
 } = usePageLoad(
-  () => api('/credentials'),
+  (signal) => api('/credentials', { signal }),
   (result) => {
     credentials.value = result.credentials;
   },
@@ -86,10 +87,14 @@ async function submit() {
   busy.value = true;
   error.value = '';
   try {
-    const body: Record<string, unknown> = { version: props.target?.version || 0 };
-    const path = props.mode === 'create' ? '/hosts' : `/hosts/${props.target.id}`;
-    if (props.mode !== 'delete') {
-      Object.assign(body, {
+    if (props.mode === 'delete') {
+      await api(`/hosts/${props.target.id}`, {
+        method: 'DELETE',
+        body: { version: props.target.version },
+      });
+    } else {
+      const body: HostInput = {
+        version: props.target?.version || 0,
         name: name.value,
         address: address.value,
         port: Number(port.value),
@@ -100,7 +105,7 @@ async function submit() {
           .split(',')
           .map((tag) => tag.trim())
           .filter(Boolean),
-      });
+      };
       if (authentication.value === 'password' && (password.value || !canKeepPassword.value)) {
         body.password = password.value;
       }
@@ -109,9 +114,12 @@ async function submit() {
       } else if (runAsSudo.value && sudoPassword.value) {
         body.sudo_password = sudoPassword.value;
       }
+      if (props.mode === 'create') {
+        await api('/hosts', { method: 'POST', body });
+      } else {
+        await api(`/hosts/${props.target.id}`, { method: 'PUT', body });
+      }
     }
-    const method = { create: 'POST', edit: 'PUT', delete: 'DELETE' }[props.mode];
-    await api(path, { method, body });
     if (mounted) {
       emit('saved');
     }

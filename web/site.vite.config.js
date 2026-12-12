@@ -41,6 +41,7 @@ export default defineConfig({
         'docs/jobs/index.html',
         'docs/deployment/index.html',
         'docs/configuration/index.html',
+        'docs/maintenance/index.html',
         'docs/api/index.html',
         'docs/plugins/index.html',
         'docs/official-plugins/index.html',

@@ -67,7 +67,10 @@ func TestCompanionKernelStateHelper(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(d.options.Directory, ".piped-plugins-v0.9.0.json"), []byte("old snapshot"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		monitor := testsyscall.Notify(t, unix.SYS_UNLINKAT, 3, unix.EIO, nil)
+		// Maintenance publishes three additional recovery records before the
+		// commit record. The retained-snapshot assertion below proves this fault
+		// reaches pruning rather than an earlier temporary-file cleanup.
+		monitor := testsyscall.Notify(t, unix.SYS_UNLINKAT, 9, unix.EIO, nil)
 		err := d.commitHandoff(context.Background())
 		monitor.Stop()
 		if !monitor.Hit() || err != nil {

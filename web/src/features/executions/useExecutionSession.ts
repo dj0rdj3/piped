@@ -1,8 +1,6 @@
 import type {
   ExecutionProps,
   APIClient,
-  APIResponse,
-  RequestOptions,
   Run,
   HostKey,
   RunView,
@@ -17,6 +15,8 @@ import {
   expandOutputHistory,
   prependOutputPage,
   readTerminalOutput,
+  appendHistoryPage,
+  releaseInactiveOutput,
 } from './execution-output.ts';
 import { createExecutionStream } from './execution-stream.ts';
 import { createTerminalViewport } from './terminal-viewport.ts';
@@ -42,11 +42,21 @@ export function useExecutionSession(
   let actionRequest = 0;
   const input = ref('');
   const output = ref('');
-  const terminalComponent = ref<{ element: HTMLElement } | null>(null);
+  const terminalComponent = ref<{
+    element: HTMLElement;
+    capturePosition?(): { top: number; rows: number };
+    measureRows?(text: string): number;
+    restorePosition?(
+      previous: { top: number; rows: number },
+      fullRows: number,
+      forward: boolean,
+    ): void;
+  } | null>(null);
   const terminal = computed(() => terminalComponent.value?.element);
   const dialog = ref<HTMLDialogElement | null>(null);
   const backdrop = createBackdropDismissal(() => emit('close'));
   const hasEarlierOutput = ref(false);
+  const hasLaterOutput = ref(false);
   const followingOutput = ref(true);
   const historyPhase = ref<'idle' | 'waiting' | 'loading'>('idle');
   const historyLoading = computed(() => historyPhase.value === 'loading');
@@ -122,12 +132,6 @@ export function useExecutionSession(
     void viewport.activate(null);
     controller.abort();
   });
-  async function request<P extends string>(
-    path: P,
-    options: RequestOptions = {},
-  ): Promise<APIResponse<P>> {
-    return api(path, { signal: controller.signal, ...options });
-  }
   function selectRun() {
     run.value = runDetails.get(runID.value) || null;
     hostID.value = runHosts.get(runID.value) || run.value?.hosts[0]?.host_id || '';
@@ -151,6 +155,7 @@ export function useExecutionSession(
     }
     output.value = buffer?.history?.text ?? buffer?.text ?? '';
     hasEarlierOutput.value = buffer?.history?.hasEarlier ?? buffer?.hasEarlier ?? false;
+    hasLaterOutput.value = buffer?.history?.hasLater ?? false;
     historyPhase.value = 'idle';
     historyRequest++;
     outputLoading.value = !buffer?.loaded;
@@ -165,7 +170,11 @@ export function useExecutionSession(
     if (!buffers.has(identity)) {
       buffers.set(identity, createOutputBuffer());
     }
-    return buffers.get(identity)!;
+    const buffer = buffers.get(identity)!;
+    buffers.delete(identity);
+    buffers.set(identity, buffer);
+    releaseInactiveOutput(buffers, buffer);
+    return buffer;
   }
   function emitSelection() {
     emit('selection', { runID: runID.value, hostID: hostID.value });
@@ -174,8 +183,8 @@ export function useExecutionSession(
     catchingUp = false;
     // A known selection does not need to wait for the history-list request.
     const [listing, detail] = await Promise.all([
-      history ? request(`/jobs/${props.job.id}/runs`, { signal }) : null,
-      runID.value && !connection.current ? request(`/runs/${runID.value}`, { signal }) : null,
+      history ? api(`/jobs/${props.job.id}/runs`, { signal }) : null,
+      runID.value && !connection.current ? api(`/runs/${runID.value}`, { signal }) : null,
     ]);
     if (signal.aborted) {
       return;
@@ -192,7 +201,7 @@ export function useExecutionSession(
     if (connection.current && connection.key === `${runID.value}/${hostID.value}`) {
       return;
     }
-    const result = detail || (await request(`/runs/${runID.value}`, { signal }));
+    const result = detail || (await api(`/runs/${runID.value}`, { signal }));
     if (signal.aborted) {
       return;
     }
@@ -201,7 +210,11 @@ export function useExecutionSession(
   }
   function applyRunState(result: RunView) {
     run.value = result.run;
+    runDetails.delete(runID.value);
     runDetails.set(runID.value, result.run);
+    while (runDetails.size > 8) {
+      runDetails.delete(runDetails.keys().next().value!);
+    }
     runs.value = runs.value.map((item) =>
       item.id === result.run.id ? { ...item, ...result.run } : item,
     );
@@ -258,7 +271,7 @@ export function useExecutionSession(
     const more = await readTerminalOutput(
       buffer,
       `/runs/${runID.value}/hosts/${hostID.value}/output`,
-      request,
+      api,
       signal,
       () => displayOutput(buffer),
     );
@@ -279,6 +292,7 @@ export function useExecutionSession(
     }
     output.value = buffer.history?.text ?? buffer.text;
     hasEarlierOutput.value = buffer.history?.hasEarlier ?? buffer.hasEarlier;
+    hasLaterOutput.value = buffer.history?.hasLater ?? false;
     outputLoading.value = false;
     await viewport.rendered(buffer);
   }
@@ -322,16 +336,70 @@ export function useExecutionSession(
       }
       const previousHeight = terminal.value?.scrollHeight || 0;
       const previousTop = terminal.value?.scrollTop || 0;
-      output.value = prependOutputPage(buffer, page);
+      const anchor = terminalComponent.value?.capturePosition?.();
+      let fullRows: number | undefined;
+      output.value = prependOutputPage(buffer, page, (text) => {
+        fullRows = terminalComponent.value?.measureRows?.(text);
+      });
       hasEarlierOutput.value = buffer.history!.hasEarlier;
+      hasLaterOutput.value = buffer.history!.hasLater;
       await nextTick();
       if (mounted && currentRequest === historyRequest && terminal.value) {
-        terminal.value.scrollTop = previousTop + terminal.value.scrollHeight - previousHeight;
+        if (anchor && fullRows !== undefined) {
+          terminalComponent.value?.restorePosition?.(anchor, fullRows, false);
+        } else {
+          terminal.value.scrollTop = previousTop + terminal.value.scrollHeight - previousHeight;
+        }
       }
     } catch (caught) {
       const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
       if (mounted && currentRequest === historyRequest) {
         error.value = err.message;
+      }
+    } finally {
+      if (mounted && currentRequest === historyRequest) {
+        historyPhase.value = 'idle';
+      }
+    }
+  }
+  async function loadNewerOutput() {
+    const identity = `${runID.value}/${hostID.value}`;
+    const buffer = buffers.get(identity);
+    const history = buffer?.history;
+    const after = history?.chunks.at(-1)?.id;
+    if (historyPhase.value !== 'idle' || !history?.hasLater || !after) {
+      return;
+    }
+    const currentRequest = ++historyRequest;
+    historyPhase.value = 'loading';
+    error.value = '';
+    viewport.pause();
+    try {
+      const page = await api(`/runs/${runID.value}/hosts/${hostID.value}/output?after=${after}`);
+      if (
+        !mounted ||
+        currentRequest !== historyRequest ||
+        identity !== `${runID.value}/${hostID.value}`
+      ) {
+        return;
+      }
+      if (!page.chunks.length) {
+        throw new Error('Newer output is temporarily unavailable. Scroll down to retry.');
+      }
+      const anchor = terminalComponent.value?.capturePosition?.();
+      let fullRows: number | undefined;
+      output.value = appendHistoryPage(buffer!, page, (text) => {
+        fullRows = terminalComponent.value?.measureRows?.(text);
+      });
+      hasEarlierOutput.value = history.hasEarlier;
+      hasLaterOutput.value = history.hasLater;
+      await nextTick();
+      if (mounted && currentRequest === historyRequest && anchor && fullRows !== undefined) {
+        terminalComponent.value?.restorePosition?.(anchor, fullRows, true);
+      }
+    } catch (caught) {
+      if (mounted && currentRequest === historyRequest) {
+        reportPollError(caught);
       }
     } finally {
       if (mounted && currentRequest === historyRequest) {
@@ -352,6 +420,11 @@ export function useExecutionSession(
     }
     if (terminal.value.scrollTop <= 80) {
       void loadOlderOutput();
+    } else if (
+      terminal.value.scrollHeight - terminal.value.scrollTop - terminal.value.clientHeight <=
+      80
+    ) {
+      void loadNewerOutput();
     }
   }
   function pauseFollowing() {
@@ -374,12 +447,18 @@ export function useExecutionSession(
       return;
     }
     buffer.history = null;
+    delete buffer.bookmark;
+    hasLaterOutput.value = false;
     viewport.follow();
     output.value = buffer.text;
     hasEarlierOutput.value = buffer.hasEarlier;
     await viewport.rendered(buffer);
   }
-  async function action(path: string, body: object, targetHostID = hostID.value) {
+  async function action(
+    ...args:
+      | [path: 'cancel', body?: Record<string, never>, targetHostID?: string]
+      | [path: 'host-key', body: { fingerprint: string; accept: boolean }, targetHostID?: string]
+  ) {
     if (busy.value || !mounted) {
       return false;
     }
@@ -387,7 +466,20 @@ export function useExecutionSession(
     busy.value = true;
     error.value = '';
     try {
-      await request(`/runs/${runID.value}/hosts/${targetHostID}/${path}`, { method: 'POST', body });
+      const targetHostID = args[2] ?? hostID.value;
+      if (args[0] === 'host-key') {
+        await api(`/runs/${runID.value}/hosts/${targetHostID}/host-key`, {
+          method: 'POST',
+          body: args[1],
+          signal: controller.signal,
+        });
+      } else {
+        await api(`/runs/${runID.value}/hosts/${targetHostID}/cancel`, {
+          method: 'POST',
+          body: args[1] || {},
+          signal: controller.signal,
+        });
+      }
       return mounted && currentRequest === actionRequest;
     } catch (caught) {
       const err = caught as import('../../lib/contracts.d.ts').ErrorDetails;
@@ -418,9 +510,10 @@ export function useExecutionSession(
       if (connection.current?.connected) {
         await connection.current.sendInput(data);
       } else {
-        await request(`/runs/${runID.value}/hosts/${hostID.value}/input`, {
+        await api(`/runs/${runID.value}/hosts/${hostID.value}/input`, {
           method: 'POST',
           body: { data },
+          signal: controller.signal,
         });
       }
       if (
@@ -497,5 +590,7 @@ export function useExecutionSession(
     keys,
     historyLoading,
     hasEarlierOutput,
+    hasLaterOutput,
+    loadNewerOutput,
   };
 }

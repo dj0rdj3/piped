@@ -43,23 +43,25 @@ async function mountFrame(connectionAllowlist) {
   return { ...fixture, frame, sources, messages, listeners, frameListeners };
 }
 
-test('unsupported and inactive native isolation never load a plugin document', async () => {
+test('custom views use the trusted renderer without requiring experimental browser APIs', async () => {
   for (const value of [undefined, '', '(response-origin)']) {
     const fixture = await mountFrame(value);
     try {
-      assert.deepEqual(fixture.sources, []);
+      assert.equal(fixture.sources.length, 1);
+      assert.match(
+        fixture.sources[0],
+        /^\/api\/plugins\/fixture\/views\/main\/custom#[0-9a-f-]{36}$/,
+      );
       assert.deepEqual(fixture.messages, []);
-      assert.equal(fixture.state.blocked, true);
     } finally {
       fixture.unmount();
     }
   }
 });
 
-test('custom views load only under the exact native empty connection requirement', async (t) => {
+test('experimental connection allowlist support does not change the renderer path', async (t) => {
   const fixture = await mountFrame('()');
   t.onTestFinished(fixture.unmount);
-  assert.equal(fixture.state.blocked, false);
   assert.equal(fixture.sources.length, 1);
   assert.match(fixture.sources[0], /^\/api\/plugins\/fixture\/views\/main\/custom#[0-9a-f-]{36}$/);
 });

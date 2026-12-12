@@ -82,6 +82,20 @@ func (s *Server) runOutput(w http.ResponseWriter, r *http.Request, actor store.A
 		}
 		request.After = after
 	}
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		before, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || before < 1 {
+			return response.ExecutionFailure(execution.ErrOutputCursor)
+		}
+		request.Before = before
+	}
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		offset, err := strconv.Atoi(raw)
+		if err != nil || request.Before == 0 {
+			return response.ExecutionFailure(execution.ErrOutputCursor)
+		}
+		request.Offset = offset
+	}
 	page, err := s.executions.Output(r.Context(), actor, request)
 	if err != nil {
 		return response.ExecutionFailure(err)

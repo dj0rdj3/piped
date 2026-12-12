@@ -67,7 +67,7 @@ func publishServerRestore(ctx context.Context, stage, destination, snapshotID st
 		return ErrArchive
 	}
 	defer decodedSnapshot.Close()
-	err = db.ImportSnapshot(ctx, decodedSnapshot, intent.ID, func() error {
+	err = db.ImportSnapshot(ctx, &snapshotBudgetReader{input: decodedSnapshot, remaining: maxRecoveryBytes}, intent.ID, func() error {
 		if err := syncDirectory(stage); err != nil {
 			return err
 		}
@@ -166,7 +166,7 @@ func resume(ctx context.Context, envFile string, openDatabase func(context.Conte
 			return ErrArchive
 		}
 		defer decodedSnapshot.Close()
-		if err := db.ImportSnapshot(ctx, decodedSnapshot, intent.ID, nil); err != nil {
+		if err := db.ImportSnapshot(ctx, &snapshotBudgetReader{input: decodedSnapshot, remaining: maxRecoveryBytes}, intent.ID, nil); err != nil {
 			return err
 		}
 	}

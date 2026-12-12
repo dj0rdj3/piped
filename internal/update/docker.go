@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -43,6 +44,8 @@ type containerInfo struct {
 	} `json:"NetworkSettings"`
 	State struct {
 		Running   bool   `json:"Running"`
+		Status    string `json:"Status"`
+		ExitCode  int    `json:"ExitCode"`
 		StartedAt string `json:"StartedAt"`
 		Health    struct {
 			Status string `json:"Status"`
@@ -59,6 +62,8 @@ type containerMount struct {
 	Type        string `json:"Type"`
 	Source      string `json:"Source"`
 	Destination string `json:"Destination"`
+	Name        string `json:"Name"`
+	RW          bool   `json:"RW"`
 }
 
 type DockerOptions struct {
@@ -72,14 +77,16 @@ type DockerOptions struct {
 }
 
 type dockerJournal struct {
-	Old       string                                `json:"old"`
-	Nonce     string                                `json:"nonce"`
-	Networks  map[string]map[string]json.RawMessage `json:"networks"`
-	Companion *companionChange                      `json:"companion,omitempty"`
-	Compose   *composeChange                        `json:"compose,omitempty"`
+	Old        string                                `json:"old"`
+	Nonce      string                                `json:"nonce"`
+	Networks   map[string]map[string]json.RawMessage `json:"networks"`
+	Companion  *companionChange                      `json:"companion,omitempty"`
+	Compose    *composeChange                        `json:"compose,omitempty"`
+	Checkpoint *containerCheckpoint                  `json:"checkpoint,omitempty"`
 }
 
 type dockerDeployment struct {
+	prepared         bool
 	options          DockerOptions
 	name             string
 	client           *http.Client
@@ -162,6 +169,17 @@ func DockerUpdater(ctx context.Context, options DockerOptions) error {
 			if target.journal.Companion != nil && target.journal.Companion.Authorized {
 				return target.followHandoff(ctx, agent)
 			}
+			if target.journal.Companion == nil {
+				committed, err := target.resumeCheckpointCommit(ctx)
+				if err != nil {
+					return fmt.Errorf("finish committed container update: %w", err)
+				}
+				if committed {
+					agent.status.Current = target.journal.Checkpoint.Target.Version
+					agent.progress("complete", "Completed cleanup for the committed update.")
+					return nil
+				}
+			}
 			if err := target.cleanupCandidate(ctx); err != nil {
 				return err
 			}
@@ -171,6 +189,13 @@ func DockerUpdater(ctx context.Context, options DockerOptions) error {
 			agent.progress("rolled_back", "Recovered the previous container after an interrupted update.")
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
+		}
+		// Observe completion after reading the active journal: the worker can
+		// retire it while this companion is starting.
+		if options.Companion != "" {
+			if err := target.resumeCompletedHandoff(ctx, agent); err != nil {
+				return err
+			}
 		}
 		_, err = target.Current(ctx)
 		return err
@@ -254,8 +279,12 @@ func (d *dockerDeployment) metadataFor(ctx context.Context, container string) (M
 	if err != nil || header.Size > 4096 || header.Typeflag != tar.TypeReg {
 		return Metadata{}, errors.New("invalid image update metadata")
 	}
+	data, err = io.ReadAll(archive)
+	if err != nil {
+		return Metadata{}, err
+	}
 	var metadata Metadata
-	if err := json.NewDecoder(io.LimitReader(archive, 4096)).Decode(&metadata); err != nil {
+	if err := json.Unmarshal(data, &metadata); err != nil {
 		return Metadata{}, err
 	}
 	return metadata, metadata.validate()
@@ -266,7 +295,14 @@ func (d *dockerDeployment) Current(ctx context.Context) (Metadata, error) {
 }
 
 func (d *dockerDeployment) Prepare(ctx context.Context, release Release, current Metadata) (result error) {
+	if _, err := os.Lstat(d.pending); !errors.Is(err, os.ErrNotExist) {
+		return errors.New("container update recovery is pending; restart the updater before updating")
+	}
 	if _, err := parseVersion(release.Version); err != nil {
+		return err
+	}
+	manifest, err := releaseProof(ctx, release.Version)
+	if err != nil {
 		return err
 	}
 	old, err := d.inspect(ctx, d.name)
@@ -281,10 +317,16 @@ func (d *dockerDeployment) Prepare(ctx context.Context, release Release, current
 		return err
 	}
 	d.old = old
+	if _, err := preservedHostConfig(old); err != nil {
+		return err
+	}
+	if _, err := d.execMaintenance(ctx, old.ID, "update-checkpoint", "--action", "preflight"); err != nil {
+		return errors.New("checkpoint storage preflight failed; check database access, plugin files and free capacity")
+	}
 	nonce := make([]byte, 16)
 	// Go's crypto/rand.Read fills the buffer or terminates; it cannot return an error.
 	_, _ = rand.Read(nonce)
-	d.journal = dockerJournal{Old: old.ID, Nonce: hex.EncodeToString(nonce), Networks: networkEndpoints(old)}
+	d.journal = dockerJournal{Old: old.ID, Nonce: hex.EncodeToString(nonce), Networks: networkEndpoints(old), Checkpoint: &containerCheckpoint{Source: current, Target: Metadata{Version: release.Version, Schema: manifest.Schema}}}
 	if err := d.prepareCompanion(ctx, release, current); err != nil {
 		return err
 	}
@@ -308,10 +350,15 @@ func (d *dockerDeployment) Prepare(ctx context.Context, release Release, current
 		}
 		if result != nil {
 			result = errors.Join(result, removeJournal(d.pending))
+			if _, err := os.Lstat(d.pending); errors.Is(err, os.ErrNotExist) {
+				d.collectImages(cleanup)
+			}
 		}
+		d.prepared = result == nil
 	}()
-	// Pull the immutable version tag, then use its exact local image ID for create.
-	image := imageRepository + ":" + release.Version
+	existingImages := d.imageInventory(ctx)
+	// Pull the authenticated index digest, then pin create to its local image ID.
+	image := manifest.Image
 	stream, err := d.request(ctx, http.MethodPost, "/images/create?fromImage="+url.QueryEscape(image), nil)
 	if err != nil {
 		return err
@@ -333,7 +380,8 @@ func (d *dockerDeployment) Prepare(ctx context.Context, release Release, current
 		return err
 	}
 	var imageInfo struct {
-		ID string `json:"Id"`
+		ID          string   `json:"Id"`
+		RepoDigests []string `json:"RepoDigests"`
 	}
 	if err := json.Unmarshal(data, &imageInfo); err != nil {
 		return err
@@ -341,7 +389,14 @@ func (d *dockerDeployment) Prepare(ctx context.Context, release Release, current
 	if !strings.HasPrefix(imageInfo.ID, "sha256:") || !containerIDPattern.MatchString(strings.TrimPrefix(imageInfo.ID, "sha256:")) {
 		return errors.New("invalid Docker image identity")
 	}
+	if !slices.Contains(imageInfo.RepoDigests, image) {
+		return errors.New("Docker image differs from authenticated release digest")
+	}
 	d.image = imageInfo.ID
+	d.journal.Checkpoint.Image = d.image
+	if err := d.rememberImage(release, image, existingImages); err != nil {
+		return err
+	}
 	candidateRequested = true
 	_, err = d.request(ctx, http.MethodPost, "/containers/create?name="+url.QueryEscape(d.candidateName()), map[string]any{"Image": d.image, "NetworkDisabled": true, "Labels": map[string]string{"io.piped.update.preflight": d.journal.Nonce}, "HostConfig": map[string]any{"NetworkMode": "none", "ReadonlyRootfs": true, "CapDrop": []string{"ALL"}}})
 	if err != nil {
@@ -354,21 +409,52 @@ func (d *dockerDeployment) Prepare(ctx context.Context, release Release, current
 	if metadata.Version != release.Version {
 		return errors.New("image version does not match the selected update")
 	}
-	if metadata.Schema != current.Schema {
-		return ErrManualUpgrade
+	if metadata.Schema != manifest.Schema {
+		return errors.New("candidate image schema differs from its authenticated release")
 	}
 	if d.journal.Compose != nil {
-		digest, err := d.imageDigest(ctx, d.image)
-		if err != nil {
-			return err
-		}
-		d.journal.Compose.After = d.journal.Compose.document(digest)
-		return d.saveJournal()
+		d.journal.Compose.After = d.journal.Compose.document(image)
 	}
-	return nil
+	return d.saveJournal()
 }
 
 func (d *dockerDeployment) candidateName() string { return "piped-update-check-" + d.journal.Nonce }
+
+func (d *dockerDeployment) Abort(ctx context.Context) error {
+	if !d.prepared {
+		return nil
+	}
+	var actual dockerJournal
+	if err := readUpdateState(filepath.Dir(d.pending), filepath.Base(d.pending), &actual); err != nil {
+		return err
+	}
+	expected, _ := json.Marshal(d.journal)
+	encoded, _ := json.Marshal(actual)
+	if !bytes.Equal(expected, encoded) || actual.Companion != nil && (actual.Companion.Authorized || actual.Companion.Phase != "prepared" || actual.Companion.Worker != "") {
+		return errors.New("prepared container update changed; retaining recovery state")
+	}
+	current, err := d.inspect(ctx, d.name)
+	if err != nil {
+		return err
+	}
+	if current.ID != d.journal.Old || current.Image != d.old.Image || !current.State.Running {
+		return errors.New("prepared application changed; retaining recovery state")
+	}
+	if d.journal.Compose != nil {
+		if err := d.composeState(d.journal.Compose.Before, false, false); err != nil {
+			return err
+		}
+	}
+	if err := d.cleanupCandidate(ctx); err != nil {
+		return err
+	}
+	if err := removeJournal(d.pending); err != nil {
+		return err
+	}
+	d.prepared = false
+	d.collectImages(ctx)
+	return nil
+}
 
 func (d *dockerDeployment) cleanupCandidate(ctx context.Context) error {
 	_, err := d.request(ctx, http.MethodDelete, "/containers/"+d.candidateName()+"?v=true", nil)
@@ -399,6 +485,9 @@ func (d *dockerDeployment) Replace(ctx context.Context) error {
 		if name == "host" || name == "none" {
 			continue
 		}
+		if d.journal.Checkpoint != nil && d.journal.Checkpoint.Detached {
+			continue // Offline maintenance already released these endpoints.
+		}
 		if _, err := d.request(ctx, http.MethodPost, "/networks/"+url.PathEscape(name)+"/disconnect", map[string]any{"Container": d.old.ID}); err != nil {
 			return err
 		}
@@ -412,7 +501,11 @@ func (d *dockerDeployment) Replace(ctx context.Context) error {
 		config[key] = value
 	}
 	config["Image"] = d.image
-	config["HostConfig"] = preservedHostConfig(d.old)
+	host, err := preservedHostConfig(d.old)
+	if err != nil {
+		return err
+	}
+	config["HostConfig"] = host
 	labels := map[string]string{}
 	if raw, ok := d.old.Config["Labels"]; ok {
 		if err := json.Unmarshal(raw, &labels); err != nil {
@@ -457,10 +550,13 @@ func requireStablePorts(info containerInfo) error {
 
 // Docker retains empty/zero requested host ports in HostConfig after allocating
 // their real values. Reusing those requests would silently move the UI's address.
-func preservedHostConfig(info containerInfo) map[string]json.RawMessage {
+func preservedHostConfig(info containerInfo) (map[string]json.RawMessage, error) {
 	host := map[string]json.RawMessage{}
 	for key, value := range info.HostConfig {
 		host[key] = value
+	}
+	if err := preserveContainerVolumes(info, host); err != nil {
+		return nil, err
 	}
 	if len(info.NetworkSettings.Ports) > 0 {
 		// Preserve the effective published addresses, including IPv4/IPv6 bindings
@@ -469,7 +565,7 @@ func preservedHostConfig(info containerInfo) map[string]json.RawMessage {
 		host["PortBindings"] = encoded
 		host["PublishAllPorts"] = json.RawMessage(`false`)
 	}
-	return host
+	return host, nil
 }
 
 func networkEndpoints(info containerInfo) map[string]map[string]json.RawMessage {
@@ -490,11 +586,20 @@ func networkEndpoints(info containerInfo) map[string]map[string]json.RawMessage 
 }
 
 func (d *dockerDeployment) Start(ctx context.Context) error {
+	if d.journal.Checkpoint != nil && d.journal.Checkpoint.ID != "" {
+		application, err := d.inspect(ctx, d.name)
+		if err != nil {
+			return err
+		}
+		if _, err := d.containerCheckpointStatus(ctx, application); err != nil {
+			return err
+		}
+	}
 	_, err := d.request(ctx, http.MethodPost, "/containers/"+url.PathEscape(d.name)+"/start", nil)
 	return err
 }
 
-func (d *dockerDeployment) Healthy(ctx context.Context, _ string) error {
+func (d *dockerDeployment) Healthy(ctx context.Context, version string) error {
 	if err := d.waitHealthy(ctx, 75*time.Second); err != nil {
 		return err
 	}
@@ -506,6 +611,9 @@ func (d *dockerDeployment) Healthy(ctx context.Context, _ string) error {
 	if d.journal.Companion != nil {
 		return d.beginHandoff(ctx)
 	}
+	if err := d.commitContainerCheckpoint(ctx, version); err != nil {
+		return err
+	}
 	// Commit before deleting the stopped backup. A crash before commit rolls back.
 	if err := removeJournal(d.pending); err != nil {
 		return err
@@ -513,6 +621,7 @@ func (d *dockerDeployment) Healthy(ctx context.Context, _ string) error {
 	if _, err := d.request(ctx, http.MethodDelete, "/containers/"+d.journal.Old, nil); err != nil {
 		slog.Warn("updated successfully but could not remove the stopped previous container", "error", err)
 	}
+	d.collectImages(ctx)
 	return nil
 }
 
@@ -523,7 +632,16 @@ func (d *dockerDeployment) Rollback(ctx context.Context) error {
 	if err := d.rollbackApplication(ctx); err != nil {
 		return err
 	}
-	return removeJournal(d.pending)
+	if d.journal.Checkpoint != nil {
+		if err := d.commitContainerCheckpoint(ctx, d.journal.Checkpoint.Source.Version); err != nil {
+			return err
+		}
+	}
+	if err := removeJournal(d.pending); err != nil {
+		return err
+	}
+	d.collectImages(ctx)
+	return nil
 }
 
 func (d *dockerDeployment) rollbackApplication(ctx context.Context) error {
@@ -541,6 +659,9 @@ func (d *dockerDeployment) rollbackApplication(ctx context.Context) error {
 	}
 	if d.journal.Compose != nil && (identity == nil || identity.Project != d.journal.Compose.Project || identity.Service != d.journal.Compose.Service) {
 		return errors.New("Compose recovery does not match the retained application")
+	}
+	if err := d.beginContainerRollback(ctx, old); err != nil {
+		return err
 	}
 	replacement := ""
 	if oldName != d.name {
@@ -571,6 +692,15 @@ func (d *dockerDeployment) rollbackApplication(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := d.restoreContainerCheckpoint(ctx, old); err != nil {
+		return err
+	}
+	if d.journal.Checkpoint != nil && d.journal.Checkpoint.BackingUp {
+		old, err = d.inspect(ctx, old.ID)
+		if err != nil {
+			return err
+		}
+	}
 	if oldName != d.name {
 		if _, err := d.request(ctx, http.MethodPost, "/containers/"+old.ID+"/rename?name="+url.QueryEscape(d.name), nil); err != nil {
 			return err
@@ -592,6 +722,11 @@ func (d *dockerDeployment) rollbackApplication(ctx context.Context) error {
 	}
 	if err := d.waitHealthy(ctx, 60*time.Second); err != nil {
 		return err
+	}
+	if d.journal.Checkpoint != nil && d.journal.Checkpoint.ID != "" {
+		if err := d.waitCheckpointReadiness(ctx, old.ID); err != nil {
+			return err
+		}
 	}
 	return nil
 }

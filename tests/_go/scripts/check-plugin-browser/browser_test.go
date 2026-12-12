@@ -62,6 +62,13 @@ func TestNativePluginBrowserIsolation(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(work, "browser.mjs"), runner, 0600); err != nil {
 		t.Fatal(err)
 	}
+	vue, err := os.ReadFile(filepath.Join(root, "web/node_modules/vue/dist/vue.global.prod.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "vue.js"), vue, 0600); err != nil {
+		t.Fatal(err)
+	}
 	results := map[string]json.RawMessage{}
 	for _, engine := range []string{"chromium", "firefox", "webkit"} {
 		t.Run(engine, func(t *testing.T) {

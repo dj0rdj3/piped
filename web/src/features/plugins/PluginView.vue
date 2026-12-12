@@ -32,6 +32,7 @@ const output = ref(Object.create(null));
 const error = ref('');
 const busy = ref(false);
 const statusRefresh = ref(0);
+const permissionReviews = reactive<Record<string, boolean>>(Object.create(null));
 const baseline = Object.create(null);
 const statusComponents = computed(() =>
   props.view.components.filter((component) => component.type === 'action-status'),
@@ -146,6 +147,7 @@ function options(field: PluginField) {
 
 function formDirty(component: PluginComponent) {
   return (
+    permissionsNeedReview(component) ||
     (component.save_connection && props.connectionDirty) ||
     (component.fields || []).some(
       (field) => inputs[`${component.id}:${field.id}`] !== baseline[`${component.id}:${field.id}`],
@@ -153,7 +155,20 @@ function formDirty(component: PluginComponent) {
   );
 }
 
+function permissionsNeedReview(component: PluginComponent) {
+  return !!permissionReviews[component.after_action || component.action || ''];
+}
+
 async function submit(component: PluginComponent, preview = false) {
+  if (
+    !preview &&
+    permissionsNeedReview(component) &&
+    !window.confirm(
+      `Approve ${props.plugin.manifest.name} ${props.plugin.manifest.version} for its saved schedule and notifications, then ${component.label.toLowerCase()}?\n\nArchive: ${props.plugin.sha256}\nCapabilities: ${props.plugin.manifest.capabilities.join(', ') || 'none'}`,
+    )
+  ) {
+    return;
+  }
   const input = Object.create(null);
   for (const field of component.fields || []) {
     const value = inputs[`${component.id}:${field.id}`];
@@ -231,6 +246,13 @@ function rows(component: PluginComponent) {
     >
       {{ error }}
     </StatusMessage>
+    <StatusMessage
+      v-if="Object.values(permissionReviews).some(Boolean)"
+      class="mx-auto w-full max-w-xl"
+    >
+      This plugin archive changed. Review its capabilities before renewing the saved schedule and
+      notifications.
+    </StatusMessage>
     <section
       v-for="component in statusComponents"
       :key="component.id"
@@ -242,6 +264,7 @@ function rows(component: PluginComponent) {
         :action="component.action!"
         :label="component.label"
         :refresh="statusRefresh"
+        @review-required="permissionReviews[component.action!] = $event"
         @signed-out="emit('signed-out')"
       />
     </section>
@@ -426,9 +449,11 @@ function rows(component: PluginComponent) {
             :disabled="busy"
           >
             {{
-              component.clean_label && !formDirty(component)
-                ? component.clean_label
-                : component.label
+              permissionsNeedReview(component)
+                ? `Review and ${component.clean_label?.toLowerCase() || 'save'}`
+                : component.clean_label && !formDirty(component)
+                  ? component.clean_label
+                  : component.label
             }}
           </AppButton>
         </div>

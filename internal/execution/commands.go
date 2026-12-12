@@ -34,6 +34,8 @@ type OutputRequest struct {
 	HostID string `json:"host_id"`
 	After  int64  `json:"after,omitempty"`
 	Tail   bool   `json:"tail,omitempty"`
+	Before int64  `json:"before,omitempty"`
+	Offset int    `json:"offset,omitempty"`
 }
 
 type RunView struct {
@@ -46,6 +48,7 @@ var ErrOutputCursor = problem.New(problem.Invalid, "invalid output cursor")
 type OutputPage struct {
 	Chunks    []store.OutputChunk `json:"chunks"`
 	Truncated *bool               `json:"truncated,omitempty"`
+	HasMore   *bool               `json:"has_more,omitempty"`
 }
 
 func (e *Engine) View(ctx context.Context, actor store.Actor, runID string) (RunView, error) {
@@ -75,8 +78,15 @@ func (e *Engine) Output(ctx context.Context, actor store.Actor, request OutputRe
 	if err := validateTarget(request.RunID, request.HostID); err != nil {
 		return OutputPage{}, err
 	}
-	if request.After < 0 || request.Tail && request.After != 0 {
+	if request.After < 0 || request.Before < 0 || request.Offset < 0 || request.Offset > 4096 {
 		return OutputPage{}, ErrOutputCursor
+	}
+	if request.Tail && (request.After != 0 || request.Before != 0) || request.Before > 0 && request.After != 0 || request.Before == 0 && request.Offset != 0 {
+		return OutputPage{}, ErrOutputCursor
+	}
+	if request.Before > 0 {
+		chunks, more, err := e.db.RunOutputBefore(ctx, actor, request.RunID, request.HostID, request.Before, request.Offset)
+		return OutputPage{Chunks: chunks, HasMore: &more}, err
 	}
 	if request.Tail {
 		chunks, truncated, err := e.db.RunOutputTail(ctx, actor, request.RunID, request.HostID)

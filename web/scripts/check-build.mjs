@@ -9,9 +9,14 @@ const development = argv.includes('--development');
 const binary = argv.slice(2).find((argument) => argument !== '--development');
 const scripts = (await readdir(assets)).filter((entry) => entry.endsWith('.js'));
 assert.ok(scripts.length > 0, 'JavaScript assets are missing.');
+scripts.push('../plugin-runtime.js');
 let hasWebMCP = false;
 for (const entry of scripts) {
   const source = await readFile(new URL(entry, assets), 'utf8');
+  assert.ok(
+    !source.includes('process.env.NODE_ENV'),
+    `${entry} requires an unavailable Node environment.`,
+  );
   for (const marker of ['/development/keys', 'Development API key', '__vitest', '__coverage__']) {
     assert.ok(!source.includes(marker), `${entry} contains a forbidden build marker: ${marker}`);
   }
@@ -48,7 +53,7 @@ if (binary) {
   });
   assert.equal(symbols.status, 0, 'Could not inspect binary symbols.');
   assert.equal(
-    symbols.stdout.includes('piped/internal/store.(*Store).CreateLocalAPIKey'),
+    symbols.stdout.includes('piped/internal/store.CreateLocalAPIKey'),
     development,
     'Internal CLI key issuance must be linked only in development binaries.',
   );
@@ -62,8 +67,12 @@ if (binary) {
       'github.com/modelcontextprotocol/',
       'piped/internal/httpserver/development.(*server).',
       'piped/internal/store.(*Store).CreateLocalAPIKey',
+      'piped/internal/store.CreateLocalAPIKey',
+      'piped/internal/store.RevokeLocalAPIKey',
       'piped/internal/store.(*Store).DeleteCompletedRun',
+      'piped/internal/store.DeleteCompletedRun',
       'piped/internal/auth.(*Service).ResolveAPIKey',
+      'piped/internal/auth.ResolveAPIKey',
     ]) {
       assert.ok(!symbols.stdout.includes(marker), `Production binary contains ${marker}.`);
     }

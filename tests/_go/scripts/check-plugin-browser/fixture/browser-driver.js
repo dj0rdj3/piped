@@ -1,5 +1,5 @@
-// Trusted fixture automation. The application bundle, native IDL and headers are
-// unchanged; interact with rendered controls and observe real backend responses.
+// Trusted fixture automation. Browser security features and application headers
+// stay at their defaults; observe real rendering, controls and backend responses.
 (async () => {
   const engine = new URL(document.currentScript.src).searchParams.get('engine');
   const report = { engine, userAgent: navigator.userAgent, ok: false };
@@ -45,20 +45,23 @@
       return;
     }
 
-    const frame = document.createElement('iframe');
-    frame.setAttribute('connectionallowlist', '()');
-    report.reflected = frame.connectionAllowlist ?? null;
-    require(report.reflected === null, 'expected native embedded enforcement to be unavailable');
     await until(() => button('Open'), 'plugin list');
     require(!button('Open').disabled, 'reviewed plugin must be enabled');
     button('Open').click();
-    await until(
-      () => document.body.textContent.includes('cannot enforce plugin network isolation'),
-      'fail-closed notice',
+    const custom = await until(
+      async () => (await stats()).actions.find((action) => action.result?.data?.input?.report),
+      'custom worker SDK report',
     );
-    require(document.querySelectorAll('iframe').length === 0, 'custom frame must be removed');
-    report.notice = true;
-    report.iframeCount = 0;
+    report.customReport = custom.result.data.input.report;
+    report.rendered = await until(async () => {
+      const observed = await stats();
+      const failure = observed.actions.find((action) => action.result?.data?.input?.renderedError);
+      require(!failure, JSON.stringify(failure));
+      return observed.actions.find((action) => action.result?.data?.input?.rendered)?.result.data
+        .input.rendered;
+    }, 'rendered custom Vue view and native events');
+    report.iframeCount = document.querySelectorAll('iframe').length;
+    require(report.iframeCount === 1, 'custom renderer must be present in the default browser');
 
     button('Native options').click();
     await until(() => {
@@ -76,7 +79,12 @@
     require(!button('Run native echo').disabled, 'predefined form must remain enabled');
     button('Run native echo').click();
     const echo = await until(
-      async () => (await stats()).actions.find((action) => action.action === 'echo'),
+      async () =>
+        (await stats()).actions.find(
+          (action) =>
+            action.action === 'echo' &&
+            action.result?.data?.input?.value === `${engine} native WASI echo`,
+        ),
       'WASI echo response',
     );
     require(echo.status === 200 &&
@@ -116,18 +124,19 @@
     const denied = report.observed.actions.find((action) => action.action === 'unknown');
     require(denied?.status === 200 &&
       denied.result.data.denied === true, 'WASI must reject undeclared host capabilities');
-    require(report.observed.documents.length === 0, 'app must never request custom code');
+    require(report.observed.documents.length ===
+      1, 'app must request exactly one trusted custom renderer');
     require(Object.keys(report.observed.events).length ===
       0, 'custom network canaries must remain untouched');
     require(report.observed.actions.length ===
-      3, 'load and predefined controls must each invoke one action');
+      8, 'custom, load and predefined controls must each invoke one action');
     report.capabilityDenied = true;
 
     // Verify the server also withholds code when called by this real browser.
     const direct = await fetch('/api/plugins/browser-fixture/views/main/custom');
     require(direct.status === 403, 'direct custom-document request must be forbidden');
     require((await direct.json()).error ===
-      'custom views require browser-enforced network isolation', 'direct request must return only the isolation error');
+      'custom views require an isolated renderer', 'direct request must return only the isolation error');
     report.directStatus = direct.status;
     report.ok = true;
   } catch (error) {

@@ -62,7 +62,7 @@ func TestHostDevelopmentAPIAndMCP(t *testing.T) {
 		t.Fatal("deleted host still listed")
 	}
 	key, revokedToken := h.issueKey(t, store.ScopeHostsWrite)
-	if err := h.store.RevokeLocalAPIKey(context.Background(), key.ID); err != nil {
+	if err := store.RevokeLocalAPIKey(context.Background(), h.store, key.ID); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, h.bearerRequest("POST", "/api/development/v1/hosts", revokedToken, hostBody(), nil), 401)

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"piped/internal/capacity"
 	"piped/internal/config"
 	"piped/internal/store"
 )
@@ -50,6 +51,11 @@ func Export(ctx context.Context, envFile, destination, release string, passphras
 		return err
 	}
 	defer clear(document)
+	guarded, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if capacity.FromContext(ctx) == nil {
+		ctx = capacity.WithMonitor(guarded, capacity.Watch(guarded, settings.MinimumFreeDiskMiB, filepath.Dir(destination)))
+	}
 	if err := validateExportDestination(destination, settings); err != nil {
 		return err
 	}
@@ -78,9 +84,9 @@ func Export(ctx context.Context, envFile, destination, release string, passphras
 		return err
 	}
 	defer snapshot.Close()
-	snapshotWriter := gzip.NewWriter(snapshot)
+	snapshotWriter := gzip.NewWriter(&capacity.Writer{Context: ctx, Directory: temporary, Output: snapshot})
 	defer snapshotWriter.Close()
-	return db.ExportSnapshot(ctx, snapshotWriter, func() error {
+	return db.ExportSnapshot(ctx, &snapshotBudgetWriter{output: snapshotWriter, remaining: maxRecoveryBytes}, func() error {
 		if err := snapshotWriter.Close(); err != nil {
 			return err
 		}
@@ -104,7 +110,7 @@ func Export(ctx context.Context, envFile, destination, release string, passphras
 			_ = writer.CloseWithError(err)
 			finished <- err
 		}()
-		err = sealArchive(ctx, output, reader, passphrase)
+		err = sealArchive(ctx, &capacity.Writer{Context: ctx, Directory: filepath.Dir(destination), Output: output}, reader, passphrase)
 		_ = reader.CloseWithError(err)
 		archiveErr := <-finished
 		if err = errors.Join(err, archiveErr); err != nil {
@@ -288,6 +294,9 @@ func extractArchive(ctx context.Context, directory string, input io.Reader) erro
 		if err := budget.accept(header); err != nil {
 			return err
 		}
+		if err := capacity.RequireSpace(ctx, root.Name(), uint64(header.Size)); err != nil { // #nosec G115 -- archiveBudget.accept rejects negative/oversized sizes immediately before this conversion.
+			return err
+		}
 		if err := root.MkdirAll(path.Dir(header.Name), 0700); err != nil {
 			return err
 		}
@@ -295,7 +304,7 @@ func extractArchive(ctx context.Context, directory string, input io.Reader) erro
 		if err != nil {
 			return err
 		}
-		_, copyErr := io.CopyN(file, archive, header.Size)
+		_, copyErr := io.CopyN(&capacity.Writer{Context: ctx, Directory: root.Name(), Output: file}, archive, header.Size)
 		err = errors.Join(copyErr, file.Sync(), file.Close())
 		if err != nil {
 			return err

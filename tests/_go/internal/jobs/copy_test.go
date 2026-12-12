@@ -139,7 +139,7 @@ func TestCopyJobVersionAuthorizationAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, auth.TokenHash(token)); err != nil {
+	if err := store.CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, actor.User), key, auth.TokenHash(token)); err != nil {
 		t.Fatal(err)
 	}
 	writer, err := db.ResolveAPIKey(ctx, auth.TokenHash(token), time.Now().Unix())
@@ -149,7 +149,7 @@ func TestCopyJobVersionAuthorizationAndRollback(t *testing.T) {
 	if _, err := service.Save(ctx, writer, "", input); !errors.Is(err, store.ErrForbidden) {
 		t.Fatalf("copy without read scope: %v", err)
 	}
-	if err := db.RevokeLocalAPIKey(ctx, key.ID); err != nil {
+	if err := store.RevokeLocalAPIKey(ctx, db, key.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.Save(ctx, writer, "", input); !errors.Is(err, store.ErrUnauthorized) {
@@ -199,7 +199,7 @@ func TestLatestRunSummaryAndReadScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, auth.TokenHash(token)); err != nil {
+	if err := store.CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, actor.User), key, auth.TokenHash(token)); err != nil {
 		t.Fatal(err)
 	}
 	reader, err := db.ResolveAPIKey(ctx, auth.TokenHash(token), time.Now().Unix())
@@ -210,7 +210,7 @@ func TestLatestRunSummaryAndReadScope(t *testing.T) {
 	if err != nil || listed[0].LatestRun != nil {
 		t.Fatal("run summary exposed without runs:read")
 	}
-	if err := db.DeleteCompletedRun(ctx, actor, "second"); err != nil {
+	if err := store.DeleteCompletedRun(ctx, db, actor, "second"); err != nil {
 		t.Fatal(err)
 	}
 	listed, err = service.List(ctx, actor)

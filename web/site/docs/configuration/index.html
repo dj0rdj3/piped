@@ -265,6 +265,11 @@
                 Configuration
               </a>
               <a
+                href="/piped/docs/maintenance/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+                >Backups and upgrades</a
+              >
+              <a
                 href="/piped/docs/api/"
                 class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
               >
@@ -322,6 +327,11 @@
               Configuration
             </a>
             <a
+              href="/piped/docs/maintenance/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >Backups and upgrades</a
+            >
+            <a
               href="/piped/docs/api/"
               class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
             >
@@ -347,15 +357,18 @@
       <article class="min-w-0 pb-12">
         <h1 class="text-4xl font-medium tracking-tight text-white sm:text-5xl">Configuration</h1>
         <p class="mt-6 text-lg leading-8 text-muted">
-          Piped reads
-          <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
-            >/var/lib/piped/.env</code
-          >. Run
+          For a new installation, run
           <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
             >piped keygen</code
           >
-          to create it for a new installation, or provide the required encryption key and other
-          settings through the environment. An environment-only installation does not need this
+          to create
+          <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+            >/var/lib/piped/.env</code
+          >. You can also supply the encryption key and other settings through environment
+          variables. If all required settings are in the environment, you do not need an
+          <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+            >.env</code
+          >
           file.
         </p>
         <section
@@ -375,7 +388,7 @@
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >PIPED_ENV_FILE</code
             >
-            before running Piped, for example:
+            before running a command, for example
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >PIPED_ENV_FILE=/srv/piped/.env piped</code
             >. This also applies to
@@ -385,9 +398,12 @@
             and
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >register</code
-            >. Supported environment variables override matching file values. Unset variables fall
-            back to the file and then defaults; explicitly empty values retain each setting's
-            empty-value behavior. Explicit CLI options have highest precedence.
+            >.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Command-line options take priority, followed by supported environment variables, file
+            values, and defaults. An unset variable falls back to the file. An explicitly empty
+            variable uses that setting's empty-value behavior; it does not fall back to the file.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             The
@@ -594,7 +610,7 @@
                       class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
                       >PIPED_LOG_RETENTION_DAYS</code
                     >
-                    <span class="mt-1 block font-mono text-muted">7</span>
+                    <span class="mt-1 block font-mono text-muted">30</span>
                   </th>
                   <td class="px-5 py-5 align-top text-muted">
                     Number of days to keep completed job output. Accepts 1 to 36500.
@@ -709,6 +725,23 @@
                     Private storage for approved plugin capabilities. Empty disables storage.
                   </td>
                 </tr>
+                <tr>
+                  <th
+                    scope="row"
+                    class="px-5 py-5 align-top font-normal"
+                  >
+                    <code
+                      class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone whitespace-nowrap text-accent"
+                      >PIPED_MIN_FREE_DISK_MIB</code
+                    >
+                    <span class="mt-1 block font-mono text-muted">256</span>
+                  </th>
+                  <td class="px-5 py-5 align-top text-muted">
+                    Local disk reserve in MiB, from 0 to 1048576. Low or unavailable capacity pauses
+                    new runs and updates and shows a warning. Set 0 explicitly to disable.
+                    Unreleased after beta7.
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -721,7 +754,7 @@
             Database configuration
           </h2>
           <p class="my-4 text-base leading-8 text-muted">
-            SQLite uses
+            SQLite stores data in
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >/var/lib/piped/piped.db</code
             >
@@ -733,18 +766,18 @@
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >.env</code
             >
-            to store data elsewhere, or
+            to choose another data directory, or
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >PIPED_DATABASE_PATH</code
             >
-            to choose a specific database file. For PostgreSQL, MariaDB, or MySQL, select the driver
-            and set a private DSN. Changing drivers does not move existing data.
+            for a specific SQLite file. For PostgreSQL, MariaDB, or MySQL, choose the driver and
+            supply a private DSN. Changing the driver or paths does not move existing data.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             Only one Piped instance can run jobs for a database. Keep schema history intact and
             follow the
             <a
-              href="/piped/docs/#backups"
+              href="/piped/docs/maintenance/#backups"
               class="text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-accent"
               >backups and restores</a
             >

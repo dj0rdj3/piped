@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"piped/internal/capacity"
 	"piped/internal/secrets"
 	"piped/pluginapi"
 )
@@ -29,6 +30,7 @@ type Configuration struct {
 	ListenAddress       string
 	PublicURL           string
 	LogRetentionDays    int
+	MinimumFreeDiskMiB  uint32
 	SSHHostKeyApproval  bool
 	TrustedProxies      []netip.Prefix
 }
@@ -45,7 +47,8 @@ func configurationFromValues(values map[string][]byte) (*Configuration, error) {
 		DatabasePath:        "/var/lib/piped/piped.db",
 		ListenAddress:       "127.0.0.1:8080",
 		PublicURL:           "http://127.0.0.1:8080",
-		LogRetentionDays:    7,
+		LogRetentionDays:    30,
+		MinimumFreeDiskMiB:  capacity.DefaultMinimumMiB,
 		SSHHostKeyApproval:  true,
 		TrustedProxies:      []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
 	}
@@ -101,6 +104,11 @@ func configurationFromValues(values map[string][]byte) (*Configuration, error) {
 					return nil, errors.New("PIPED_LOG_RETENTION_DAYS must be between 1 and 36500")
 				}
 				configuration.LogRetentionDays = parsed
+			}
+		case "PIPED_MIN_FREE_DISK_MIB":
+			configuration.MinimumFreeDiskMiB, err = ParseMinimumFreeDiskMiB(string(value))
+			if err != nil {
+				return nil, err
 			}
 		case "PIPED_SSH_HOST_KEY_APPROVAL":
 			switch string(value) {
@@ -193,7 +201,8 @@ func generateEnv(path string, files configurationFiles) error {
 		"PIPED_LISTEN=127.0.0.1:8080\n" +
 		"PIPED_PUBLIC_URL=http://127.0.0.1:8080\n" +
 		"PIPED_TRUSTED_PROXIES=127.0.0.0/8\n" +
-		"PIPED_LOG_RETENTION_DAYS=7\n" +
+		"PIPED_LOG_RETENTION_DAYS=30\n" +
+		"PIPED_MIN_FREE_DISK_MIB=256\n" +
 		"PIPED_SSH_HOST_KEY_APPROVAL=true\n" +
 		"PIPED_PLUGIN_DATA_DIRECTORY=/var/lib/piped/plugin-data\n" +
 		"PIPED_PLUGIN_CA_FILE=\n" +
@@ -223,4 +232,17 @@ func generateEnv(path string, files configurationFiles) error {
 	}
 	ok = true
 	return nil
+}
+
+// ParseMinimumFreeDiskMiB is also used before a restore has a destination file.
+// Restore must not parse ambient source encryption keys or database settings.
+func ParseMinimumFreeDiskMiB(value string) (uint32, error) {
+	if value == "" {
+		return capacity.DefaultMinimumMiB, nil
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil || parsed < 0 || parsed > 1048576 {
+		return 0, errors.New("PIPED_MIN_FREE_DISK_MIB must be between 0 and 1048576")
+	}
+	return uint32(parsed), nil
 }

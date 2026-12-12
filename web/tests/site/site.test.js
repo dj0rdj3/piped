@@ -20,6 +20,7 @@ const pages = [
   'docs/hosts/index.html',
   'docs/jobs/index.html',
   'docs/configuration/index.html',
+  'docs/maintenance/index.html',
   'docs/api/index.html',
   'docs/plugins/index.html',
   'docs/official-plugins/index.html',
@@ -203,7 +204,7 @@ test('every public page is crawlable HTML with unique metadata, structured data,
   const sitemap = await readFile(path.join(siteRoot, 'public/sitemap.xml'), 'utf8');
   const sitemapDocument = new window.DOMParser().parseFromString(sitemap, 'application/xml');
   const indexedURLs = [...sitemapDocument.querySelectorAll('loc')].map((loc) => loc.textContent);
-  expect(indexedURLs).toHaveLength(9);
+  expect(indexedURLs).toHaveLength(10);
 
   for (const page of pages) {
     const document = await readDocument(path.join(siteRoot, page));
@@ -270,7 +271,7 @@ test('every public page is crawlable HTML with unique metadata, structured data,
       ).not.toBeNull();
       expect(
         document.querySelectorAll('nav[aria-label="Documentation"] a[href^="/piped/docs/"]'),
-      ).toHaveLength(8);
+      ).toHaveLength(9);
       expect(
         document.querySelectorAll('nav[aria-label="Documentation"] a[aria-current="page"]'),
       ).toHaveLength(1);
@@ -463,13 +464,7 @@ test('setup tabs preserve crawlable instructions, shared sections and ordered co
   expect(binary.querySelector('#systemd-unit')).not.toBeNull();
   expect(docker.querySelector('#download')).toBeNull();
   expect(docker.querySelector('#docker-run')).not.toBeNull();
-  for (const id of [
-    'https',
-    'nginx-with-a-self-signed-certificate',
-    'first-job',
-    'backups',
-    'upgrades',
-  ]) {
+  for (const id of ['https', 'nginx-with-a-self-signed-certificate', 'first-job']) {
     expect(document.getElementById(id).closest('[data-setup-panel]')).toBeNull();
   }
   const contents = document.querySelector('nav[aria-label="On this page"]');
@@ -483,8 +478,6 @@ test('setup tabs preserve crawlable instructions, shared sections and ordered co
     '#https',
     '#nginx-with-a-self-signed-certificate',
     '#first-job',
-    '#backups',
-    '#upgrades',
   ]);
   for (const link of links) {
     const target = document.getElementById(link.getAttribute('href').slice(1));
@@ -508,13 +501,26 @@ test('documentation matches supported defaults and preserves installation and tr
     }
   }
   const quickstart = await readDocument(path.join(siteRoot, 'docs/index.html'));
+  const scriptCommand = quickstart.getElementById('install-script');
+  expect(scriptCommand.textContent).toBe(
+    'curl -fsSL https://raw.githubusercontent.com/dj0rdj3/piped/main/install.sh | sh',
+  );
+  expect(quickstart.getElementById('initialize-script').textContent).toBe(
+    'piped keygen && piped register && piped',
+  );
+  const examples = [...quickstart.querySelectorAll('#install pre code')];
+  expect(examples.indexOf(scriptCommand)).toBeLessThan(
+    examples.indexOf(quickstart.getElementById('download')),
+  );
+  const installer = await readFile(path.join(webRoot, '../install.sh'), 'utf8');
+  expect(installer).toContain('version=v1.0.0');
   const download = quickstart.getElementById('download').textContent;
-  expect(download.split('\n')).toHaveLength(1);
-  expect(download).toContain('curl -fL -o /usr/local/bin/piped');
-  expect(download).toContain('releases/download/v1.0.0-beta7/piped-$(uname -m');
+  expect(download).toContain('staging=$(mktemp -d)');
+  expect(download).toContain('releases/download/v1.0.0');
+  expect(download).toContain('asset="piped-$(uname -m');
+  expect(download.indexOf('sha256sum -c -')).toBeLessThan(download.indexOf('sudo install -m 755'));
+  expect(download).not.toContain('sudo curl');
   const initialize = quickstart.getElementById('initialize-command').textContent;
-  expect(initialize).toContain('sha256sum -c - &&');
-  expect(initialize.indexOf('sha256sum')).toBeLessThan(initialize.indexOf('chmod'));
   expect(initialize).toContain('/var/lib/piped');
   expect(normalizedText(configuration.querySelector('#private-config'))).toContain(
     'PIPED_ENV_FILE',
@@ -522,6 +528,10 @@ test('documentation matches supported defaults and preserves installation and tr
   const deployment = quickstart;
   const unit = deployment.getElementById('systemd-unit').textContent;
   const operations = await readFile(path.join(webRoot, '../docs/OPERATIONS.md'), 'utf8');
+  const documentedManual = /### Manual download[\s\S]*?```bash\n([\s\S]*?)\n```/.exec(
+    operations,
+  )[1];
+  expect(download).toBe(documentedManual);
   const documentedUnit = /## Run the binary on boot[\s\S]*?```ini\n([\s\S]*?)\n```/.exec(
     operations,
   )[1];
@@ -567,7 +577,8 @@ test('documentation matches supported defaults and preserves installation and tr
   expect(deployment.getElementById('docker-env').textContent).toContain(
     'PIPED_PUBLIC_URL=https://',
   );
-  expect(normalizedText(deployment.querySelector('#backups'))).toContain(
+  const maintenance = await readDocument(path.join(siteRoot, 'docs/maintenance/index.html'));
+  expect(normalizedText(maintenance.querySelector('#backups'))).toContain(
     'including any remaining WAL files',
   );
   const hosts = await readDocument(path.join(siteRoot, 'docs/hosts/index.html'));
@@ -577,6 +588,56 @@ test('documentation matches supported defaults and preserves installation and tr
     'cannot guarantee exactly-once',
   );
   expect(normalizedText(jobs.querySelector('#secrets'))).toContain('cannot be reliably masked');
+  expect(normalizedText(jobs.querySelector('#output'))).toContain(
+    'The default retention period is 30 days.',
+  );
+});
+
+test('maintenance has its own linked page while installation retains setup and bookmark links', async () => {
+  const maintenance = await readDocument(path.join(siteRoot, 'docs/maintenance/index.html'));
+  const installation = await readDocument(path.join(siteRoot, 'docs/index.html'));
+  const sections = ['backups', 'restores', 'upgrades', 'troubleshooting'];
+  expect([...maintenance.querySelectorAll('article section')].map((section) => section.id)).toEqual(
+    sections,
+  );
+  expect(
+    [...maintenance.querySelectorAll('nav[aria-label="On this page"] a')].map((link) => link.hash),
+  ).toEqual(sections.map((id) => '#' + id));
+  for (const id of sections) {
+    expect(installation.querySelector('section#' + id)).toBeNull();
+  }
+  for (const id of ['backups', 'upgrades']) {
+    expect(installation.getElementById(id).getAttribute('href')).toBe(
+      '/piped/docs/maintenance/#' + id,
+    );
+  }
+  expect(normalizedText(maintenance.getElementById('backups'))).toContain(
+    'piped export /secure/installation.piped-backup',
+  );
+  const restores = normalizedText(maintenance.getElementById('restores'));
+  expect(restores).toContain('Piped never overwrites an existing installation');
+  expect(restores).toContain(
+    'enter a new connection string (DSN) for an empty database; input is hidden',
+  );
+  expect(restores).toContain('Piped never reuses the archived DSN');
+  expect(normalizedText(maintenance.getElementById('upgrades'))).toContain(
+    'Writes and scheduled work stay paused',
+  );
+  expect(normalizedText(maintenance.getElementById('troubleshooting'))).toContain(
+    'Piped never automatically replays writes or terminal input',
+  );
+  for (const page of pages.filter((page) => page.startsWith('docs/'))) {
+    const document = await readDocument(path.join(siteRoot, page));
+    const canonical = new URL(document.querySelector('link[rel="canonical"]').href).pathname;
+    for (const nav of document.querySelectorAll(
+      'nav[aria-label="Documentation"], nav[aria-label="Mobile documentation"]',
+    )) {
+      expect(nav.querySelectorAll('a[href="/piped/docs/maintenance/"]'), page).toHaveLength(1);
+      expect(nav.querySelector('a[aria-current="page"]').getAttribute('href'), page).toBe(
+        canonical,
+      );
+    }
+  }
 });
 
 test.each([
@@ -627,7 +688,7 @@ test.each([
     if (expected) {
       await execution;
       expect(await readFile(env.PIPED_TEST_DOWNLOAD_URL, 'utf8')).toBe(
-        `https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta7/piped-${expected}\n`,
+        `https://github.com/dj0rdj3/piped/releases/download/v1.0.0/piped-${expected}\n`,
       );
       expect(await readFile(env.PIPED_TEST_CALLS, 'utf8')).toBe('keygen\nregister\nserve\n');
       expect((await stat(path.join(installBin, 'piped'))).mode & 0o777).toBe(0o755);
@@ -636,9 +697,7 @@ test.each([
       await expect(execution).rejects.toThrow();
       await expect(readFile(env.PIPED_TEST_CALLS)).rejects.toMatchObject({ code: 'ENOENT' });
       await expect(stat(dataDirectory)).rejects.toMatchObject({ code: 'ENOENT' });
-      if (mode === 'manifest-failure' || mode === 'checksum-failure') {
-        expect((await stat(path.join(installBin, 'piped'))).mode & 0o111).toBe(0);
-      }
+      await expect(stat(path.join(installBin, 'piped'))).rejects.toMatchObject({ code: 'ENOENT' });
     }
   },
 );
@@ -788,18 +847,18 @@ test('official plugins have separate opt-in distribution and a complete Proxmox 
     'Default',
     'Sync automatically',
     '32 servers',
-    'VM and container IDs may overlap',
-    'Manual Sync also runs every configured server',
-    'failure are shared across all servers',
-    'occupied name',
+    'Guest IDs can overlap between servers',
+    'Manual Sync also runs all configured servers',
+    'failure apply to all servers',
+    'name is already in use',
   ]) {
     expect(connection).toContain(value);
   }
   expect(connection).toContain('Token username');
   expect(connection).toContain('USER@REALM!TOKEN_NAME');
   expect(connection).toContain('TOKEN_SECRET');
-  expect(connection).toContain('Connection changes are saved together');
-  expect(connection).toContain('Saved connection values stay encrypted and write-only');
+  expect(connection).toContain('Syncing saves connection changes with the import options');
+  expect(connection).toContain('Saved connection values are encrypted and cannot be read back');
   const permissions = normalizedText(guide.getElementById('permissions'));
   expect(permissions).toContain('VM.Audit on /vms');
   expect(permissions).toContain('Sys.Audit on /nodes');
@@ -819,12 +878,12 @@ test('official plugins have separate opt-in distribution and a complete Proxmox 
   const status = normalizedText(guide.getElementById('status'));
   for (const value of [
     'Proxmox sync',
-    'saved Proxmox HTTPS endpoint',
+    'saved HTTPS endpoint',
     'Unconfigured endpoint',
     'ten seconds',
     'The default is Disabled',
     'Successful syncs do not send',
-    'no retries or restart replay',
+    'not retried or replayed after restart',
   ]) {
     expect(status).toContain(value);
   }
@@ -833,11 +892,11 @@ test('official plugins have separate opt-in distribution and a complete Proxmox 
   );
   const form = manifest.views[0].components.find((component) => component.type === 'form');
   expect(manifest.connections[0].insecure_skip_verify).toBe(true);
-  expect(connection).toContain('HTTPS and certificate verification are enabled by default');
-  expect(connection).toContain('explicitly clear Verify server certificate for this connection');
+  expect(connection).toContain('HTTPS connections verify the server certificate by default');
+  expect(connection).toContain('explicitly clear Verify server certificate for that connection');
   expect(connection).toContain('PIPED_PLUGIN_CA_FILE');
-  expect(connection).toContain('keep verification enabled');
-  expect(connection).toContain('an impersonated endpoint could receive the API token');
+  expect(connection).toContain('leave verification enabled');
+  expect(connection).toContain('an impersonated endpoint could receive your API token');
   const guideText = normalizedText(guide.querySelector('article'));
   for (const field of form.fields) {
     expect(guideText).toContain(field.section);
@@ -847,10 +906,8 @@ test('official plugins have separate opt-in distribution and a complete Proxmox 
     expect(options).toContain(label);
   }
   const ownership = normalizedText(guide.getElementById('ownership'));
-  expect(ownership).toContain('preserve every existing host field, secret and version');
-  expect(ownership).toMatch(
-    /without adopting (?:that|the matching) host or blocking other new imports/,
-  );
+  expect(ownership).toContain('keep every existing host field, secret, and version');
+  expect(ownership).toMatch(/without taking ownership of that host or blocking other new imports/);
   const columns = manifest.views[0].components.find(
     (component) => component.type === 'table',
   ).columns;

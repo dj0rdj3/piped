@@ -38,6 +38,9 @@ var customDocument []byte
 //go:embed custom.js
 var customScript []byte
 
+//go:embed custom-driver.js
+var customDriver []byte
+
 //go:embed probe.html
 var probeDocument []byte
 
@@ -86,6 +89,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	vue, err := os.ReadFile("/work/vue.js")
+	if err != nil {
+		return err
+	}
 	manifest := plugins.Manifest{
 		API: 1, ID: "browser-fixture", Name: "Browser isolation fixture", Version: "1", Configurations: true, ConfigurationSync: "inspect",
 		Backend: "backend.wasm", Capabilities: []string{"secrets:read", "storage:read", "storage:write", "http:request", "schedule:write"}, Reports: []string{"echo", "inspect"}, Secrets: []string{"address", "token-username", "token"}, Actions: []string{"echo", "inspect", "unknown", "secret", "files", "native-options", "connection-check", "preview-options"},
@@ -122,7 +129,7 @@ func run() error {
 	writer := zip.NewWriter(&archive)
 	for name, data := range map[string][]byte{
 		"manifest.json": metadata, "backend.wasm": code,
-		"ui/main-custom.html": scriptDocument(customDocument, customScript),
+		"ui/main-custom.html": scriptDocument(scriptDocument(customDocument, vue), customScript),
 	} {
 		entry, err := writer.Create(name)
 		if err != nil {
@@ -245,6 +252,18 @@ func run() error {
 				observed.mu.Lock()
 				observed.Documents = append(observed.Documents, map[string]string{"requirement": r.Header.Get("Sec-Required-Connection-Allowlist"), "destination": r.Header.Get("Sec-Fetch-Dest")})
 				observed.mu.Unlock()
+				response := httptest.NewRecorder()
+				app.ServeHTTP(response, r)
+				body := response.Body.Bytes()
+				if response.Code == http.StatusOK {
+					_, policy, _ := strings.Cut(response.Header().Get("Content-Security-Policy"), "'nonce-")
+					nonce, _, _ := strings.Cut(policy, "'")
+					driver := append([]byte("<script nonce=\""+nonce+"\">"), customDriver...)
+					driver = append(driver, []byte("</script></body>")...)
+					body = bytes.Replace(body, []byte("</body>"), driver, 1)
+				}
+				writeResponse(w, response, body)
+				return
 			}
 			app.ServeHTTP(w, r)
 		}

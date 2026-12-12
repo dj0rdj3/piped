@@ -5,16 +5,16 @@ Run shell scripts on your servers over SSH from a web interface.
 ## Features
 
 - Run jobs across hosts sequentially or in parallel, manually or on a cron schedule.
-- Select or deselect job hosts individually or in bulk with search.
-- Target tags with individual exclusions, automatically including future tag members.
+- Choose hosts individually or in bulk, with search.
+- Target hosts by tag, exclude individual hosts, and include new tag members automatically.
 - Follow live terminal output, answer prompts, and cancel individual hosts.
 - Manage SSH keys, encrypted passwords and job secrets, and optional host-key approvals.
-- Send webhook notifications with body templates and per-job target selection.
+- Send templated webhook notifications to the targets selected for each job.
 - Keep run history and compressed logs in SQLite, PostgreSQL, MariaDB, or MySQL.
 - Automate through the [production API](API.md) with scoped personal keys.
 - Extend Piped with approved local [WASM and UI plugins](docs/PLUGINS.md).
 - Sync Proxmox hosts with [an official plugin](https://dj0rdj3.github.io/piped/docs/official-plugins/proxmox/).
-- Update Piped and installed official plugins from the navbar with [integrated updates](docs/OPERATIONS.md#integrated-updates).
+- Update Piped and installed official plugins from the navigation with [integrated updates](docs/OPERATIONS.md#integrated-updates).
 
 ## Screenshots
 
@@ -28,17 +28,25 @@ Run shell scripts on your servers over SSH from a web interface.
 
 ### Binary (Linux)
 
-```bash
-sudo curl -fL -o /usr/local/bin/piped "https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta7/piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
-curl -fsSL https://github.com/dj0rdj3/piped/releases/download/v1.0.0-beta7/SHA256SUMS |
-  sed -n "s|  piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')$|  /usr/local/bin/piped|p" |
-  sha256sum -c - &&
-sudo chmod 755 /usr/local/bin/piped &&
-sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /var/lib/piped &&
-piped keygen &&
-piped register &&
-piped
+Run as your normal user; the installer asks for `sudo` or `doas` when needed.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dj0rdj3/piped/main/install.sh | sh
 ```
+
+For a new installation, create your account and start Piped:
+
+```sh
+piped keygen && piped register && piped
+```
+
+<details>
+<summary>Manual installation</summary>
+
+See [manual download and verification](docs/OPERATIONS.md#manual-download), then run
+the account creation command above.
+
+</details>
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080).
 Configuration: `/var/lib/piped/.env`. Database: `/var/lib/piped/piped.db`.
@@ -58,15 +66,18 @@ docker compose pull piped
 docker compose run --rm --no-deps piped keygen
 ```
 
-Set the [HTTPS configuration](docs/OPERATIONS.md#docker-configuration) in `/var/lib/piped/.env`, then run:
+Set the [HTTPS configuration](docs/OPERATIONS.md#docker-configuration) in `/var/lib/piped/.env`,
+then run:
 
 ```bash
 docker compose run --rm --no-deps piped register
 docker compose up -d
 ```
 
-Run Compose from this directory; export the IDs again in a new shell. UI updates replace both the app and companion; Docker access stays in the companion.
+Run Compose from this directory and export the IDs again in a new shell. UI updates replace both the
+app and updater companion; only the companion has Docker access.
 
-Supported environment variables override `.env` values. Encrypted installation export and restore are available through the CLI; see the [recovery guide](docs/OPERATIONS.md#back-up-and-restore).
+Supported environment variables override `.env` values. Encrypted installation export and restore
+are available through the CLI; see the [recovery guide](docs/OPERATIONS.md#back-up-and-restore).
 
 [Configuration, services, and upgrades](docs/OPERATIONS.md) &middot; [Build from source](DEV.md)

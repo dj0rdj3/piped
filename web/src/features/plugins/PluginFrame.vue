@@ -9,7 +9,6 @@ import type {
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { connectPluginFrame } from './frame-bridge.ts';
 import { registerUnsavedChanges } from '../../lib/unsaved-changes.ts';
-import StatusMessage from '../../components/ui/StatusMessage.vue';
 
 const props = defineProps({
   plugin: { type: Object as PropType<PluginPackage>, required: true },
@@ -17,8 +16,7 @@ const props = defineProps({
   component: { type: Object as PropType<PluginComponent>, required: true },
   invoke: { type: Function as PropType<PluginInvoke>, required: true },
 });
-const frame = ref<(HTMLIFrameElement & { connectionAllowlist?: string }) | null>(null);
-const blocked = ref(false);
+const frame = ref<HTMLIFrameElement | null>(null);
 const documentToken = window.crypto.randomUUID();
 const source = computed(
   () =>
@@ -28,14 +26,8 @@ let disconnect = () => {};
 let dirty = false;
 const stopGuard = registerUnsavedChanges(() => dirty, window);
 onMounted(() => {
-  // An unknown HTML attribute is inert. Require its native reflected IDL value
-  // before fetching any package HTML, and let the server verify the UA's proof.
-  if (frame.value?.connectionAllowlist !== '()') {
-    blocked.value = true;
-    return;
-  }
   disconnect = connectPluginFrame(
-    frame.value,
+    frame.value!,
     props.plugin,
     { path: source.value, token: documentToken },
     props.invoke,
@@ -45,7 +37,7 @@ onMounted(() => {
     },
   );
   // Install navigation and handshake listeners before loading the document.
-  frame.value.src = `${source.value}#${documentToken}`;
+  frame.value!.src = `${source.value}#${documentToken}`;
 });
 onBeforeUnmount(() => {
   disconnect();
@@ -54,15 +46,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <StatusMessage v-if="blocked">
-    This custom view is unavailable because your browser cannot enforce plugin network isolation.
-  </StatusMessage>
   <iframe
-    v-else
     ref="frame"
     :title="component.label"
     sandbox="allow-scripts"
-    connectionallowlist="()"
     referrerpolicy="no-referrer"
     allow="
       camera 'none';

@@ -1,0 +1,115 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"piped/internal/auth"
+	"piped/internal/config"
+	"piped/internal/credentials"
+	"piped/internal/hosts"
+	"piped/internal/jobs"
+	"piped/internal/notifications"
+	"piped/internal/plugins"
+	"piped/internal/recovery"
+	"piped/internal/store"
+)
+
+func check(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+func required[T any](value T, err error) T { check(err); return value }
+func digest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func main() {
+	ctx := context.Background()
+	directory, output := os.Args[1], os.Args[2]
+	check(os.MkdirAll(directory, 0700))
+	check(os.MkdirAll(output, 0700))
+	env := filepath.Join(directory, ".env")
+	check(config.GenerateEnv(env))
+	document := required(os.ReadFile(env))
+	document = bytes.ReplaceAll(document, []byte("/var/lib/piped"), []byte(directory))
+	check(os.WriteFile(env, document, 0600))
+	settings := required(config.LoadFileConfiguration(env))
+	db := required(store.Open(ctx, settings.DatabasePath))
+	authentication := auth.New(db)
+	user := required(authentication.InitAdmin(ctx, "beta7-fixture", "beta7-fixture-password"))
+	_, session, err := authentication.Login(ctx, user.Username, "beta7-fixture-password")
+	check(err)
+	actor := required(authentication.Resolve(ctx, session))
+	credentialService := required(credentials.New(ctx, db, settings.Vault))
+	credential := required(credentialService.Create(ctx, actor, credentials.CreateInput{Name: "historical credential", Mode: "generate"}))
+	hostService := required(hosts.New(ctx, db, settings.Vault))
+	password, sudoPassword := "beta7-fixture-ssh-password", "beta7-fixture-sudo-password"
+	host := required(hostService.Save(ctx, actor, "", hosts.Input{Name: "historical-password-host", Address: "127.0.0.1", Port: 22, Username: "root", Password: &password, RunAsSudo: true, SudoPassword: &sudoPassword, Tags: []string{"history"}}))
+	keyHost := required(hostService.Save(ctx, actor, "", hosts.Input{Name: "historical-key-host", Address: "127.0.0.1", Port: 22, Username: "root", CredentialID: credential.ID, Tags: []string{"history"}}))
+	notificationService := required(notifications.New(ctx, db, settings.Vault))
+	webhookSecret := "beta7-fixture-webhook-secret"
+	notification := required(notificationService.Save(ctx, actor, "", notifications.Input{Name: "historical webhook", Type: "webhook", Method: "POST", ContentType: "application/json", Body: `{"text":"$job $status"}`, Enabled: true, Endpoint: &notifications.Endpoint{URL: "https://example.invalid/hook", Headers: map[string]string{"Authorization": "Bearer $WEBHOOK_TOKEN"}}, Secrets: []notifications.SecretInput{{Name: "WEBHOOK_TOKEN", Value: &webhookSecret}}}))
+	jobService := required(jobs.New(ctx, db, settings.Vault))
+	jobSecret := "beta7-fixture-job-secret-\u2603"
+	job := required(jobService.Save(ctx, actor, "", jobs.Input{Name: "historical job", Script: "printf 'historical job\\n'", HostIDs: []string{host.ID, keyHost.ID}, HostTags: []string{"history"}, ExecutionMode: "sequential", RunAsSudo: true, Schedule: &store.JobSchedule{Cron: "0 0 * * *", Enabled: false}, Secrets: []jobs.SecretInput{{Name: "APP_RECOVERY_SECRET", Value: &jobSecret}}, NotificationTargetIDs: []string{notification.ID}}))
+	_, personal, err := authentication.CreateUserAPIKey(ctx, actor, "historical personal key", []string{store.ScopeHostsRead}, 0)
+	check(err)
+	development, token, err := auth.NewAPIKey(user, "historical development key", []string{store.ScopeHostsRead}, time.Hour)
+	check(err)
+	check(db.CreateLocalAPIKey(ctx, required(db.UserByName(ctx, user.Username)), development, auth.TokenHash(token)))
+	owner := required(db.AcquireExecutionOwner(ctx))
+	_ = required(owner.Claim(ctx))
+	owned := owner.Context(ctx)
+	run := required(db.AdmitRun(owned, actor, store.RunAdmission{ID: strings.Repeat("1", 32), JobID: job.ID, RequestID: "beta7-historical-admission", Version: job.Version})).PublicRun()
+	code := 0
+	for _, target := range []store.Host{host, keyHost} {
+		check(db.AppendOutput(owned, run.ID, target.ID, []byte("historical output kept\n")))
+		check(db.SetRunHost(owned, run.ID, target.ID, "succeeded", "", &code))
+	}
+	check(db.FinishRun(owned, run.ID, "succeeded"))
+	check(owner.MarkStopped(owned))
+	check(owner.Close())
+	var packageBytes bytes.Buffer
+	archive := zip.NewWriter(&packageBytes)
+	manifest := required(archive.Create("manifest.json"))
+	_, err = manifest.Write([]byte(`{"api":1,"id":"history-fixture","name":"Historical Fixture","version":"1.0.0","capabilities":[],"actions":[],"views":[{"id":"state","title":"State","components":[{"id":"note","type":"text","label":"History","text":"Historical data"}]}]}`))
+	check(err)
+	check(archive.Close())
+	_ = required(plugins.Inspect(packageBytes.Bytes()))
+	files := map[string][]byte{"plugins/history-fixture.piped-plugin": packageBytes.Bytes(), "plugin-data/history-fixture/state.json": []byte("{\"state\":\"preserved\"}\n")}
+	for name, data := range files {
+		filename := filepath.Join(directory, name)
+		check(os.MkdirAll(filepath.Dir(filename), 0700))
+		check(os.WriteFile(filename, data, 0600))
+	}
+	version := required(db.DatabaseVersion(ctx))
+	var snapshot bytes.Buffer
+	compressed := gzip.NewWriter(&snapshot)
+	check(db.ExportSnapshot(ctx, compressed, nil))
+	check(compressed.Close())
+	check(os.WriteFile(filepath.Join(output, "beta7-database.jsonl.gz"), snapshot.Bytes(), 0600))
+	check(db.Close())
+	backup := filepath.Join(output, "beta7.piped-backup")
+	check(recovery.Export(ctx, env, backup, "v1.0.0-beta7", []byte("beta7-fixture-recovery-passphrase")))
+	metadata := map[string]any{
+		"commit": "952513f4bd81d0184ba294e830a24dc45ecf25e9", "release": "v1.0.0-beta7",
+		"database": version, "user": user, "host": host, "key_host": keyHost, "credential": credential, "job": job,
+		"notification": notification, "run_id": run.ID, "session_hash": auth.TokenHash(session), "development_key_id": development.ID,
+		"personal_key_hash": auth.TokenHash(personal), "archive_sha256": digest(required(os.ReadFile(backup))), "snapshot_sha256": digest(snapshot.Bytes()),
+		"plugin_sha256": digest(packageBytes.Bytes()), "state_sha256": digest(files["plugin-data/history-fixture/state.json"]),
+	}
+	encoded := required(json.MarshalIndent(metadata, "", "  "))
+	check(os.WriteFile(filepath.Join(output, "beta7.json"), append(encoded, '\n'), 0600))
+}

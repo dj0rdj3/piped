@@ -100,7 +100,8 @@ func (s *Service) CreateUserAPIKey(ctx context.Context, actor access.Actor, name
 	return key, token, nil
 }
 
-func (s *Service) ResolveAPIKey(ctx context.Context, token string) (access.Actor, error) {
+// ResolveAPIKey is an explicit development capability, never a reflected service method.
+func ResolveAPIKey(ctx context.Context, s *Service, token string) (access.Actor, error) {
 	return s.resolveAPIKey(ctx, token, APIKeyPrefix, "development")
 }
 

@@ -673,7 +673,7 @@ func TestScheduledPluginSecretsRequireDelegatedAuthority(t *testing.T) {
 	m, db, actor, _ := secretFixture(t, mft)
 	ctx := context.Background()
 	key := store.APIKey{ID: "configuration-key", UserID: actor.ID, Name: "Restricted configuration", Scopes: []string{store.ScopePluginsWrite}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, "configuration-hash"); err != nil {
+	if err := store.CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, actor.User), key, "configuration-hash"); err != nil {
 		t.Fatal(err)
 	}
 	restricted, err := db.ResolveAPIKey(ctx, "configuration-hash", time.Now().Unix())
@@ -808,7 +808,7 @@ func TestScheduledSecretWritesEnforceDelegationInsideStorage(t *testing.T) {
 			m, db, owner, _ := secretFixture(t, manifest)
 			ctx := context.Background()
 			key := store.APIKey{ID: "narrowed-key", UserID: owner.ID, Name: "Narrowed", Scopes: []string{store.ScopePluginsWrite}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-			if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, owner.User), key, "narrowed-hash"); err != nil {
+			if err := store.CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, owner.User), key, "narrowed-hash"); err != nil {
 				t.Fatal(err)
 			}
 			caller, err := db.ResolveAPIKey(ctx, "narrowed-hash", time.Now().Unix())

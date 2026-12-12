@@ -79,6 +79,22 @@ export async function resourceRequest(path, options = {}) {
   if (url.origin !== 'https://fixture.invalid') {
     throw fixtureError('Unexpected fixture origin: ' + url.origin);
   }
+  if (url.pathname === '/runtime') {
+    return {
+      ready: true,
+      active_runs: 0,
+      active_scripts: 0,
+      busy_runs: 0,
+      pending_results: 0,
+      retrying_persistence: 0,
+      ownership_lost: false,
+      shutdown: 'running',
+      capacity_known: true,
+      capacity_limited: false,
+      available_disk_mib: 1024,
+      minimum_disk_mib: 256,
+    };
+  }
   if (url.pathname === '/jobs/schedule-preview') {
     return { occurrences: ['2027-01-15T02:00:00Z'] };
   }

@@ -264,6 +264,11 @@
                 Configuration
               </a>
               <a
+                href="/piped/docs/maintenance/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+                >Backups and upgrades</a
+              >
+              <a
                 href="/piped/docs/api/"
                 class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
               >
@@ -321,6 +326,11 @@
               Configuration
             </a>
             <a
+              href="/piped/docs/maintenance/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >Backups and upgrades</a
+            >
+            <a
               href="/piped/docs/api/"
               class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
             >
@@ -347,8 +357,8 @@
       <article class="min-w-0 pb-12">
         <h1 class="text-4xl font-medium tracking-tight text-white sm:text-5xl">Official plugins</h1>
         <p class="mt-6 text-lg leading-8 text-muted">
-          Project-maintained plugins, distributed separately as ordinary plugin packages. Install
-          and approve only the plugins you want to use.
+          Official plugins are maintained with Piped and distributed separately. Install and approve
+          only the ones you want to use.
         </p>
         <section
           id="available"
@@ -382,21 +392,18 @@
             >.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            Download one
+            Download
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >piped-plugins.tar.gz</code
             >
-            from the
-            <a
-              class="text-accent underline underline-offset-4"
-              href="https://github.com/dj0rdj3/piped/releases"
-              >matching Piped release</a
-            >, extract it, and install only the packages you need. The bundle includes checksums and
-            approval fingerprints. An application download does not install or enable any plugin.
-            Once installed, verified official packages update and roll back together with Piped
-            through its integrated updater, preserving configuration, private data and schedules.
-            Disabled plugins stay disabled; third-party and modified packages retain manual approval
-            rules.
+            from the matching Piped release and extract the packages you need. The bundle includes
+            checksums and approval fingerprints. Downloading Piped itself does not install or enable
+            plugins.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Once installed, verified official packages update and roll back with Piped through its
+            integrated updater. Settings, private data, and schedules are preserved. Disabled
+            plugins stay disabled. Third-party and modified packages still need manual approval.
           </p>
         </section>
         <section
@@ -438,9 +445,10 @@
         >
           <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Updates and removal</h2>
           <p class="my-4 text-base leading-8 text-muted">
-            Each rebuilt archive needs a new approval. Review the changed source and capabilities
-            before replacing it. Follow the plugin's guide for any settings or permissions that need
-            to be renewed after an update.
+            For manual replacements, review the changed source and capabilities and approve the new
+            archive fingerprint. Verified official replacements installed by Piped's integrated
+            updater follow the update process above. Check the plugin's guide for any settings or
+            permissions you need to renew after an update.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             Removing an approval or archive stops execution after restart and preserves stored

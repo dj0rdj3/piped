@@ -1,4 +1,5 @@
-.PHONY: setup frontend frontend-dev web-dev site site-preview build install build-dev docker-binary docker-image plugins lint-docker dev test lint format check check-vuln check-gosec check-setup check-databases check-plugin-browser check-test-contracts coverage coverage-all clean clean-cache
+.PHONY: setup frontend frontend-dev web-dev site site-preview build install build-dev docker-binary docker-image plugins lint-docker dev test lint format check check-vuln check-gosec check-setup check-install check-databases check-plugin-browser check-update-integration check-capacity check-test-contracts coverage coverage-all clean clean-cache
+.PHONY: test-production test-development test-race-production test-race-development test-frontend check-static
 
 export GOCACHE := $(CURDIR)/.cache/go-build
 export GOPATH := $(CURDIR)/.cache/go
@@ -14,9 +15,11 @@ export PATH := $(CURDIR)/.tools/bin:$(CURDIR)/.tools/go/bin:$(CURDIR)/.tools/nod
 GO_PACKAGES := ./bundled-plugins/... ./cmd/... ./internal/... ./pluginapi/... ./web ./scripts/check-databases ./scripts/coverage-go ./scripts/pack-plugin ./scripts/test-go ./tests/testdatabase ./tests/testsyscall ./tests/_go/internal/httpserver/integration ./tests/_go/scripts/check-plugin-browser/... ./tests/_go/scripts/setup
 GO_TEST := go run ./scripts/test-go
 GO_COVER_PACKAGES := ./bundled-plugins/...,./cmd/...,./internal/...,./pluginapi/...,./web
+GO_DEPENDENCY_COVERAGE := test-results/coverage/recovery-dependencies-production.out test-results/coverage/recovery-dependencies-development.out test-results/coverage/store-catalog-production.out test-results/coverage/store-catalog-development.out
 GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@$(shell cat scripts/govulncheck.version)
 DOCKER_PLATFORM ?= linux/amd64
 DOCKER_IMAGE ?= piped:local
+DATABASE_TEST_PARALLELISM ?= 1
 export PIPED_BIN_PATH ?= /usr/local/bin/piped
 
 setup:
@@ -68,34 +71,44 @@ dev: export PIPED_ENV_FILE ?= $(CURDIR)/.env
 dev: frontend-dev
 	CGO_ENABLED=0 go run -buildvcs=false -tags development ./cmd/piped --development --listen 127.0.0.1:8080 --public-url http://127.0.0.1:5173
 
-test: frontend
+test-production: frontend
 	CGO_ENABLED=0 $(GO_TEST) test $(GO_PACKAGES)
+
+test-development: frontend
 	CGO_ENABLED=0 $(GO_TEST) test -tags development $(GO_PACKAGES)
-	CGO_ENABLED=1 $(GO_TEST) test -race -timeout=20m $(GO_PACKAGES)
-	CGO_ENABLED=1 $(GO_TEST) test -tags development -race -timeout=20m $(GO_PACKAGES)
+
+test-race-production: frontend
+	CGO_ENABLED=1 $(GO_TEST) test -race -timeout=30m $(GO_PACKAGES)
+
+test-race-development: frontend
+	CGO_ENABLED=1 $(GO_TEST) test -tags development -race -timeout=30m $(GO_PACKAGES)
+
+test-frontend: frontend
 	npm --prefix web test
+
+test: test-production test-development test-race-production test-race-development test-frontend
 
 coverage: frontend
 	mkdir -p test-results/coverage
-	PIPED_WASI_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/sdk-wasi-production.out CGO_ENABLED=0 $(GO_TEST) test -coverpkg=$(GO_COVER_PACKAGES) -coverprofile=test-results/coverage/go-production.out $(GO_PACKAGES)
+	PIPED_RECOVERY_DEPENDENCY_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/recovery-dependencies-production.out PIPED_STORE_CATALOG_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/store-catalog-production.out PIPED_WASI_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/sdk-wasi-production.out CGO_ENABLED=0 $(GO_TEST) test -coverpkg=$(GO_COVER_PACKAGES) -coverprofile=test-results/coverage/go-production.out $(GO_PACKAGES)
 	go tool cover -func=test-results/coverage/go-production.out > test-results/coverage/go-production.txt
-	PIPED_WASI_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/sdk-wasi-development.out CGO_ENABLED=0 $(GO_TEST) test -tags development -coverpkg=$(GO_COVER_PACKAGES) -coverprofile=test-results/coverage/go-development.out $(GO_PACKAGES)
+	PIPED_RECOVERY_DEPENDENCY_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/recovery-dependencies-development.out PIPED_STORE_CATALOG_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/store-catalog-development.out PIPED_WASI_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/sdk-wasi-development.out CGO_ENABLED=0 $(GO_TEST) test -tags development -coverpkg=$(GO_COVER_PACKAGES) -coverprofile=test-results/coverage/go-development.out $(GO_PACKAGES)
 	go tool cover -func=test-results/coverage/go-development.out > test-results/coverage/go-development.txt
-	go run ./scripts/coverage-go -output test-results/coverage/go-all.out test-results/coverage/go-production.out test-results/coverage/go-development.out test-results/coverage/sdk-wasi-production.out test-results/coverage/sdk-wasi-development.out
+	go run ./scripts/coverage-go -output test-results/coverage/go-all.out test-results/coverage/go-production.out test-results/coverage/go-development.out test-results/coverage/sdk-wasi-production.out test-results/coverage/sdk-wasi-development.out $(GO_DEPENDENCY_COVERAGE)
 	go tool cover -func=test-results/coverage/go-all.out > test-results/coverage/go-all.txt
 	npm --prefix web run test:coverage
 
 coverage-all: coverage
-	go run ./scripts/check-databases --database-packages --coverage-dir test-results/coverage/databases --report test-results/coverage/databases.json postgres:18 mariadb:11.8 mysql:8.4
+	go run ./scripts/check-databases --memory 2g --database-packages --parallel $(DATABASE_TEST_PARALLELISM) --coverage-dir test-results/coverage/databases --report test-results/coverage/databases.json postgres:18 mariadb:11.8 mysql:8.4
 	go run ./scripts/coverage-go -require-complete -output test-results/coverage/go-all.out test-results/coverage/go-production.out test-results/coverage/go-development.out \
 		test-results/coverage/sdk-wasi-production.out test-results/coverage/sdk-wasi-development.out \
 		test-results/coverage/databases/postgres-18-production.out test-results/coverage/databases/postgres-18-development.out \
 		test-results/coverage/databases/mariadb-11.8-production.out test-results/coverage/databases/mariadb-11.8-development.out \
-		test-results/coverage/databases/mysql-8.4-production.out test-results/coverage/databases/mysql-8.4-development.out
+		test-results/coverage/databases/mysql-8.4-production.out test-results/coverage/databases/mysql-8.4-development.out $(GO_DEPENDENCY_COVERAGE)
 	go tool cover -func=test-results/coverage/go-all.out > test-results/coverage/go-all.txt
 
 lint:
-	shellcheck scripts/*.sh
+	shellcheck install.sh scripts/*.sh
 	@test -z "$$(gofmt -l bundled-plugins cmd internal pluginapi web/embed.go scripts tests)" || (gofmt -l bundled-plugins cmd internal pluginapi web/embed.go scripts tests; exit 1)
 	CGO_ENABLED=0 $(GO_TEST) vet $(GO_PACKAGES)
 	CGO_ENABLED=0 $(GO_TEST) vet -tags development $(GO_PACKAGES)
@@ -117,21 +130,33 @@ check-vuln: frontend
 check-gosec: frontend
 	sh scripts/check-gosec.sh
 
-check: lint test check-vuln check-gosec check-test-contracts
+check-static: lint check-vuln check-gosec check-test-contracts
 	npm --prefix web run check:production
 	npm --prefix web run check:tooling
 
+check: lint test check-static
+
 check-databases: frontend
-	go run ./scripts/check-databases
+	go run ./scripts/check-databases --memory 2g --parallel $(DATABASE_TEST_PARALLELISM)
 
 check-plugin-browser: frontend
 	PIPED_PLUGIN_BROWSER_CONTAINER_TESTS=1 PIPED_PLUGIN_BROWSER_REPORT=test-results/plugin-native-browser.json $(GO_TEST) test -v -count=1 -timeout 10m ./tests/_go/scripts/check-plugin-browser
+
+check-update-integration: docker-image
+	PIPED_UPDATE_DOCKER_TESTS=1 PIPED_UPDATE_COMPOSE_TESTS=1 PIPED_UPDATE_COMPANION_TESTS=1 $(GO_TEST) test -v -count=1 -timeout 30m -run '^(TestDockerUpdateRecreatesRealContainerAndRestoresFailedCandidate|TestComposeUIUpdateAndRollbackSurviveRealReconciliation|TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint|TestNativeUIUpdatesRefreshBothProcessesTwiceAndRollbackFailedSupervisor|TestComposeStopDrainsActiveWorkBeforeSlowDatabaseClose)$$' ./internal/update
+
+check-capacity: frontend docker-image
+	PIPED_OUTPUT_IO_REPORT=$(CURDIR)/test-results/output-io.json PIPED_DISK_FULL_TESTS=1 $(GO_TEST) test -v -count=1 -timeout 5m -run '^(TestOutputCommitMeasurementPreservesEveryAcknowledgedPacket|TestDiskFullPreservesAcknowledgedOutputAndAllowsRecovery)$$' ./internal/store
+	PIPED_CAPACITY_SOAK_TESTS=1 PIPED_CAPACITY_SOAK_SECONDS="$${PIPED_CAPACITY_SOAK_SECONDS:-300}" $(GO_TEST) test -v -count=1 -timeout 70m -run '^TestSupportedWorkloadCapacitySoak$$' ./internal/update
 
 check-test-contracts: frontend
 	node web/scripts/check-test-contracts.mjs
 
 check-setup:
 	PIPED_SETUP_CONTAINER_TESTS=1 $(GO_TEST) test -v -parallel 2 -timeout 90m -run '^TestSetupContainers$$' ./tests/_go/scripts/setup
+
+check-install:
+	PIPED_INSTALL_CONTAINER_TESTS=1 npm --prefix web test -- tests/scripts/install-containers.test.js
 
 clean:
 	rm -rf bin web/dist web/dist-site

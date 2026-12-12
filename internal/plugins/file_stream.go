@@ -11,6 +11,7 @@ import (
 
 	"github.com/tetratelabs/wazero/api"
 
+	"piped/internal/capacity"
 	"piped/pluginapi"
 )
 
@@ -275,6 +276,11 @@ func (m *Manager) fileIO(ctx context.Context, module api.Module, operation, hand
 	var count int
 	var err error
 	if writable {
+		guarded := capacity.Inherit(ctx, m.ctx)
+		if capacity.Check(guarded) != nil || capacity.RequireSpace(guarded, call.entry.storage.Name(), uint64(length)) != nil {
+			stream.failed = true
+			return -1
+		}
 		count, err = stream.file.Write(buffer)
 	} else {
 		count, err = stream.file.Read(buffer)

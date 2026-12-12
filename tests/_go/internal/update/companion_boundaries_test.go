@@ -170,7 +170,7 @@ func TestCompanionPreparationRejectsUnsafeTargetsWithoutDowntime(t *testing.T) {
 				e.containers[oldContainerID] = app
 			}
 			e.containers[helperOldID] = helper
-			if err := d.Prepare(context.Background(), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err == nil {
+			if err := d.Prepare(preparedFixtureContext(t, context.Background(), d, "v1.0.1"), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err == nil {
 				t.Fatal("unsafe companion was accepted", scenario)
 			}
 			for _, call := range e.calls {

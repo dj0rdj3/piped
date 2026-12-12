@@ -183,7 +183,7 @@ func TestPluginNotificationSubscriptionRequiresAllScopes(t *testing.T) {
 		}
 		id := fmt.Sprintf("key-%d", i)
 		key := APIKey{ID: id, UserID: actor.ID, Name: "Restricted", Scopes: scopes, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-		if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, id); err != nil {
+		if err := CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, actor.User), key, id); err != nil {
 			t.Fatal(err)
 		}
 		restricted, err := db.ResolveAPIKey(ctx, id, time.Now().Unix())

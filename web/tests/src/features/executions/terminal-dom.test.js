@@ -76,3 +76,27 @@ test('growing logs beyond the browser height limit preserves a paused reading po
   assert.ok(terminal.scrollTop > 0 && terminal.scrollTop < 100000);
   assert.ok(terminal.querySelector('pre').textContent.length < 1000);
 });
+
+test('bounded history window changes retain logical reading anchors in both directions', async () => {
+  installTerminalLayout();
+  const view = await mountView('features/executions/TerminalOutput.vue', {
+    props: { text: 'first\nsecond\nthird\n', following: false },
+  });
+  const component = view.instance.value;
+  const terminal = component.element;
+  terminal.scrollTop = 19.5;
+  const previous = component.capturePosition();
+  assert.deepEqual(previous, { top: 19.5, rows: 4 });
+  const expandedRows = component.measureRows('older\nfirst\nsecond\nthird\n');
+  await view.setProps({ text: 'older\nfirst\nsecond\n' });
+  component.restorePosition(previous, expandedRows, false);
+  assert.equal(terminal.scrollTop, 39);
+  const forward = component.capturePosition();
+  const fullRows = component.measureRows('older\nfirst\nsecond\nnewer\n');
+  await view.setProps({ text: 'first\nsecond\nnewer\n' });
+  component.restorePosition(forward, fullRows, true);
+  assert.equal(terminal.scrollTop, 19.5);
+  view.unmount();
+  assert.equal(component.capturePosition().top, 0);
+  component.restorePosition(forward, fullRows, true);
+});

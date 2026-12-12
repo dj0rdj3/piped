@@ -26,13 +26,25 @@ var errInjectedStorage = errors.New("injected storage failure")
 // before execution. The oracle is transaction atomicity, independent of the SQL
 // implementation: failure must be reported and every persisted row preserved.
 type storageFault struct {
-	mu          sync.Mutex
-	at, calls   int
-	points      []string
-	corruptRows bool
+	mu                 sync.Mutex
+	at, calls          int
+	points             []string
+	corruptRows        bool
+	commitDelay        time.Duration
+	execFailure        func(string) error
+	queryFailure       func(string) error
+	transactionFailure func(string) error
 }
 
 func (f *storageFault) hit(point string) error {
+	if f.transactionFailure != nil {
+		if err := f.transactionFailure(point); err != nil {
+			return err
+		}
+	}
+	if point == "commit" && f.commitDelay > 0 {
+		time.Sleep(f.commitDelay)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.corruptRows && point != "row read" {
@@ -80,6 +92,11 @@ func (c *faultConnection) BeginTx(ctx context.Context, options driver.TxOptions)
 	return &faultTransaction{Tx: tx, fault: c.fault}, nil
 }
 func (c *faultConnection) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	if c.fault.execFailure != nil {
+		if err := c.fault.execFailure(query); err != nil {
+			return nil, err
+		}
+	}
 	if err := c.fault.hit("exec"); err != nil {
 		return nil, err
 	}
@@ -90,6 +107,11 @@ func (c *faultConnection) ExecContext(ctx context.Context, query string, args []
 	return faultResult{Result: result, fault: c.fault}, nil
 }
 func (c *faultConnection) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	if c.fault.queryFailure != nil {
+		if err := c.fault.queryFailure(query); err != nil {
+			return nil, err
+		}
+	}
 	if err := c.fault.hit("query"); err != nil {
 		return nil, err
 	}
@@ -220,7 +242,7 @@ func newAtomicFixture(t *testing.T) atomicFixture {
 	if err := db.CreateUserAPIKey(ctx, a, APIKey{ID: "existing-key", UserID: a.ID, Name: "Existing", Purpose: "production", Scopes: []string{ScopeJobsRead}, CreatedAt: 1, ExpiresAt: 2}, "existing-key-hash"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CreateLocalAPIKey(ctx, u, APIKey{ID: "existing-local-key", UserID: u.ID, Name: "Fixture local key", Scopes: []string{ScopeJobsRead}, CreatedAt: 1, ExpiresAt: 2}, "existing-local-key-hash"); err != nil {
+	if err := CreateLocalAPIKey(ctx, db, u, APIKey{ID: "existing-local-key", UserID: u.ID, Name: "Fixture local key", Scopes: []string{ScopeJobsRead}, CreatedAt: 1, ExpiresAt: 2}, "existing-local-key-hash"); err != nil {
 		t.Fatal(err)
 	}
 	return atomicFixture{db: db, actor: a, job: job, host: host, target: target, other: other, account: u}
@@ -344,9 +366,9 @@ func TestStorageFailuresPreserveTransactionAtomicity(t *testing.T) {
 			return f.db.CreateSession(ctx, f.account, "new-session", time.Now().Unix(), time.Now().Add(time.Hour).Unix())
 		}},
 		{"local key", false, func(f atomicFixture) error {
-			return f.db.CreateLocalAPIKey(ctx, f.account, APIKey{ID: "new-local-key", UserID: f.actor.ID, Name: "New fixture", Scopes: []string{ScopeJobsRead}, CreatedAt: 1, ExpiresAt: 2}, "new-local-key-hash")
+			return CreateLocalAPIKey(ctx, f.db, f.account, APIKey{ID: "new-local-key", UserID: f.actor.ID, Name: "New fixture", Scopes: []string{ScopeJobsRead}, CreatedAt: 1, ExpiresAt: 2}, "new-local-key-hash")
 		}},
-		{"revoke local key", false, func(f atomicFixture) error { return f.db.RevokeLocalAPIKey(ctx, "existing-local-key") }},
+		{"revoke local key", false, func(f atomicFixture) error { return RevokeLocalAPIKey(ctx, f.db, "existing-local-key") }},
 		{"complete hosts page", true, func(f atomicFixture) error { _, err := f.db.HostsPage(ctx, f.actor, ListRequest{}); return err }},
 		{"search job hosts", true, func(f atomicFixture) error {
 			_, err := f.db.JobsPage(ctx, f.actor, ListRequest{Limit: 1, Query: "fixture"})
@@ -500,7 +522,7 @@ func TestExecutionStorageFailuresPreserveTransactionAtomicity(t *testing.T) {
 		{"job latest result", true, func(f atomicFixture) error { _, err := f.db.Jobs(ctx, f.actor); return err }},
 		{"run detail", true, func(f atomicFixture) error { _, err := f.db.Run(ctx, f.actor, "run"); return err }},
 		{"run history", true, func(f atomicFixture) error { _, err := f.db.Runs(ctx, f.actor, f.job.ID); return err }},
-		{"run deletion", false, func(f atomicFixture) error { return f.db.DeleteCompletedRun(ctx, f.actor, "run") }},
+		{"run deletion", false, func(f atomicFixture) error { return DeleteCompletedRun(ctx, f.db, f.actor, "run") }},
 		{"archive block", false, func(f atomicFixture) error { _, err := f.db.compressOutputBlock(ctx, "run", f.host.ID); return err }},
 		{"plugin metadata", true, func(f atomicFixture) error { _, err := f.db.PluginSecretMetadata(ctx, f.actor, "fixture"); return err }},
 		{"plugin secret", true, func(f atomicFixture) error { _, err := f.db.PluginSecret(ctx, f.actor, "fixture", "token"); return err }},
@@ -618,7 +640,6 @@ func TestRelatedResourceFailuresPreserveTransactionAtomicity(t *testing.T) {
 		}
 		return f
 	}
-	minute := time.Now().Add(2 * time.Minute).Truncate(time.Minute)
 	checkStorageFaultCases(t, fixture, []atomicCase{
 		{"rename referenced credential", false, func(f atomicFixture) error {
 			return f.db.RenameCredential(ctx, f.actor, "credential", "Changed credential")
@@ -640,6 +661,9 @@ func TestRelatedResourceFailuresPreserveTransactionAtomicity(t *testing.T) {
 		}},
 		{"scheduled jobs", true, func(f atomicFixture) error { _, err := f.db.ScheduledJobs(ctx); return err }},
 		{"scheduled admission", false, func(f atomicFixture) error {
+			// Every fixture activates its schedule at creation time. Choose a due
+			// minute after this fixture, not before the entire fault matrix runs.
+			minute := time.Now().Add(2 * time.Minute).Truncate(time.Minute)
 			_, err := f.db.CreateScheduledRun(ctx, "scheduled", f.job.ID, f.job.Version, minute.Unix(), func() time.Time { return minute })
 			return err
 		}},

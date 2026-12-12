@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - "v[0-9]*"
+      - 'v[0-9]*'
 
 permissions:
   contents: read
@@ -13,12 +13,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+
   release:
+    needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: write
       packages: write
+      id-token: write
+      attestations: write
     defaults:
       run:
         shell: bash
@@ -28,7 +34,15 @@ jobs:
       - name: Check out the release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
+
+      - name: Require successful verification of this exact commit
+        env:
+          VERIFIED_SHA: ${{ needs.verify.outputs.commit }}
+        run: |
+          test "$VERIFIED_SHA" = "$(git rev-parse HEAD)"
+          test "$VERIFIED_SHA" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
 
       - name: Validate the version and prepare image metadata
         id: metadata
@@ -40,6 +54,11 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "tag=$image:$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Set up the pinned metadata toolchain
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.2'
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -79,28 +98,44 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
 
-      - name: Build and publish the container image
+      - name: Build and push the untagged immutable container image
         env:
           IMAGE: ${{ steps.metadata.outputs.image }}
-          IMAGE_TAG: ${{ steps.metadata.outputs.tag }}
         run: |
-          tags=(--tag "$IMAGE_TAG")
-          if [[ "$RELEASE_TAG" != *-* ]]; then
-            tags+=(--tag "$IMAGE:latest")
-          elif [[ "${RELEASE_TAG#*-}" =~ ^beta([0-9]+)?([.-][a-zA-Z0-9]+)*$ ]]; then
-            tags+=(--tag "$IMAGE:beta")
-          fi
           docker buildx build \
             --platform linux/amd64,linux/arm64 \
             --no-cache-filter checked \
             --build-arg "PIPED_VERSION=$RELEASE_TAG" \
             --target runtime \
+            --metadata-file dist/image-metadata.json \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=$RELEASE_TAG" \
-            "${tags[@]}" \
-            --push \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
             .
+
+      - name: Generate the dependency inventory and canonical release manifest
+        run: |
+          created=$(git show -s --format=%cI HEAD)
+          created=$(date --utc --date="$created" +%Y-%m-%dT%H:%M:%SZ)
+          node web/scripts/release-metadata-cli.mjs dist "$RELEASE_TAG" \
+            "$(git rev-parse HEAD)" "$created" web/package-lock.json
+
+      - name: Attest the exact release manifest from this workflow
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/release-manifest.json
+
+      - name: Package the signed provenance and final checksums
+        env:
+          BUNDLE_PATH: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          install -m 0644 "$BUNDLE_PATH" dist/release-manifest.sigstore.json
+          cd dist || exit 1
+          sha256sum piped-amd64 piped-arm64 piped-plugins.tar.gz \
+            dependency-inventory.spdx.json release-manifest.json \
+            release-manifest.sigstore.json > SHA256SUMS
 
       - name: Publish the GitHub release
         env:
@@ -116,7 +151,27 @@ jobs:
             --title "$RELEASE_TAG" \
             --generate-notes \
             "${options[@]}" \
-            dist/piped-amd64 dist/piped-arm64 dist/piped-plugins.tar.gz dist/SHA256SUMS
+            dist/piped-amd64 dist/piped-arm64 dist/piped-plugins.tar.gz dist/SHA256SUMS \
+            dist/dependency-inventory.spdx.json dist/release-manifest.json \
+            dist/release-manifest.sigstore.json
+
+      - name: Publish image tags after signed release assets exist
+        env:
+          IMAGE: ${{ steps.metadata.outputs.image }}
+        run: |
+          digest=$(node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const manifest = JSON.parse(readFileSync("dist/release-manifest.json", "utf8"));
+            if (!/^ghcr\.io\/dj0rdj3\/piped@sha256:[a-f0-9]{64}$/.test(manifest.image)) process.exit(1);
+            process.stdout.write(manifest.image);
+          ')
+          tags=(--tag "$IMAGE:$RELEASE_TAG")
+          if [[ "$RELEASE_TAG" != *-* ]]; then
+            tags+=(--tag "$IMAGE:latest")
+          elif [[ "${RELEASE_TAG#*-}" =~ ^beta([0-9]+)?([.-][a-zA-Z0-9]+)*$ ]]; then
+            tags+=(--tag "$IMAGE:beta")
+          fi
+          docker buildx imagetools create "${tags[@]}" "$digest"
 
       - name: Sign out of GHCR
         if: always()

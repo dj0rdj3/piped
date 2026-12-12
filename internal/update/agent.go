@@ -15,7 +15,11 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+	"piped/internal/capacity"
+	"piped/internal/recovery"
 )
+
+const updateMaintenanceTimeout = 30 * time.Minute
 
 type Metadata struct {
 	Version string `json:"version"`
@@ -46,7 +50,9 @@ type Status struct {
 type deployment interface {
 	Current(context.Context) (Metadata, error)
 	Prepare(context.Context, Release, Metadata) error
+	Abort(context.Context) error
 	Stop(context.Context) error
+	Backup(context.Context) error
 	Replace(context.Context) error
 	Start(context.Context) error
 	Healthy(context.Context, string) error
@@ -65,6 +71,7 @@ type Agent struct {
 	deployment   deployment
 	directory    string
 	download     *http.Client
+	authority    func(context.Context) (releaseAuthority, error)
 	busy         bool
 	closing      bool
 	generation   uint64
@@ -72,7 +79,7 @@ type Agent struct {
 }
 
 func newAgent(target deployment, directory string) *Agent {
-	return &Agent{deployment: target, directory: directory, download: downloadClient(), checker: NewChecker(), status: Status{Managed: true, Phase: "idle"}}
+	return &Agent{deployment: target, directory: directory, download: downloadClient(), authority: officialReleaseAuthority, checker: NewChecker(), status: Status{Managed: true, Phase: "idle"}}
 }
 
 func (a *Agent) snapshot() Status {
@@ -89,7 +96,7 @@ func (a *Agent) progress(phase, message string) {
 
 func (a *Agent) check(ctx context.Context) error {
 	a.mu.Lock()
-	busy := a.busy || a.waiting
+	busy := a.busy || a.waiting || a.closing
 	generation := a.generation
 	a.mu.Unlock()
 	if busy {
@@ -102,7 +109,7 @@ func (a *Agent) check(ctx context.Context) error {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.busy || a.generation != generation {
+	if a.busy || a.closing || a.generation != generation {
 		return nil
 	}
 	if err != nil {
@@ -131,7 +138,7 @@ func (a *Agent) start(ctx context.Context, version string) bool {
 			a.busy = false
 			a.mu.Unlock()
 		}()
-		bounded, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		bounded, cancel := context.WithTimeout(ctx, updateMaintenanceTimeout)
 		defer cancel()
 		a.apply(bounded, release)
 	})
@@ -146,7 +153,15 @@ func (a *Agent) apply(ctx context.Context, release Release) {
 		if installedErr != nil || candidateErr != nil || !newer(candidate, installed) {
 			err = errors.New("selected release is no longer newer than the installed version")
 		} else {
-			err = prepareOfficialPlugins(ctx, a.download, a.directory, current.Version, release.Version)
+			var verified context.Context
+			err = capacity.Check(ctx)
+			if err == nil {
+				verified, err = a.authenticateRelease(ctx, current, release)
+			}
+			if err == nil {
+				ctx = verified
+				err = prepareOfficialPlugins(ctx, a.download, a.directory, current.Version, release.Version)
+			}
 			if err == nil {
 				err = a.deployment.Prepare(ctx, release, current)
 			}
@@ -154,14 +169,35 @@ func (a *Agent) apply(ctx context.Context, release Release) {
 	}
 	if err != nil {
 		slog.Error("update verification failed", "error", err)
+		cleanOfficialCandidate(a.directory, current.Version, release.Version)
 		a.progress("failed", "Update verification failed. The running installation was not changed. Check the updater logs.")
-		if errors.Is(err, ErrManualUpgrade) {
-			a.progress("failed", "This release changes the database schema. Back up your data and upgrade manually. The running installation was not changed.")
+		return
+	}
+	if err := capacity.Check(ctx); err != nil {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		if err := a.deployment.Abort(cleanup); err != nil {
+			slog.Error("prepared update cleanup failed", "error", err)
+			a.mu.Lock()
+			a.closing = true
+			a.status.Available = Release{}
+			a.status.Phase, a.status.Message = "failed", "Update stopped before restart. Prepared state could not be cleaned up; retain recovery files and restart the updater after resolving the storage error."
+			a.mu.Unlock()
+			return
 		}
+		cleanOfficialCandidate(a.directory, current.Version, release.Version)
+		a.progress("failed", "Update stopped before restart because local storage capacity is low or unavailable.")
 		return
 	}
 	a.progress("restarting", "Restarting Piped. Running jobs will be interrupted.")
 	err = a.deployment.Stop(ctx)
+	if err == nil {
+		a.progress("backing_up", "Creating and verifying an encrypted installation checkpoint.")
+		err = a.deployment.Backup(ctx)
+		if err == nil {
+			a.progress("restarting", "Preparing the updated database and starting Piped.")
+		}
+	}
 	if err == nil {
 		err = a.deployment.Replace(ctx)
 	}
@@ -182,17 +218,37 @@ func (a *Agent) apply(ctx context.Context, release Release) {
 		a.mu.Unlock()
 		return
 	}
+	if errors.Is(err, errNativeRefresh) {
+		a.mu.Lock()
+		a.closing = true
+		a.status.Phase, a.status.Message = "checking", "Refreshing the native updater supervisor."
+		a.mu.Unlock()
+		return
+	}
 	if err != nil {
 		slog.Error("updated server failed", "error", err)
 		a.progress("rolling_back", "The updated server did not become ready. Restoring the previous version.")
 		// Recovery has its own budget, including when the update was cancelled.
-		recovery, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		recoveryContext, cancel := context.WithTimeout(context.Background(), updateMaintenanceTimeout)
 		defer cancel()
-		if err := a.deployment.Rollback(recovery); err != nil {
+		if err := a.deployment.Rollback(recoveryContext); err != nil {
+			if errors.Is(err, recovery.ErrUpgradeCommitted) {
+				a.mu.Lock()
+				a.closing = true
+				a.status.Current, a.status.Available = release.Version, Release{}
+				a.status.Phase, a.status.Message = "failed", "The update committed. Resolve readiness or cleanup errors and restart the updater to finish recovery."
+				a.mu.Unlock()
+				return
+			}
 			slog.Error("update recovery failed", "error", err)
-			a.progress("failed", "Automatic recovery failed. The previous installation was retained. Check the updater logs before restarting.")
+			a.mu.Lock()
+			a.closing = true
+			a.status.Available = Release{}
+			a.status.Phase, a.status.Message = "failed", "Automatic recovery failed. The previous installation was retained. Check the updater logs before restarting."
+			a.mu.Unlock()
 			return
 		}
+		cleanOfficialCandidate(a.directory, current.Version, release.Version)
 		a.progress("rolled_back", "The update failed. The previous version has been restored.")
 		return
 	}
@@ -288,10 +344,10 @@ func (a *Agent) serveTarget(ctx context.Context, directory string, start func() 
 	if err := os.Chmod(socketPath(directory), 0600); err != nil {
 		return err
 	}
+	defer func() { result = errors.Join(result, a.deployment.Close()) }()
 	if err := start(); err != nil {
 		return err
 	}
-	defer func() { result = errors.Join(result, a.deployment.Close()) }()
 	server := &http.Server{Handler: a.handler(ctx), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 4096}
 	done := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {

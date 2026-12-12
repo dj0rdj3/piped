@@ -78,6 +78,7 @@ func (s *Store) initialize(ctx context.Context) error {
 	if err := s.migrate(ctx); err != nil {
 		return fmt.Errorf("migrate database: %w", err)
 	}
+	s.db.guarded = true
 	if err := s.initializeHostTags(ctx); err != nil {
 		return fmt.Errorf("initialize host membership: %w", err)
 	}
@@ -107,6 +108,7 @@ func (s *Store) verifyDurability(ctx context.Context) error {
 type database struct {
 	*sql.DB
 	dialect string
+	guarded bool
 }
 
 type transaction struct {
@@ -130,6 +132,12 @@ func (d *database) BeginTx(ctx context.Context, options *sql.TxOptions) (*transa
 		}
 	}
 	wrapped := &transaction{Tx: tx, database: d}
+	if d.guarded {
+		if err := d.checkUpdateGuard(ctx, wrapped); err != nil {
+			_ = tx.Rollback()
+			return nil, err
+		}
+	}
 	if err := authorizeExecutionOwner(ctx, wrapped); err != nil {
 		_ = tx.Rollback()
 		return nil, err
@@ -138,7 +146,7 @@ func (d *database) BeginTx(ctx context.Context, options *sql.TxOptions) (*transa
 }
 
 func (d *database) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if d.dialect == "sqlite" && ctx.Value(executionOwnerContextKey{}) == nil {
+	if d.dialect == "sqlite" && !d.guarded && ctx.Value(executionOwnerContextKey{}) == nil {
 		return d.DB.ExecContext(ctx, d.query(query), sqlArguments(args)...)
 	}
 	tx, err := d.BeginTx(ctx, nil)

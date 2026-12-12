@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"piped/internal/capacity"
 	"piped/pluginapi"
 )
 
@@ -221,6 +222,10 @@ func (m *Manager) storageCall(ctx context.Context, call *invocation, method stri
 		_, err = io.ReadFull(stream.file, data)
 		return data, err
 	case "storage.write":
+		guarded := capacity.Inherit(ctx, m.ctx)
+		if capacity.Check(guarded) != nil || capacity.RequireSpace(guarded, root.Name(), uint64(len(request.Data))) != nil {
+			return nil, errStorage
+		}
 		stream, err := openStorageFile(call, request.Name, true)
 		if err != nil {
 			return nil, err

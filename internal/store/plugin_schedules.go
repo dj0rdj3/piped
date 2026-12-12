@@ -13,7 +13,7 @@ import (
 
 func readPluginSchedule(ctx context.Context, tx writeTransaction, id string) (PluginSchedule, error) {
 	var value PluginSchedule
-	err := tx.QueryRowContext(ctx, `SELECT action, interval_minutes, enabled, version, next_run FROM plugin_schedules WHERE plugin_id = ?`, id).Scan(&value.Action, &value.IntervalMinutes, &value.Enabled, &value.Version, &value.NextRun)
+	err := tx.QueryRowContext(ctx, `SELECT action, interval_minutes, enabled, version, next_run, package_hash FROM plugin_schedules WHERE plugin_id = ?`, id).Scan(&value.Action, &value.IntervalMinutes, &value.Enabled, &value.Version, &value.NextRun, &value.Approval)
 	if errors.Is(err, sql.ErrNoRows) {
 		return value, nil
 	}
@@ -60,6 +60,7 @@ func (s *Store) SavePluginSchedule(ctx context.Context, actor Actor, id, hash st
 		return PluginSchedule{}, err
 	}
 	value.Version++
+	value.Approval = hash
 	return value, tx.Commit()
 }
 

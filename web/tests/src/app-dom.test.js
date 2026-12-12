@@ -218,6 +218,9 @@ for (const path of [
         if (resource === '/auth/me') {
           return { user };
         }
+        if (resource === '/runtime') {
+          return resourceRequest(resource, {});
+        }
         throw Object.assign(new Error('Expired'), { status: 401 });
       },
     });
@@ -235,6 +238,11 @@ test('saved settings update the authenticated app and expired writes revoke the 
       if (path === '/auth/me') {
         return { user: { ...user } };
       }
+      if (path === '/runtime') {
+        return resourceRequest(path, options);
+      }
+      assert.equal(path, '/settings');
+      assert.equal(options.method, 'PUT');
       if (++writes === 1) {
         return { settings: options.body };
       }
@@ -270,4 +278,21 @@ test('expired startup sessions show sign-in and successful login restores the re
   assert.equal(location.pathname, '/hosts');
   assert.equal(document.title, 'Hosts - Piped');
   assert.equal(view.element.querySelector('h1').textContent, 'Hosts');
+});
+
+test('storage warning session expiry signs the app out without exposing capacity internals', async () => {
+  const view = await mountView('App.vue', {
+    request: async (path, options) => {
+      if (path === '/auth/me') {
+        return { user };
+      }
+      if (path === '/runtime') {
+        throw Object.assign(new Error('private path'), { status: 401 });
+      }
+      return resourceRequest(path, options);
+    },
+  });
+  assert.equal(location.pathname, '/login');
+  assert.match(view.element.textContent, /Session expired. Sign in again/);
+  assert.doesNotMatch(view.element.textContent, /private path/);
 });

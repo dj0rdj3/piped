@@ -61,19 +61,22 @@ async function submit() {
   }
   busy.value = true;
   try {
-    const body = { current_password: currentPassword.value };
-    if (!props.target) {
-      Object.assign(body, {
-        name: name.value,
-        scopes: [...selectedScopes.value],
-        expires_in_hours: Number(expiresInHours.value),
-      });
-    }
-    const path = props.target ? `/api-keys/${props.target.id}` : '/api-keys';
-    const method = props.target ? 'DELETE' : 'POST';
-    const result = await api(path as '/api-keys', { method, body });
+    const result = props.target
+      ? await api(`/api-keys/${props.target.id}`, {
+          method: 'DELETE',
+          body: { current_password: currentPassword.value },
+        })
+      : await api('/api-keys', {
+          method: 'POST',
+          body: {
+            current_password: currentPassword.value,
+            name: name.value,
+            scopes: [...selectedScopes.value],
+            expires_in_hours: Number(expiresInHours.value),
+          },
+        });
     if (mounted) {
-      if (!props.target) {
+      if (result) {
         token.value = result.token;
       }
       emit('saved');

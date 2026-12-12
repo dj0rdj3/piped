@@ -39,11 +39,11 @@ func TestUpdaterKernelFaultHelper(t *testing.T) {
 	case "restore-cleanup":
 		n := nativeFixture(t)
 		stageFixture(t, n, "v1.0.1", strings.Repeat("a", 64))
-		if err := n.Prepare(context.Background(), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err != nil {
+		if err := n.Prepare(preparedFixtureContext(t, context.Background(), n, "v1.0.1"), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err != nil {
 			t.Fatal(err)
 		}
 		monitor = testsyscall.Notify(t, unix.SYS_UNLINKAT, 2, unix.EIO, nil)
-		err = n.restore()
+		err = n.restore(context.Background())
 		monitor.Stop()
 		if _, readErr := os.Stat(n.previous); readErr != nil {
 			t.Fatal("failed recovery consumed backup", readErr)
@@ -51,7 +51,7 @@ func TestUpdaterKernelFaultHelper(t *testing.T) {
 		if _, readErr := os.Stat(n.staged); readErr != nil {
 			t.Fatal("fixture did not reach post-rename cleanup", readErr)
 		}
-		if retryErr := n.restore(); retryErr != nil {
+		if retryErr := n.restore(context.Background()); retryErr != nil {
 			t.Fatal("recovery could not be retried", retryErr)
 		}
 	case "stage-sync":
@@ -65,7 +65,7 @@ func TestUpdaterKernelFaultHelper(t *testing.T) {
 			number = unix.SYS_LINKAT
 		}
 		monitor = testsyscall.Notify(t, number, 1, unix.EPERM, nil)
-		err = n.Prepare(context.Background(), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)})
+		err = n.Prepare(preparedFixtureContext(t, context.Background(), n, "v1.0.1"), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)})
 		monitor.Stop()
 		metadata, readErr := n.Current(context.Background())
 		if readErr != nil || metadata.Version != "v1.0.0" {
@@ -193,7 +193,7 @@ func TestNativeRecoveryFailuresRemainVisible(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(n.staged, "keep"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := n.restore(); err == nil {
+	if err := n.restore(context.Background()); err == nil {
 		t.Fatal("failed staged cleanup ignored")
 	}
 	journal := filepath.Join(t.TempDir(), "journal")

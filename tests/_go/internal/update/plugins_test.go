@@ -81,7 +81,7 @@ func bundleFiles(t *testing.T, files map[string][]byte) []byte {
 
 func officialHTTP(t *testing.T, current, candidate []byte) *http.Client {
 	t.Helper()
-	return fixtureHTTP(t, func(r *http.Request) (int, string) {
+	client := fixtureHTTP(t, func(r *http.Request) (int, string) {
 		data := candidate
 		if strings.Contains(r.URL.Path, "/v1.0.0/") || strings.Contains(r.URL.Path, "/v1.0.0-update-test.1/") {
 			data = current
@@ -95,6 +95,14 @@ func officialHTTP(t *testing.T, current, candidate []byte) *http.Client {
 		}
 		return 200, string(data)
 	})
+	registerAssetFixtures(t, client, func(version string) map[string][]byte {
+		data := candidate
+		if version == "v1.0.0" || version == "v1.0.0-update-test.1" {
+			data = current
+		}
+		return map[string][]byte{"piped-plugins.tar.gz": data}
+	})
+	return client
 }
 
 func newTestAgent(t *testing.T, target deployment) *Agent {
@@ -102,6 +110,7 @@ func newTestAgent(t *testing.T, target deployment) *Agent {
 	agent := newAgent(target, privateDirectory(t))
 	bundle := officialBundle(t, map[string][]byte{"fixture": officialArchive(t, "fixture", "1.0.0")})
 	agent.download = officialHTTP(t, bundle, bundle)
+	signAgentFixtures(t, agent, "v1.0.0", "v1.0.1")
 	return agent
 }
 
@@ -111,7 +120,7 @@ func TestOfficialSnapshotsFollowVersionAndKeepOriginalApprovalAcrossUpdates(t *t
 	second := officialArchive(t, "fixture", "1.1.0")
 	third := officialArchive(t, "fixture", "1.2.0")
 	client := officialHTTP(t, officialBundle(t, map[string][]byte{"fixture": first}), officialBundle(t, map[string][]byte{"fixture": second, "new-plugin": officialArchive(t, "new-plugin", "1.0.0")}))
-	if err := prepareOfficialPlugins(context.Background(), client, directory, "v1.0.0", "v1.0.1"); err != nil {
+	if err := prepareOfficialPlugins(fixtureProofContext(context.Background(), client, "v1.0.0", "v1.0.1"), client, directory, "v1.0.0", "v1.0.1"); err != nil {
 		t.Fatal(err)
 	}
 	old, err := OfficialPluginUpdates(directory, "v1.0.0")
@@ -124,7 +133,7 @@ func TestOfficialSnapshotsFollowVersionAndKeepOriginalApprovalAcrossUpdates(t *t
 		t.Fatal("matching release did not select its official plugin", err)
 	}
 	client = officialHTTP(t, nil, officialBundle(t, map[string][]byte{"fixture": third}))
-	if err := prepareOfficialPlugins(context.Background(), client, directory, "v1.0.1", "v1.0.2"); err != nil {
+	if err := prepareOfficialPlugins(fixtureProofContext(context.Background(), client, "v1.0.1", "v1.0.2"), client, directory, "v1.0.1", "v1.0.2"); err != nil {
 		t.Fatal(err)
 	}
 	selected, err = OfficialPluginUpdates(directory, "v1.0.2")
@@ -317,7 +326,7 @@ func TestSnapshotFailuresLeaveTheRunningReleaseSelected(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			err := prepareOfficialPlugins(context.Background(), client, directory, "v1.0.0", "v1.0.1")
+			err := prepareOfficialPlugins(fixtureProofContext(context.Background(), client, "v1.0.0", "v1.0.1"), client, directory, "v1.0.0", "v1.0.1")
 			if scenario == "stage create" {
 				if err != nil {
 					t.Fatal("stale stage symlink was not safely replaced", err)
@@ -346,7 +355,8 @@ func TestOfficialSnapshotApprovalHistoryIsBoundedAndPrivate(t *testing.T) {
 		t.Fatal(err)
 	}
 	bundle := officialBundle(t, snapshot.Packages)
-	if err := prepareOfficialPlugins(context.Background(), officialHTTP(t, bundle, bundle), directory, "v1.0.0", "v1.0.1"); err == nil {
+	client := officialHTTP(t, bundle, bundle)
+	if err := prepareOfficialPlugins(fixtureProofContext(context.Background(), client, "v1.0.0", "v1.0.1"), client, directory, "v1.0.0", "v1.0.1"); err == nil {
 		t.Fatal("unbounded approval history was retained")
 	}
 	snapshot.Origins[fmt.Sprintf("%064x", 8192)] = "fixture"

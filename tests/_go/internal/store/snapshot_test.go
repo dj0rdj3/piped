@@ -116,7 +116,8 @@ func TestSnapshotCatalogAccountsForEveryPersistedTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	expected := map[string]bool{"schema_migrations": true, "sessions": true, "execution_ownership": true, "restore_state": true}
+	// The live update capability is never transported to another installation.
+	expected := map[string]bool{"schema_migrations": true, "sessions": true, "execution_ownership": true, "restore_state": true, "update_guard": true}
 	if db.db.dialect == "sqlite" {
 		expected["sqlite_sequence"] = true
 	} else {

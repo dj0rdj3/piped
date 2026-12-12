@@ -96,3 +96,10 @@ func TestIntegratedDockerModeAndScratchHealthCommand(t *testing.T) {
 		t.Fatal("scratch health command failed", err)
 	}
 }
+
+func TestUpdaterRejectsInvalidCapacityConfigurationBeforeDockerAccess(t *testing.T) {
+	t.Setenv("PIPED_ENV_FILE", configurationFixture(t, "PIPED_MIN_FREE_DISK_MIB=-1\n"))
+	if err := run([]string{"updater", "--container", "owned-fixture"}, nil, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "PIPED_MIN_FREE_DISK_MIB") {
+		t.Fatal("updater ignored invalid capacity configuration", err)
+	}
+}

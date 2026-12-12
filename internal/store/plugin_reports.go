@@ -14,7 +14,7 @@ import (
 
 func readPluginReport(ctx context.Context, tx writeTransaction, id, action string) (PluginActionReport, error) {
 	value := PluginActionReport{Action: action, State: "never", Notification: "disabled"}
-	err := tx.QueryRowContext(ctx, `SELECT COALESCE(target_id, ''), version, state, started_at, finished_at, notification, runtime_id FROM plugin_action_reports WHERE plugin_id = ? AND action = ?`, id, action).Scan(&value.TargetID, &value.Version, &value.State, &value.StartedAt, &value.FinishedAt, &value.Notification, &value.RuntimeID)
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(target_id, ''), version, state, started_at, finished_at, notification, runtime_id, package_hash FROM plugin_action_reports WHERE plugin_id = ? AND action = ?`, id, action).Scan(&value.TargetID, &value.Version, &value.State, &value.StartedAt, &value.FinishedAt, &value.Notification, &value.RuntimeID, &value.Approval)
 	if errors.Is(err, sql.ErrNoRows) {
 		return value, nil
 	}
@@ -46,6 +46,7 @@ func (s *Store) PluginReport(ctx context.Context, actor Actor, id, optionsID, ac
 	}
 	options, err := readPluginReport(ctx, tx, optionsID, action)
 	value.TargetID, value.Version = options.TargetID, options.Version
+	value.Approval = options.Approval
 	return value, err
 }
 
@@ -89,6 +90,7 @@ func (s *Store) SavePluginReport(ctx context.Context, actor Actor, id, hash stri
 		return current, err
 	}
 	current.TargetID, current.Version = input.TargetID, current.Version+1
+	current.Approval = hash
 	return current, tx.Commit()
 }
 

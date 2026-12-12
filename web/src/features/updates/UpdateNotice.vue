@@ -15,7 +15,9 @@ const submitting = ref(false);
 const following = ref(false);
 const waitingSince = ref(0);
 const active = computed(() =>
-  ['downloading', 'restarting', 'checking', 'rolling_back'].includes(status.value?.phase || ''),
+  ['downloading', 'restarting', 'backing_up', 'checking', 'rolling_back'].includes(
+    status.value?.phase || '',
+  ),
 );
 const visible = computed(() => status.value?.available.version || following.value);
 let timer: number | undefined;

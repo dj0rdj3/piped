@@ -17,12 +17,13 @@ import (
 // validate vendor SQL; these tests ensure failures cannot leak a locked session
 // into the pool or allow schema changes before acquiring the migration lock.
 type protocolFixture struct {
-	mu         sync.Mutex
-	rowFailure func(string, bool) error
-	failure    func(string) error
-	response   func(string) []driver.Value
-	calls      []string
-	closes     int
+	mu            sync.Mutex
+	rowFailure    func(string, bool) error
+	failure       func(string) error
+	response      func(string) []driver.Value
+	guardResponse func(string) []driver.Value
+	calls         []string
+	closes        int
 }
 
 func (p *protocolFixture) hit(operation string) error {
@@ -71,6 +72,15 @@ func (c *protocolConnection) QueryContext(_ context.Context, q string, _ []drive
 	value := []driver.Value{int64(1)}
 	if c.fixture.response != nil {
 		value = c.fixture.response(q)
+	}
+	if strings.Contains(q, "update_guard") {
+		value = nil
+		if strings.Contains(q, "COUNT(*)") {
+			value = []driver.Value{int64(0)}
+		}
+		if c.fixture.guardResponse != nil {
+			value = c.fixture.guardResponse(q)
+		}
 	}
 	return &protocolRows{values: value, query: q, fixture: c.fixture}, nil
 }
@@ -171,13 +181,16 @@ func TestServerOwnershipAcquisitionFailuresDiscardPhysicalSession(t *testing.T) 
 
 func TestMigrationLockFailuresCannotApplySchemaOrReuseLockedConnection(t *testing.T) {
 	for _, dialect := range []string{"postgres", "mysql", "mariadb"} {
-		for _, scenario := range []string{"connect", "acquire", "not acquired", "begin", "release", "success"} {
+		for _, scenario := range []string{"connect", "acquire", "not acquired", "begin", "metadata-release", "dispose", "success"} {
 			if dialect == "postgres" && scenario == "not acquired" || dialect != "postgres" && scenario == "begin" {
 				continue
 			}
 			t.Run(dialect+"/"+scenario, func(t *testing.T) {
 				p := &protocolFixture{}
 				p.response = func(q string) []driver.Value {
+					if strings.HasPrefix(q, "SELECT COUNT(*) FROM information_schema.tables") {
+						return []driver.Value{int64(0)}
+					}
 					if strings.Contains(q, "schema_migrations") {
 						return nil
 					}
@@ -187,14 +200,14 @@ func TestMigrationLockFailuresCannotApplySchemaOrReuseLockedConnection(t *testin
 					return []driver.Value{int64(1)}
 				}
 				p.failure = func(q string) error {
-					if scenario == "connect" && q == "connect" || scenario == "acquire" && (strings.Contains(q, "pg_advisory_lock(") || strings.Contains(q, "GET_LOCK(")) || scenario == "release" && (strings.Contains(q, "pg_advisory_unlock(") || strings.Contains(q, "RELEASE_LOCK(")) || scenario == "begin" && q == "begin" {
+					if scenario == "connect" && q == "connect" || scenario == "acquire" && (strings.Contains(q, "pg_advisory_lock(") || strings.Contains(q, "GET_LOCK(")) || scenario == "metadata-release" && (strings.Contains(q, "information_schema.tables") || strings.Contains(q, "pg_advisory_unlock(") || strings.Contains(q, "RELEASE_LOCK(")) || scenario == "begin" && q == "begin" {
 						return errInjectedStorage
 					}
 					return nil
 				}
 				s := protocolStore(t, dialect, p)
 				err := s.migrateServer(context.Background())
-				success := scenario == "success" || scenario == "release"
+				success := scenario == "success" || scenario == "dispose"
 				if (err == nil) != success {
 					t.Fatal("migration outcome lost a storage or lock failure", err)
 				}
@@ -203,8 +216,10 @@ func TestMigrationLockFailuresCannotApplySchemaOrReuseLockedConnection(t *testin
 						t.Fatal("schema changed without a usable migration lock", q)
 					}
 				}
-				if scenario == "release" || scenario == "acquire" || scenario == "not acquired" {
-					if p.closes != 1 {
+				if scenario == "metadata-release" || scenario == "dispose" || scenario == "acquire" || scenario == "not acquired" {
+					expected := 1
+					// Pending migrations discard the single session holding both locks.
+					if p.closes != expected {
 						t.Fatal("unconfirmed migration lock returned to pool", p.closes)
 					}
 				}
@@ -322,6 +337,8 @@ func TestServerInitializationFailuresClosePoolBeforeReturningStore(t *testing.T)
 				switch {
 				case q == "SHOW fsync":
 					return []driver.Value{"on"}
+				case strings.HasPrefix(q, "SELECT COUNT(*) FROM information_schema.tables"):
+					return []driver.Value{int64(0)}
 				case strings.Contains(q, "schema_migrations"):
 					return nil
 				case strings.Contains(q, "version = 2"):
@@ -349,7 +366,11 @@ func TestServerInitializationFailuresClosePoolBeforeReturningStore(t *testing.T)
 				s.Close()
 				return
 			}
-			if err == nil || s != nil || p.closes != 1 {
+			expectedCloses := 1
+			if phase == "host membership" || phase == "list metadata" {
+				expectedCloses = 2
+			}
+			if err == nil || s != nil || p.closes != expectedCloses {
 				if s != nil {
 					s.Close()
 				}

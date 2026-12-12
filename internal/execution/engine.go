@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"piped/internal/capacity"
 	"piped/internal/lifecycle"
 	"piped/internal/notifications"
 	"piped/internal/problem"
@@ -226,7 +227,7 @@ func (e *Engine) admit(ctx context.Context, actor store.Actor, input StartReques
 	random := make([]byte, 16)
 	_, _ = rand.Read(random)
 	runID := hex.EncodeToString(random)
-	admitted, err := e.admissions.AdmitRun(ctx, actor, store.RunAdmission{
+	admitted, err := e.admissions.AdmitRun(capacity.Inherit(ctx, e.ctx), actor, store.RunAdmission{
 		ID: runID, JobID: input.JobID, Version: input.Version, RequestID: input.RequestID,
 	})
 	if err != nil {
@@ -254,8 +255,8 @@ type outputWriter struct {
 }
 
 func (w *outputWriter) Write(data []byte) (int, error) {
-	// Persist bounded transactions without waiting on a batching timer. The store
-	// splits each transaction into small cursor chunks for history reads.
+	// Wait for the store's bounded group commit before acknowledging bytes.
+	// Small cursor chunks and completion ordering remain unchanged.
 	written := 0
 	for len(data) > 0 {
 		size := min(len(data), store.MaxOutputBatchBytes)
@@ -271,6 +272,10 @@ func (w *outputWriter) Write(data []byte) (int, error) {
 		}
 		written += size
 		data = data[size:]
+		if err := capacity.Check(w.engine.ctx); err != nil && w.engine.ctx.Err() == nil {
+			w.engine.failHost(w.host, "Execution stopped because local storage capacity is low or unavailable")
+			return written, err
+		}
 	}
 	return written, nil
 }

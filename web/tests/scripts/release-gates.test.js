@@ -1,0 +1,388 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import process from 'node:process';
+import { format } from 'prettier';
+import { test } from 'vitest';
+
+const root = path.resolve('..');
+const workflow = (name) => readFile(path.join(root, '.github/workflows', name), 'utf8');
+
+test('both complete race profiles retain a bounded budget without filtering cases', () => {
+  const result = spawnSync('make', ['--no-print-directory', '-n', '-o', 'frontend', 'test'], {
+    cwd: root,
+    env: process.env,
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const commands = result.stdout.split('\n').filter((line) => line.startsWith('CGO_ENABLED=1 '));
+  assert.equal(commands.length, 2);
+  assert.equal(commands.filter((line) => line.includes('-tags development')).length, 1);
+  for (const command of commands) {
+    assert.match(command, / -race -timeout=30m /);
+    assert.doesNotMatch(command, / -(?:run|skip|list)(?:=| )/);
+    for (const packages of [
+      './bundled-plugins/...',
+      './cmd/...',
+      './internal/...',
+      './pluginapi/...',
+      './web',
+    ]) {
+      assert.ok(command.includes(` ${packages}`), `race coverage omits ${packages}`);
+    }
+  }
+});
+
+test('complete coverage collects and requires unchanged-source dependency fixture profiles', () => {
+  const result = spawnSync(
+    'make',
+    ['--no-print-directory', '-n', '-o', 'frontend', 'coverage-all'],
+    {
+      cwd: root,
+      env: process.env,
+      encoding: 'utf8',
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const commands = result.stdout.replace(/\\\n[\t ]*/g, ' ').split('\n');
+  const profiles = [
+    'recovery-dependencies-production.out',
+    'recovery-dependencies-development.out',
+    'store-catalog-production.out',
+    'store-catalog-development.out',
+  ];
+  for (const profile of profiles) {
+    const variable = profile.startsWith('recovery-')
+      ? 'PIPED_RECOVERY_DEPENDENCY_COVERAGE_PROFILE'
+      : 'PIPED_STORE_CATALOG_COVERAGE_PROFILE';
+    const collection = commands.find((line) =>
+      line.includes(`${variable}=${root}/test-results/coverage/${profile} `),
+    );
+    assert.ok(collection, `missing dependency collection: ${profile}`);
+    assert.ok(collection.includes(' test '), 'profile must come from an actual test run');
+    assert.ok(collection.includes('-coverpkg='), 'source must be instrumented');
+    assert.equal(collection.includes('-tags development'), profile.includes('-development.'));
+  }
+  const complete = commands.find((line) => line.includes('coverage-go -require-complete '));
+  assert.ok(complete, 'strict coverage gate is missing');
+  for (const profile of profiles) {
+    assert.ok(complete.includes(`test-results/coverage/${profile}`), `gate omits ${profile}`);
+  }
+});
+
+test('database verification preserves its memory bound and permits explicit package parallelism', () => {
+  for (const target of ['coverage-all', 'check-databases']) {
+    for (const requested of [undefined, '2']) {
+      const environment = { ...process.env };
+      delete environment.DATABASE_TEST_PARALLELISM;
+      if (requested) {
+        environment.DATABASE_TEST_PARALLELISM = requested;
+      }
+      const result = spawnSync(
+        'make',
+        ['--no-print-directory', '-n', '-o', 'frontend', '-o', 'coverage', target],
+        { cwd: root, env: environment, encoding: 'utf8' },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      const command = result.stdout
+        .split('\n')
+        .find((line) => line.startsWith('go run ./scripts/check-databases '));
+      assert.ok(command, 'database verification command is missing');
+      assert.match(command, /--memory 2g(?: |$)/);
+      assert.equal(command.match(/--parallel ([^ ]+)(?: |$)/)?.[1], requested || '1');
+    }
+  }
+});
+
+function job(source, name) {
+  const match = source.match(
+    new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z]+:|$(?![\\s\\S]))`, 'm'),
+  );
+  assert.ok(match, `missing workflow job ${name}`);
+  return match[1];
+}
+
+function assertReleaseGate(release, verification) {
+  const publishing = job(release, 'release');
+  assert.match(job(release, 'verify'), /^ {4}uses: \.\/\.github\/workflows\/verify\.yml$/m);
+  assert.match(publishing, /^ {4}needs: verify$/m);
+  assert.doesNotMatch(publishing, /^ {4}if:/m);
+  assert.match(publishing, /VERIFIED_SHA: \$\{\{ needs\.verify\.outputs\.commit \}\}/);
+  assert.ok(
+    publishing.indexOf('Require successful verification of this exact commit') <
+      publishing.indexOf('Sign in to GHCR'),
+  );
+  assert.match(verification, /^ {2}pull_request:$/m);
+  assert.match(verification, /^ {2}workflow_call:$/m);
+  assert.match(verification, /^ {4}branches: \[main\]$/m);
+  const checks = job(verification, 'checks');
+  const suites = job(verification, 'suites');
+  assert.match(suites, /fail-fast: false/);
+  assert.match(suites, /max-parallel: 3/);
+  assert.match(suites, /timeout-minutes: 120/);
+  assert.match(suites, /run: \$\{\{ matrix\.command \}\}/);
+  assert.match(suites, /run: make frontend\n/);
+  assert.match(checks, /^ {4}needs: suites$/m);
+  assert.match(checks, /^ {4}if: \$\{\{ always\(\) \}\}$/m);
+  assert.match(checks, /SUITES_RESULT: \$\{\{ needs\.suites\.result \}\}/);
+  assert.match(checks, /run: test "\$SUITES_RESULT" = success/);
+  assert.match(checks, /ref: \$\{\{ github\.sha \}\}/);
+  assert.match(checks, /persist-credentials: false/);
+  for (const command of [
+    'make check-static test-frontend',
+    'make test-production',
+    'make test-development',
+    'make test-race-production',
+    'make test-race-development',
+    'make coverage-all',
+    'make check-plugin-browser',
+    'make check-update-integration',
+    'make check-capacity',
+    'make build build-dev lint-docker',
+    'npm --prefix web run site:build',
+    'make check-install',
+  ]) {
+    const commands = [...suites.matchAll(/^ {12}command: (.+)$/gm)].flatMap((entry) =>
+      entry[1].split(' && '),
+    );
+    assert.ok(commands.includes(command), `required check missing: ${command}`);
+  }
+  assert.match(checks, /commit: \$\{\{ steps\.verified\.outputs\.commit \}\}/);
+  assert.match(verification, /value: \$\{\{ jobs\.checks\.outputs\.commit \}\}/);
+  assert.match(suites, /retention-days: 14/);
+  assert.match(suites, /if-no-files-found: error/);
+  assert.match(
+    suites,
+    /name: verification-\$\{\{ matrix\.suite \}\}-\$\{\{ github\.sha \}\}-\$\{\{ github\.run_attempt \}\}/,
+  );
+  assert.doesNotMatch(
+    verification,
+    /(?:secrets:|pull_request_target:|continue-on-error:|permissions:[^\n]+write)/,
+  );
+  assert.deepEqual(
+    [...suites.matchAll(/^ {8}if: (.+)$/gm)].map((entry) => entry[1]),
+    ['${{ always() }}'],
+  );
+  assert.doesNotMatch(suites, /^ {4}if:/m);
+  assert.doesNotMatch(checks, /^ {8}if:/m);
+  assert.match(verification, /permissions:\n {2}contents: read\n/);
+  for (const source of [release, verification]) {
+    assert.doesNotMatch(source, /continue-on-error:/);
+    for (const action of source.matchAll(/^\s+uses: ([^\n]+)$/gm)) {
+      assert.ok(
+        action[1].startsWith('./.github/workflows/') ||
+          /^[\w/-]+@[a-f0-9]{40}(?: #.*)?$/.test(action[1]),
+        'actions must use immutable commits',
+      );
+    }
+  }
+}
+
+test('release publication requires full verification of the same commit and retains bounded reports', async () => {
+  const release = await workflow('release.yml');
+  const verification = await workflow('verify.yml');
+  // The approved formatter supplies YAML syntax validation without another parser dependency.
+  await format(release, { parser: 'yaml' });
+  await format(verification, { parser: 'yaml' });
+  assertReleaseGate(release, verification);
+  for (const replacement of [
+    ['needs: suites', 'needs: []'],
+    ['test "$SUITES_RESULT" = success', 'true'],
+    ['fail-fast: false', 'fail-fast: true'],
+    ['max-parallel: 3', 'max-parallel: 20'],
+  ]) {
+    assert.throws(() => assertReleaseGate(release, verification.replace(...replacement)));
+  }
+  for (const target of [
+    'check-static test-frontend',
+    'test-production',
+    'test-development',
+    'test-race-production',
+    'test-race-development',
+  ]) {
+    assert.throws(() =>
+      assertReleaseGate(release, verification.replace(`command: make ${target}`, 'command: true')),
+    );
+  }
+  assert.throws(() =>
+    assertReleaseGate(release.replace('needs: verify', 'needs: []'), verification),
+  );
+  assert.throws(() =>
+    assertReleaseGate(release, verification.replace('command: make coverage-all', 'command: true')),
+  );
+  assert.throws(() =>
+    assertReleaseGate(
+      release,
+      verification.replace('command: make check-install', 'command: true'),
+    ),
+  );
+  assert.throws(() =>
+    assertReleaseGate(
+      release,
+      verification.replace(
+        'command: make check',
+        'continue-on-error: true\n            command: make check',
+      ),
+    ),
+  );
+  const makefile = await readFile(path.join(root, 'Makefile'), 'utf8');
+  const target = makefile.match(/^check-update-integration: docker-image\n(\t[^\n]+)\n/m);
+  assert.ok(target, 'integration checks must build their local fixture base image');
+  for (const setting of [
+    'PIPED_UPDATE_DOCKER_TESTS=1',
+    'PIPED_UPDATE_COMPOSE_TESTS=1',
+    'PIPED_UPDATE_COMPANION_TESTS=1',
+  ]) {
+    assert.ok(target[1].includes(setting));
+  }
+  for (const name of [
+    'TestDockerUpdateRecreatesRealContainerAndRestoresFailedCandidate',
+    'TestComposeUIUpdateAndRollbackSurviveRealReconciliation',
+    'TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint',
+    'TestNativeUIUpdatesRefreshBothProcessesTwiceAndRollbackFailedSupervisor',
+    'TestComposeStopDrainsActiveWorkBeforeSlowDatabaseClose',
+  ]) {
+    assert.ok(target[1].includes(name));
+  }
+  assert.ok(target[1].includes('$(GO_TEST) test -v -count=1 -timeout 30m'));
+  assert.match(makefile, /go run \.\/scripts\/check-databases --memory 2g --database-packages/);
+  assert.match(
+    makefile,
+    /check-databases: frontend\n\tgo run \.\/scripts\/check-databases --memory 2g --parallel \$\(DATABASE_TEST_PARALLELISM\)\n/,
+  );
+  assert.match(
+    makefile,
+    /^check-capacity: frontend docker-image$/m,
+    'capacity checks must prepare their own Docker fixture base',
+  );
+});
+
+test('separate CI profiles execute the complete local check recipe without omitting or duplicating checks', () => {
+  const commands = (targets) => {
+    const result = spawnSync('make', ['--no-print-directory', '-n', '-o', 'frontend', ...targets], {
+      cwd: root,
+      env: process.env,
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout
+      .split('\n')
+      .filter((line) => line.trim())
+      .sort();
+  };
+  assert.deepEqual(
+    commands([
+      'check-static',
+      'test-production',
+      'test-development',
+      'test-race-production',
+      'test-race-development',
+      'test-frontend',
+    ]),
+    commands(['check']),
+  );
+});
+
+test('the aggregate gate refuses failed, skipped, cancelled and missing matrix results', async () => {
+  const source = job(await workflow('verify.yml'), 'checks');
+  const guard = source.match(/run: (test "\$SUITES_RESULT" = success)/);
+  assert.ok(guard, 'aggregate gate must check the matrix result');
+  for (const result of ['success', 'failure', 'cancelled', 'skipped', '', 'success\nfailure']) {
+    const checked = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', guard[1]], {
+      cwd: root,
+      env: { ...process.env, SUITES_RESULT: result },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.equal(checked.error, undefined);
+    assert.equal(checked.status === 0, result === 'success');
+  }
+});
+
+test('the publication identity guard rejects another verified commit, missing proof and mismatched tag identity', async () => {
+  const release = await workflow('release.yml');
+  const guard = release.match(
+    /name: Require successful verification of this exact commit\n[\s\S]*? {8}run: \|\n((?: {10}[^\n]*\n)+)/,
+  );
+  assert.ok(guard);
+  const script = guard[1].replace(/^ {10}/gm, '');
+  const current = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
+  assert.equal(current.status, 0, current.stderr);
+  const commit = current.stdout.trim();
+  for (const [verified, requested, success] of [
+    [commit, commit, true],
+    ['', commit, false],
+    ['0'.repeat(40), commit, false],
+    [commit, '0'.repeat(40), false],
+    [commit, 'invalid', false],
+  ]) {
+    const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', script], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 5000,
+      env: { ...process.env, VERIFIED_SHA: verified, GITHUB_SHA: requested },
+    });
+    assert.equal(result.error, undefined);
+    assert.equal(result.signal, null);
+    assert.equal(result.status === 0, success, 'publication identity guard accepted invalid proof');
+  }
+});
+
+test('image tags publish only after signed release assets and preserve stable and beta channels', async () => {
+  const release = await workflow('release.yml');
+  const assertOrder = (source) => {
+    const build = source.indexOf('name: Build and push the untagged immutable container image');
+    const attest = source.indexOf('name: Attest the exact release manifest');
+    const publish = source.indexOf('name: Publish the GitHub release');
+    const tags = source.indexOf('name: Publish image tags after signed release assets exist');
+    assert.ok(build >= 0 && build < attest && attest < publish && publish < tags);
+    const beforeSigned = source.slice(build, attest);
+    assert.ok(beforeSigned.includes('push-by-digest=true,name-canonical=true,push=true'));
+    assert.ok(!beforeSigned.includes('--tag'));
+  };
+  assertOrder(release);
+  assert.throws(() => assertOrder(release.replace('push-by-digest=true', 'push-by-digest=false')));
+  assert.throws(() =>
+    assertOrder(
+      release.replace(
+        'name: Publish image tags after signed release assets exist',
+        'name: Missing tag gate',
+      ),
+    ),
+  );
+  const match = release.match(
+    /name: Publish image tags after signed release assets exist\n[\s\S]*? {8}run: \|\n((?: {10}[^\n]*\n)+)/,
+  );
+  assert.ok(match);
+  const script = match[1].replace(/^ {10}/gm, '');
+  const digest = `ghcr.io/dj0rdj3/piped@sha256:${'a'.repeat(64)}`;
+  const fixture = `node() { printf '%s' '${digest}'; }\ndocker() { printf '%s\\0' "$@"; }\n`;
+  for (const [tag, expected] of [
+    ['v1.0.0', ['--tag', 'ghcr.io/dj0rdj3/piped:v1.0.0', '--tag', 'ghcr.io/dj0rdj3/piped:latest']],
+    [
+      'v1.0.0-beta8',
+      ['--tag', 'ghcr.io/dj0rdj3/piped:v1.0.0-beta8', '--tag', 'ghcr.io/dj0rdj3/piped:beta'],
+    ],
+    ['v1.0.0-rc.1', ['--tag', 'ghcr.io/dj0rdj3/piped:v1.0.0-rc.1']],
+  ]) {
+    const result = spawnSync(
+      'bash',
+      ['--noprofile', '--norc', '-e', '-u', '-o', 'pipefail', '-c', fixture + script],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, RELEASE_TAG: tag, IMAGE: 'ghcr.io/dj0rdj3/piped' },
+      },
+    );
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.stdout.split('\0').filter(Boolean), [
+      'buildx',
+      'imagetools',
+      'create',
+      ...expected,
+      digest,
+    ]);
+  }
+});

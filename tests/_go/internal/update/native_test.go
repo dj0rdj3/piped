@@ -1,6 +1,7 @@
 package update
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -15,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"piped/internal/recovery"
 )
 
 func executableFixture(t *testing.T, path, version, schema string) []byte {
@@ -32,10 +35,45 @@ func executableFixture(t *testing.T, path, version, schema string) []byte {
 
 func nativeFixture(t *testing.T) *nativeDeployment {
 	t.Helper()
-	directory := t.TempDir()
+	directory := privateDirectory(t)
 	path := filepath.Join(directory, "piped")
 	executableFixture(t, path, "v1.0.0", strings.Repeat("a", 64))
-	n := &nativeDeployment{binary: path, previous: path + ".previous", staged: path + ".next", pending: path + ".update-pending", env: []string{"PATH=/usr/bin:/bin", "PIPED_UPDATE_CHILD=1"}}
+	n := &nativeDeployment{binary: path, previous: path + ".previous", staged: path + ".next", pending: path + ".update-pending", supervisorVersion: "v1.0.0", env: []string{"PATH=/usr/bin:/bin", "PIPED_UPDATE_CHILD=1"}}
+	// This executable models file/process replacement, while the real-process
+	// suites exercise the actual encrypted checkpoint and database operations.
+	var checkpoint recovery.UpgradeStatus
+	n.checkpointRunner = func(_ context.Context, _ string, arguments ...string) ([]byte, error) {
+		if len(arguments) < 2 || arguments[0] != "--action" {
+			return nil, errors.New("invalid fixture maintenance request")
+		}
+		switch arguments[1] {
+		case "preflight":
+			if len(arguments) != 2 {
+				return nil, errors.New("preflight must be a read-only inspection without candidate arguments")
+			}
+			return nil, nil
+		case "prepare":
+			if len(arguments) != 6 || arguments[2] != "--target-version" || arguments[4] != "--target-schema" {
+				return nil, errors.New("fixture maintenance lost verified candidate metadata")
+			}
+			checkpoint = recovery.UpgradeStatus{ID: strings.Repeat("d", 64), Phase: "ready", Source: "v1.0.0", SourceSchema: strings.Repeat("a", 64), Target: arguments[3], TargetSchema: arguments[5]}
+		case "restore":
+			checkpoint.Phase = "restored"
+		case "rollback-intent":
+			checkpoint.Phase = "rollback_pending"
+		case "commit":
+			if checkpoint.Phase == "restored" {
+				checkpoint.Phase = "rolled_back"
+			} else {
+				checkpoint.Phase = "committed"
+			}
+		case "status":
+			return json.Marshal(checkpoint)
+		default:
+			return nil, errors.New("unknown fixture maintenance request")
+		}
+		return nil, nil
+	}
 	t.Cleanup(func() {
 		if err := n.Close(); err != nil {
 			t.Error(err)
@@ -54,6 +92,7 @@ func stageFixture(t *testing.T, n *nativeDeployment, version, schema string) {
 		}
 		return 200, string(data)
 	})
+	registerAssetFixtures(t, n.download, func(string) map[string][]byte { return map[string][]byte{"piped-" + runtime.GOARCH: data} })
 }
 
 func readyFixture(t *testing.T, n *nativeDeployment, version string) {
@@ -89,7 +128,7 @@ func TestNativeReplacementAndRecoveryPreserveOriginalBytes(t *testing.T) {
 	if err := n.Start(context.Background()); err == nil {
 		t.Fatal("started duplicate child")
 	}
-	if err := n.Prepare(context.Background(), Release{Version: "v1.0.1"}, current); err != nil {
+	if err := n.Prepare(preparedFixtureContext(t, context.Background(), n, "v1.0.1"), Release{Version: "v1.0.1"}, current); err != nil {
 		t.Fatal(err)
 	}
 	stillCurrent, err := os.ReadFile(n.binary)
@@ -129,7 +168,7 @@ func TestNativeCommitRequiresMatchingHealthyVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := n.Prepare(context.Background(), Release{Version: "v1.0.1"}, metadata); err != nil {
+	if err := n.Prepare(preparedFixtureContext(t, context.Background(), n, "v1.0.1"), Release{Version: "v1.0.1"}, metadata); err != nil {
 		t.Fatal(err)
 	}
 	if err := n.Replace(context.Background()); err != nil {
@@ -156,6 +195,10 @@ func TestNativePreparationRejectsUnsafeOrIncompatibleCandidates(t *testing.T) {
 	for _, scenario := range []string{"schema", "version", "invalid-metadata", "missing-binary", "writable-binary", "occupied-stage", "occupied-backup", "occupied-journal", "offline"} {
 		t.Run(scenario, func(t *testing.T) {
 			n := nativeFixture(t)
+			original, err := os.ReadFile(n.binary)
+			if err != nil {
+				t.Fatal(err)
+			}
 			current := Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}
 			version, schema := "v1.0.1", current.Schema
 			if scenario == "schema" {
@@ -195,13 +238,13 @@ func TestNativePreparationRejectsUnsafeOrIncompatibleCandidates(t *testing.T) {
 			case "offline":
 				n.download = fixtureHTTP(t, func(*http.Request) (int, string) { return 503, "offline" })
 			}
-			if err := n.Prepare(context.Background(), Release{Version: "v1.0.1"}, current); err == nil {
+			if err := n.Prepare(preparedFixtureContext(t, context.Background(), n, "v1.0.1"), Release{Version: "v1.0.1"}, current); err == nil {
 				t.Fatal("unsafe preparation succeeded")
 			}
 			if scenario != "missing-binary" {
-				metadata, err := n.Current(context.Background())
-				if err != nil || metadata.Version != "v1.0.0" {
-					t.Fatal("failed preparation changed installed version", metadata, err)
+				retained, err := os.ReadFile(n.binary)
+				if err != nil || !bytes.Equal(retained, original) {
+					t.Fatal("failed preparation changed the installed executable", err)
 				}
 			}
 		})
@@ -230,7 +273,7 @@ func TestMetadataAndProcessFailuresAreVisible(t *testing.T) {
 	if err := n.Replace(ctx); err == nil {
 		t.Fatal("missing candidate ignored")
 	}
-	if err := n.restore(); err == nil {
+	if err := n.restore(context.Background()); err == nil {
 		t.Fatal("missing recovery executable ignored")
 	}
 	if err := syncDirectory(filepath.Join(t.TempDir(), "missing")); err == nil {

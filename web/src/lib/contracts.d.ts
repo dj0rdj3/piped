@@ -193,60 +193,8 @@ export interface SessionResponse {
   user: User;
   development: boolean;
   updates: boolean;
-  server_timezone: string;
 }
-export interface APIResults {
-  '/auth/login': SessionResponse;
-  '/auth/me': SessionResponse;
-  '/hosts': { hosts: Host[]; host: Host } & PageMetadata;
-  '/credentials': { credentials: Credential[]; credential: Credential } & PageMetadata;
-  '/jobs': { jobs: Job[]; job: Job; server_timezone: string } & PageMetadata;
-  '/users': { users: User[]; user: User } & PageMetadata;
-  '/api-keys': { keys: APIKey[]; key: APIKey; token: string; scopes: string[] } & PageMetadata;
-  '/notifications': { targets: NotificationTarget[]; target: NotificationTarget } & PageMetadata;
-  '/settings': { settings: UserSettings };
-  '/update': UpdateStatus;
-  '/plugins': { plugins: PluginPackage[] };
-  '/jobs/schedule-preview': { occurrences: string[] };
-}
-export type ResourceLists = APIResults['/hosts'] &
-  APIResults['/credentials'] &
-  APIResults['/jobs'] &
-  APIResults['/users'] &
-  APIResults['/api-keys'] &
-  APIResults['/notifications'];
-export interface RequestOptions {
-  method?: string;
-  body?: unknown;
-  signal?: AbortSignal;
-}
-export type APIResponse<P extends string> = P extends keyof APIResults
-  ? APIResults[P]
-  : P extends `${infer Base}?${string}`
-    ? Base extends keyof APIResults
-      ? APIResults[Base]
-      : OutputPage
-    : P extends `/plugins/${string}/configurations`
-      ? { configurations: PluginPackage[]; configuration: PluginPackage }
-      : P extends `/plugins/${string}/secrets`
-        ? PluginSecrets
-        : P extends `/plugins/${string}/reports/${string}`
-          ? PluginReport
-          : P extends `/plugins/${string}/actions/${string}`
-            ? PluginResult
-            : P extends `/jobs/${string}/run`
-              ? { run: Run }
-              : P extends `/jobs/${string}/runs`
-                ? { runs: Run[] }
-                : P extends `/runs/${string}/output${string}`
-                  ? OutputPage
-                  : P extends `/runs/${string}`
-                    ? RunView
-                    : unknown;
-export type APIClient = <P extends string>(
-  path: P,
-  options?: RequestOptions,
-) => Promise<APIResponse<P>>;
+export type { APIClient, APIResponse } from './api-contracts.d.ts';
 
 export interface SecretRow {
   key: number;
@@ -335,6 +283,7 @@ export interface PluginResult {
   error?: string;
 }
 export interface PluginReport {
+  review_required?: boolean;
   action: string;
   target_id: string;
   version: number;
@@ -363,6 +312,8 @@ export interface HistoryBuffer extends TerminalState {
   decoder: TextDecoder;
   chunks: DecodedChunk[];
   hasEarlier: boolean;
+  hasLater: boolean;
+  bytes: number;
 }
 export interface OutputBuffer extends TerminalState {
   after: number;
@@ -373,6 +324,13 @@ export interface OutputBuffer extends TerminalState {
   hasEarlier: boolean;
   history: HistoryBuffer | null;
   complete?: boolean;
+  bookmark?: {
+    before: number;
+    offset: number;
+    first: number;
+    firstOffset: number;
+    hasEarlier: boolean;
+  };
   viewport?: { top: number; left: number; following: boolean };
 }
 export interface ExecutionProps {

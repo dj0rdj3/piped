@@ -6,6 +6,7 @@ import (
 	"errors"
 	executionmodel "piped/internal/execution/model"
 
+	"piped/internal/capacity"
 	"piped/internal/problem"
 )
 
@@ -84,6 +85,9 @@ func (s *Store) AdmitRun(ctx context.Context, actor Actor, input RunAdmission) (
 	}
 	if job.Version != input.Version {
 		return nil, ErrJobChanged
+	}
+	if err := capacity.Check(ctx); err != nil {
+		return nil, err
 	}
 	run, connections, err := snapshotRun(ctx, tx, input.ID, job, "manual", 0)
 	if err != nil {

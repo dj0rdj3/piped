@@ -92,7 +92,31 @@ onUnmounted(() => {
   mounted = false;
   observer?.disconnect();
 });
-defineExpose({ element });
+defineExpose({ element, capturePosition, measureRows, restorePosition });
+
+function capturePosition() {
+  return { top: (element.value?.scrollTop || 0) * scale.value, rows: rowCount.value };
+}
+
+function measureRows(text: string) {
+  const measured = createTerminalLayout();
+  measured.update(text, columns.value, measureGlyph);
+  return measured.count;
+}
+
+function restorePosition(
+  previous: { top: number; rows: number },
+  fullRows: number,
+  forward: boolean,
+) {
+  const terminal = element.value;
+  if (!terminal) {
+    return;
+  }
+  const shift = forward ? rowCount.value - fullRows : fullRows - previous.rows;
+  terminal.scrollTop = Math.max(0, (previous.top + shift * lineHeight.value) / scale.value);
+  scrollTop.value = terminal.scrollTop;
+}
 
 function measure() {
   const terminal = element.value!;

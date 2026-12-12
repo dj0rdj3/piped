@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"piped/internal/recovery"
 )
 
 const helperOldID = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
@@ -21,12 +23,15 @@ const helperNewID = "77777777777777777777777777777777777777777777777777777777777
 const helperWorkerID = "9999999999999999999999999999999999999999999999999999999999999999"
 
 type companionEngine struct {
-	mu            sync.Mutex
-	containers    map[string]containerInfo
-	calls         []string
-	failure       string
-	responses     map[string]string
-	workerStarted chan struct{}
+	mu                 sync.Mutex
+	containers         map[string]containerInfo
+	calls              []string
+	failure            string
+	responses          map[string]string
+	workerStarted      chan struct{}
+	checkpoint         recovery.UpgradeStatus
+	execution          []string
+	executionContainer string
 }
 
 func companionFixture(t *testing.T) (*dockerDeployment, *companionEngine) {
@@ -82,10 +87,13 @@ func companionFixture(t *testing.T) (*dockerDeployment, *companionEngine) {
 				id = candidateContainerID
 			case strings.HasPrefix(name, "piped-update-handoff-"):
 				id = helperWorkerID
+			case strings.HasPrefix(name, "piped-update-maintenance-"):
+				id = strings.Repeat("f", 64)
 			case name == "piped-updater":
 				id = helperNewID
 			}
 			info := containerFixture(t, id, name, "", false)
+			info.State.Status = "created"
 			info.Config = config
 			if id == helperNewID || id == helperWorkerID {
 				info.Mounts = []containerMount{{Type: "bind", Source: state, Destination: state}}
@@ -124,14 +132,63 @@ func companionFixture(t *testing.T) (*dockerDeployment, *companionEngine) {
 					version = "v1.0.1"
 				}
 				return 200, archiveMetadata(t, Metadata{Version: version, Schema: strings.Repeat("a", 64)})
+			case action == "logs":
+				return 200, string(maintenanceFrame(1, []byte(encodeFixture(t, e.checkpoint))))
+			case action == "exec":
+				var input struct {
+					Cmd                          []string
+					Privileged, Tty, AttachStdin bool
+				}
+				if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+					t.Fatal(err)
+				}
+				if input.Privileged || input.Tty || input.AttachStdin || len(input.Cmd) < 2 || input.Cmd[0] != "/usr/local/bin/piped" {
+					t.Fatal("maintenance exec expanded privilege", input)
+				}
+				e.execution, e.executionContainer = input.Cmd, info.ID
+				return 201, `{"Id":"` + strings.Repeat("5", 64) + `"}`
 			case r.Method == "DELETE":
 				delete(e.containers, info.ID)
 			case action == "stop":
 				info.State.Running = false
+				info.State.Status = "exited"
 				e.containers[info.ID] = info
 			case action == "start":
 				info.State.Running = true
+				info.State.Status = "running"
 				info.State.StartedAt = "2020-01-01T00:00:00Z"
+				if strings.HasPrefix(info.Name, "/piped-update-maintenance-") {
+					var arguments []string
+					if err := json.Unmarshal(info.Config["Cmd"], &arguments); err != nil {
+						t.Fatal(err)
+					}
+					if len(arguments) < 3 || arguments[0] != "update-checkpoint" || arguments[1] != "--action" {
+						t.Fatal("maintenance used an unexpected command", arguments)
+					}
+					info.State.Running, info.State.Status = false, "exited"
+					switch arguments[2] {
+					case "prepare":
+						if len(arguments) != 7 || arguments[3] != "--target-version" || arguments[4] != "v1.0.1" || arguments[5] != "--target-schema" || arguments[6] != strings.Repeat("a", 64) {
+							t.Fatal("maintenance lost its verified release metadata", arguments)
+						}
+						e.checkpoint = recovery.UpgradeStatus{ID: strings.Repeat("4", 64), Phase: "ready", Source: "v1.0.0", Target: "v1.0.1", SourceSchema: strings.Repeat("a", 64), TargetSchema: strings.Repeat("a", 64)}
+					case "status":
+					case "rollback-intent":
+						if e.checkpoint.Phase == "committed" {
+							info.State.ExitCode = 1
+						} else if e.checkpoint.Phase == "ready" {
+							e.checkpoint.Phase = "rollback_pending"
+						}
+					case "restore":
+						if e.checkpoint.Phase == "committed" {
+							info.State.ExitCode = 1
+						} else {
+							e.checkpoint.Phase = "restored"
+						}
+					default:
+						t.Fatal("unsupported maintenance operation", arguments)
+					}
+				}
 				e.containers[info.ID] = info
 				if info.ID == helperWorkerID {
 					select {
@@ -150,6 +207,23 @@ func companionFixture(t *testing.T) (*dockerDeployment, *companionEngine) {
 		}
 		if strings.HasPrefix(path, "/networks/") {
 			return 200, `{}`
+		}
+		if path == "/exec/"+strings.Repeat("5", 64)+"/start" {
+			if len(e.execution) == 4 && e.execution[1] == "update-checkpoint" && e.execution[2] == "--action" && e.execution[3] == "commit" {
+				if e.checkpoint.Phase == "restored" {
+					e.checkpoint.Phase = "rolled_back"
+				} else if e.checkpoint.Phase == "ready" || e.checkpoint.Phase == "committed" {
+					e.checkpoint.Phase = "committed"
+				} else {
+					return 500, "invalid checkpoint commit phase"
+				}
+			} else if len(e.execution) != 2 || e.execution[1] != "healthcheck" {
+				t.Fatal("unsupported maintenance execution", e.execution)
+			}
+			return 200, string(maintenanceFrame(1, nil))
+		}
+		if path == "/exec/"+strings.Repeat("5", 64)+"/json" {
+			return 200, encodeFixture(t, map[string]any{"ContainerID": e.executionContainer, "Running": false, "ExitCode": 0})
 		}
 		t.Error("unexpected engine operation", key)
 		return 500, "unexpected"
@@ -205,10 +279,13 @@ func helperProbeFixture(t *testing.T, d *dockerDeployment, e *companionEngine) {
 
 func preparePair(t *testing.T, d *dockerDeployment) {
 	t.Helper()
-	if err := d.Prepare(context.Background(), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err != nil {
+	if err := d.Prepare(preparedFixtureContext(t, context.Background(), d, "v1.0.1"), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Backup(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Replace(context.Background()); err != nil {
@@ -294,7 +371,10 @@ func TestCompanionWorkerCompletesOrRollsBackTheWholeUpdate(t *testing.T) {
 func TestDockerReplacementPreservesAssignedPortsAndPublishedAddresses(t *testing.T) {
 	info := containerInfo{HostConfig: map[string]json.RawMessage{"PortBindings": json.RawMessage(`{"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":""}]}`), "PublishAllPorts": json.RawMessage(`true`)}}
 	info.NetworkSettings.Ports = map[string][]containerPortBinding{"8080/tcp": {{HostIP: "127.0.0.1", HostPort: "32841"}}, "9090/tcp": {{HostIP: "::1", HostPort: "32842"}}, "9000/tcp": nil}
-	host := preservedHostConfig(info)
+	host, err := preservedHostConfig(info)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var ports map[string][]containerPortBinding
 	if err := json.Unmarshal(host["PortBindings"], &ports); err != nil {
 		t.Fatal(err)
@@ -314,7 +394,7 @@ func TestUnstablePortMappingsAreRefusedBeforeStoppingTheApp(t *testing.T) {
 		info.HostConfig["PortBindings"] = json.RawMessage(`{"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"` + requested + `"}]}`)
 		info.NetworkSettings.Ports = map[string][]containerPortBinding{"8080/tcp": {{HostIP: "127.0.0.1", HostPort: "32841"}}}
 		e.containers[oldContainerID] = info
-		if err := d.Prepare(context.Background(), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err == nil {
+		if err := d.Prepare(preparedFixtureContext(t, context.Background(), d, "v1.0.1"), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err == nil {
 			t.Fatal("unstable rollback mapping was accepted", requested)
 		}
 		app, _ := e.current("piped")

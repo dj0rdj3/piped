@@ -1,6 +1,6 @@
 # Piped - current requirements
 
-Updated: 2026-12-08 (Europe/Belgrade). This is the effective contract. Historical
+Updated: 2026-12-12 (Europe/Belgrade). This is the effective contract. Historical
 requests and architectural decisions are in [docs/DECISIONS.md](docs/DECISIONS.md);
 procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md). [API.md](API.md) specifies
 transport payloads and [AGENTS.md](AGENTS.md) specifies working rules. Update this
@@ -32,9 +32,12 @@ piped-amd64 and piped-arm64 and SHA-256 checksums, plus a matching
 multi-platform image in this repository's GHCR package. Stable releases also update
 the image's latest tag; prereleases do not. Beta releases (beta, beta1, beta.1,
 and subsequent beta versions) also update the image's beta tag.
-The first release is v1.0.0-beta1 and must be marked as a prerelease.
+The first stable release is v1.0.0. Publish it as a stable release, with the latest
+image tag. Earlier beta releases remain prereleases.
 Require production integration-exclusion checks and fresh binary vulnerability scans
-before publishing. Use the built-in GITHUB_TOKEN with only contents/packages writes.
+before publishing. Use the built-in GITHUB_TOKEN with only contents/packages writes for publication.
+The release job additionally needs id-token and attestations writes for workflow-bound
+Sigstore provenance; verification jobs remain read-only.
 
 Integrated updates support native Linux amd64/arm64 and Linux Docker installations.
 Use the existing Piped executable for supervision and Docker updater mode; do not
@@ -45,7 +48,7 @@ personal/development keys cannot replace software. Only install newer official
 releases, keeping stable installations on stable releases. Beta installations may
 advance to newer prereleases or stable releases. Source/development builds do not
 self-update. Cache release checks and bound network requests and downloads.
-Verify binary SHA-256 checksums before stopping the server; pin Docker replacement
+Verify signed release provenance and binary SHA-256 checksums before stopping the server; pin Docker replacement
 to the pulled image ID. Preserve configuration, encryption keys, data, mounts,
 ports, networks, restart policy and container security settings. Keep the previous
 executable/container until readiness succeeds, recover interrupted replacements,
@@ -62,9 +65,15 @@ the current and previous snapshots, and preserve the installed origin approval
 identity for delegated operations without expanding their scopes. Do not install
 missing plugins, enable disabled plugins or adopt third-party/modified packages.
 Third-party archives still require manual approval for every change.
-Refuse unattended schema changes because executable-only
-rollback cannot safely reverse a database migration. Those releases require a
-verified backup and a manual upgrade. Restarting interrupts running jobs; say so
+When a manual archive replacement invalidates an enabled schedule or selected
+notification, expose that review state and offer explicit confirmation through
+the existing authorized settings save. Renew unchanged options without requiring
+an edit-and-revert workaround. Keep archive binding, delegated scopes, current
+resource versions and fresh transactional authorization. Verified official
+approval lineage remains valid without extra confirmation.
+Schema-changing UI updates require a verified, encrypted offline checkpoint before
+the new application can migrate the database. Restore the original schema, data
+and plugin files before starting the previous version if the upgrade fails. Restarting interrupts running jobs; say so
 before the update. Keep Docker access in the integrated updater mode outside the
 application container, communicating over a private Unix socket. The application
 container must retain its existing non-root isolation without Docker access.
@@ -112,6 +121,9 @@ Vitest, @vitest/coverage-v8 and jsdom are approved development-only libraries on
 TypeScript, vue-tsc, and TypeScript-aware ESLint tooling are explicitly approved on
 2026-12-07 for the frontend redesign. Keep their versions pinned and type checking
 separate from Vite transpilation.
+`@remote-dom/core` and `@remote-dom/polyfill` are explicitly approved runtime
+dependencies on 2026-12-12 for portable, isolated plugin views. Pin exact versions;
+verify their security, size and stock-browser behavior before shipping.
 ShellCheck and pinned govulncheck are approved development tools. Gosec is explicitly
 approved on 2026-12-02. Run its default rules on production and development Go
 sources and the WASI SDK, including local Go tooling. Fail checks on scanner errors
@@ -264,7 +276,9 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
 - Initial history loads the latest 256 KiB; older history pages preserve byte offsets,
   split UTF-8/control sequences, scroll anchors and live appends. Virtualize terminal
   rows, retain scroll/follow state and bound temporary flood tests with watchdogs.
-- Retain all output until configured expiry; purge completed history at startup/hourly.
+- Retain all output until configured expiry; default to 30 days when retention is omitted
+  or empty. Preserve explicit retention values from configuration or the environment.
+  Purge completed history at startup and in bounded minute maintenance passes.
   Compress finished-host output asynchronously into bounded indexed gzip blocks, atomically
   replacing raw rows while preserving cursors/bytes. Retry incomplete compression;
   reject corrupt blocks and keep healthy tails readable without scanning older archives.
@@ -375,15 +389,22 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
   /var/lib/piped/plugins; a missing directory is empty when no packages are approved. Other package updates require a new approval;
   installation/enablement changes take effect on restart. Do not add remote uploads
   or a marketplace. Fingerprints pin contents and grants, not author identity.
-- Keep custom JavaScript out of Piped's application page. Use opaque-origin frames,
+- All user-facing features must work in stock Chrome and Firefox without
+  experimental flags or security overrides. Experimental browser APIs must not
+  be required for functionality or security. Verify both default browsers.
+- Keep custom JavaScript out of Piped's application page and real browser DOM.
+  Use network-restricted workers, opaque-origin trusted renderers,
   response-level CSP sandboxing and a private bounded bridge to declared actions.
   Retain application CSP/anti-framing, session/CSRF checks and transport separation.
-- Custom HTML/JavaScript must have native browser network isolation before any
-  package code is delivered or executed. Require an empty embedded connection
-  allowlist and its browser-generated request proof; refuse direct navigation and
-  weaker/missing policies. Fail closed on unsupported browsers with a clear notice,
-  while keeping predefined controls and WASI actions available. No user-agent
-  allowlist, JavaScript API monkey-patching, or unsafe compatibility override.
+- Custom HTML/JavaScript must retain enforced network isolation. Package scripts
+  execute only in a worker without a real window, navigation, WebRTC or ambient
+  application access. A trusted renderer must validate all remote DOM operations
+  and prohibit executable markup, navigation and network-bearing elements or
+  attributes. Require restrictive worker and renderer CSP before execution;
+  refuse direct executable package documents. Keep predefined controls and WASI
+  actions available. No user-agent allowlist, network-API monkey-patching or
+  unsafe compatibility override. Custom views retain their declared-action SDK,
+  themes, events, dynamic rendering and unsaved-change guards.
 - WASI commands receive no ambient filesystem, environment, network, SQL, credentials
   or subprocess access. Bound package sizes, memory, tables, decoder counts, execution,
   output, concurrency and host calls. Cancel/join guests on shutdown and quarantine
@@ -552,7 +573,9 @@ subtle background and padding, including any `sudo` prefix inside the command. K
 whitespace outside underlined link labels, including after automatic formatting.
 Keep installation and deployment in one guide, with Binary and Docker tabs below
 the introduction. Show only the chosen method and its table-of-contents links;
-keep HTTPS, first-job, backup and upgrade guidance shared. Support keyboard tab
+keep HTTPS and first-job guidance shared. Put backups, restores, upgrades and
+troubleshooting on a separate maintenance page shared by both installation methods.
+Support keyboard tab
 navigation and direct section links, with both methods readable without JavaScript.
 Highlight the current table-of-contents section as users scroll, respecting hidden
 installation panels and preserving native links, keyboard focus and browser history.
@@ -577,9 +600,16 @@ semantics. Validate effective values and keep file permission, syntax and size
 checks. Ignore unrelated process variables. An environment-only installation may
 start without a .env when the required deployment key is supplied. Source build artifacts remain in `bin`;
 `make install` uses `/usr/local/bin/piped`, configurable with `PIPED_BIN_PATH`.
-Use a single direct curl download command with architecture detection and the final
-binary destination. Point binary and checksum download links to the current latest
-published beta tag (`v1.0.0-beta6`), keeping both on the same release. Use the `:beta`
+Offer the root `install.sh` as the first binary installation option, using one
+command to fetch and run it. Preserve manual download and checksum steps as an
+alternative. The POSIX-shell installer supports published Linux x86_64/ARM64 binaries
+on glibc and musl distributions, verifies the selected release checksum before
+publication, refuses existing executable destinations, and never modifies existing
+configuration or data. Use private staging, bounded HTTPS-only downloads, atomic
+no-clobber publication, and root/sudo/doas only when required for system paths.
+Keep interactive account creation separate from streamed script input. Do not add
+package-manager, service-manager, or runtime-library dependencies. Point binary and checksum download links to the current latest
+published stable tag (`v1.0.0`), keeping both on the same release. Use the `:latest`
 image tag in installation examples. Keep installation
 instructions brief and approachable, with automatic checksum verification before
 execution. Use `/var/lib/piped` for documented Docker bind mounts as well.
@@ -677,7 +707,7 @@ a private recovery journal and transaction identity to reconcile lost commits. E
 all database families and retains public IDs, encrypted data, history and personal
 keys. Revoke browser sessions and development keys. Keep authenticated source
 release/schema metadata. No HTTP/browser recovery endpoints. Schema-changing
-updates still require a verified backup and manual upgrade.
+UI updates use the automatic checkpoint and rollback procedure described below.
 Sync restored files and nested directory entries before publication. Export and
 restore share member limits; count tar headers in the decoded stream budget and
 allow bounded encryption/compression overhead in the received file limit.
@@ -703,7 +733,6 @@ system roots. Guest input cannot choose files or disable verification. Include
 that file in encrypted recovery and relocate its setting. Keep the existing SSH
 approval default and explicit global exception unchanged.
 
-
 ## 2026-12-08 - Environment-first runtime configuration
 
 The user explicitly requested environment precedence in binary and Docker runs.
@@ -717,3 +746,161 @@ conflicting environment overrides to their chosen database, key or managed paths
 before opening a database. Keep the new hidden-DSN prompt and safe trust defaults.
 Test launchers remove deployment settings while retaining isolated database and
 coverage controls, so a developer's ambient DSN cannot redirect test fixtures.
+
+## 2026-12-09 - Approved production readiness hardening
+
+Implement all nine findings from the beta7 production readiness review, preserving
+all current features, data, deployment methods, database families and security
+guarantees. Do not publish another release during this work. Keep documentation
+and the website aligned locally; publication requires a later user instruction.
+
+Fence schema changes against active execution ownership before DDL. Preserve
+ordinary CLI access to an unchanged schema and immutable migration checksums.
+Bound expanded terminal history and inactive buffers while keeping complete
+persisted history accessible by cursor with stable scroll anchors and Unicode.
+Refresh native supervisor code during successful updates, with durable handoff,
+repeatable interruption recovery and consecutive-update coverage. Align Compose
+application shutdown grace with the complete bounded shutdown path.
+
+Gate releases on complete successful verification for the exact tagged commit.
+Preserve real beta7 artifacts and recovery fixtures; exercise historical upgrades,
+restore and additive schema evolution across all database families. Document the
+stable API, plugin, database and recovery compatibility promises.
+
+Batch retention work and define capacity warnings, disk reserves and output
+pressure behavior without silently discarding retained output or weakening FULL/
+fsync durability. Manage only unreferenced updater-owned image versions; never
+perform global Docker pruning. Derive configurable deployment resource bounds
+from measured workloads, preserving existing admission and execution behavior.
+Use method/path-specific frontend request and response contracts with shared
+transport verification. Publish and verify workflow-bound release provenance and
+a dependency inventory, and document security reporting and support.
+
+The user explicitly approved a pinned github.com/sigstore/sigstore-go verifier and
+its required transitive dependencies on 2026-12-09, subject to CGO-free production
+and development builds, vulnerability scans and size/resource checks. Keep existing
+checksum verification, official-origin restrictions and immutable image pinning.
+Perform extensive defensive security checks in isolated local fixtures; do not
+test or mutate unrelated systems or the real installation's records.
+
+Recovery compatibility uses independently versioned logical snapshot formats. Keep
+reading beta7 format 1 using its immutable positional column layout; write format 2
+with named table columns. Preserve the published beta7 migration files and their
+checksums, and append versioned migrations for later schema changes. Test genuine
+historical archives across all supported databases, including additive defaults,
+record identities, encryption, key scopes/revocation, history and plugin files.
+Data-transforming migrations need an explicit restore adapter and historical
+regression; do not silently discard fields or infer old column positions from the
+new schema.
+
+Release preflight authenticates canonical manifests using pinned sigstore-go, public-good
+TUF trust roots refreshed without disk caching, exact GitHub issuer/workflow/tag/source
+claims, immutable repository and owner IDs, SCTs, transparency-log proofs and observed
+signing times. Bound trust-root requests, time and bytes; never inherit plugin trust
+exceptions or fall back to unsigned checksums. Match signed hashes against SHA256SUMS
+and downloaded bytes; pull Docker by the signed index digest and verify its local
+identity before create. Publish the manifest, Sigstore bundle and SPDX dependency
+inventory with release assets. Keep security reporting and stable compatibility
+policies in SECURITY.md and docs/COMPATIBILITY.md.
+
+Local capacity protection defaults to 256 MiB (`PIPED_MIN_FREE_DISK_MIB`), accepts
+0 through 1048576 MiB, and permits explicit 0 to disable. Environment takes
+precedence over the private configuration file. Probe operator-controlled local
+storage paths with one cached worker; low, unavailable or stale capacity closes
+fresh admission and readiness without filesystem I/O on HTTP/control paths.
+Idempotent existing admission lookup and reads remain available. Preserve bytes
+already acknowledged before failing active output explicitly. Skip blocked schedule
+minutes without replay. Guard recovery and plugin write destinations too; external
+SQL server capacity remains the database operator's responsibility.
+
+Before update downtime, inspect read-only database/file metadata and local capacity
+for estimated checkpoint workspace plus the configured reserve. Do not open SQLite
+to estimate its size; include database and active WAL file lengths without creating
+sidecars. An estimate cannot replace the offline checkpoint's write checks and
+authenticated readback. Explicit reserve opt-out also disables this preflight.
+
+Browser API requests have a 20-second budget covering response bodies. Cancel
+superseded or abandoned page reads, preserve the caller's cancellation reason, and
+never replay a write automatically. Explain uncertain write outcomes before retry.
+Return only bounded, fixed diagnostic identifiers for plugin/runtime failures;
+never expose guest stderr, private settings, input, filenames or raw runtime errors.
+The read-only `piped diagnose` CLI inspects effective configuration, migration status,
+local capacity and readiness with redacted, fixed-field JSON and no migrations,
+worker startup or record changes. Keep existing quarantine and action limits.
+
+Group claimed execution output into bounded transactions, retaining FULL durability
+and acknowledgements only after commit; never retry uncertain output commits.
+Bound retention work per transaction and pass, preserving all unexpired history.
+Cap decoded logical recovery data independently of compressed archive bytes.
+Supplied Compose limits are editable maxima: app and companion each 1 GiB memory,
+no additional swap, Go soft limit 768 MiB, app two CPUs/256 PIDs and companion one
+CPU/128 PIDs. Preserve these settings through consecutive updates and rollback.
+Do not infer a new SSH concurrency cap from these deployment examples.
+
+Track only updater-observed new image IDs in bounded private recovery state.
+Retain the actual running and immediately previous image; remove only independently
+verified, unreferenced managed digests with non-forcing, non-pruning deletion.
+Pre-existing, tagged, shared or container-referenced images are never reclaimed.
+No pending recovery journal may permit image cleanup. Remove validated failed
+candidate plugin snapshots while retaining current and previous recovery sources.
+
+## 2026-12-09 - Release 1 review corrections
+
+Correct all four reproduced review findings without changing existing features or
+security guarantees. For server migrations, acquire execution exclusion on the same
+pinned SQL connection that holds the migration lock and executes DDL. Connection
+loss must stop schema work as well as release exclusion; retain unchanged-schema
+CLI access and SQLite's inode ownership lock.
+
+After a companion restart, reconcile durable completion receipts after observing
+the active journal. Block update admission until the exact worker is confirmed
+removed, including transient engine errors and repeated restarts. Reject unrelated
+or damaged state; completed historical receipts must not prevent a manual upgrade
+once their worker is confirmed absent.
+
+Persist the restored native executable directory before retiring rollback intent,
+then persist journal removal separately. A failed restoration barrier retains
+repeatable recovery authority and the previous executable.
+
+If the final capacity check refuses a prepared update, abort only that operation's
+validated preparation without stopping the running app. Remove failed candidate
+plugin snapshots after successful cleanup. Preserve changed files and active
+recovery state; surface cleanup errors and give cleanup an independent deadline
+when the original update context has been cancelled. Healthy capacity must allow
+another UI update without restarting the supervisor or companion. Keep required
+checks, meaningful fault regressions and both coverage targets; do not publish.
+
+The final stable-readiness review covers every existing feature and security
+boundary, installation, documentation and release tooling. After an interruption
+between native executable replacement and supervisor handoff, restore both the
+server and supervisor before reopening update admission. Persist supervisor
+rollback intent before retiring ordinary recovery intent. A later update may skip
+the interrupted candidate; verify recovery and consecutive updates with real
+process images. Do not publish during this verification.
+
+## 2026-12-09 - Automatic schema upgrades and human-readable documentation
+
+The user authorized UI upgrades across database schema changes. Preserve signed
+release and checksum verification, immutable migrations, all database families,
+configuration, keys, records, plugin state, consecutive updates, and interruption
+recovery. Stop application writes and workers, create and verify an encrypted
+checkpoint, and only then let the candidate apply its schema. Keep ordinary writes
+and schedules closed until both the application and updater are ready and the
+commit decision is durable. Never roll back acknowledged post-commit writes.
+
+A failed or interrupted pre-commit upgrade restores the exact previous schema and
+data before starting the previous application and updater. Restore must be
+repeatable after another interruption, hold migration/execution exclusion on the
+DDL session, preserve unrelated database objects, and refuse a different
+installation, database, key, or operation. MySQL/MariaDB implicit DDL commits need
+persistent recovery authority throughout restoration. Backup, restore, or storage
+failures retain recovery material and fail closed. Retain only a bounded number
+of complete automatic checkpoints; preserve FULL/fsync durability. Manual export,
+restore, bare-install restore and its new-DSN prompt remain CLI-only and never
+overwrite an initialized installation. No new dependencies are authorized.
+
+Rewrite the remaining user-facing documentation for people using Piped, preserving
+its meaning and security guarantees. Keep internal development rules and historical
+decisions separate. Do not publish. After implementation and required checks, review
+and simplify the change without weakening its guarantees, then review the entire
+project again for production readiness. Report each review and its evidence.

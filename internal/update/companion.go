@@ -113,6 +113,9 @@ func (d *dockerDeployment) prepareCompanion(ctx context.Context, release Release
 	if err != nil {
 		return err
 	}
+	if _, err := preservedHostConfig(info); err != nil {
+		return err
+	}
 	if strings.TrimPrefix(info.Name, "/") != d.options.Companion || !info.State.Running || info.ID == d.old.ID {
 		return errors.New("configured updater companion is not running independently")
 	}
@@ -134,7 +137,7 @@ func (d *dockerDeployment) prepareCompanion(ctx context.Context, release Release
 		return err
 	}
 	if metadata.Schema != current.Schema {
-		return ErrManualUpgrade
+		return errors.New("installed application and companion schemas do not match")
 	}
 	if d.composeDirectory != "" {
 		var labels map[string]string
@@ -182,6 +185,9 @@ func (d *dockerDeployment) companionStorage(helper containerInfo) error {
 }
 
 func (d *dockerDeployment) validateCompanionRecovery() error {
+	if err := d.validateCheckpointRecovery(); err != nil {
+		return err
+	}
 	c := d.journal.Companion
 	if c == nil {
 		return nil
@@ -235,7 +241,10 @@ func companionConfig(info containerInfo, image string, args []string, nonce stri
 	for key, value := range info.Config {
 		config[key] = value
 	}
-	host := preservedHostConfig(info)
+	host, err := preservedHostConfig(info)
+	if err != nil {
+		return nil, err
+	}
 	labels := map[string]string{}
 	if err := json.Unmarshal(info.Config["Labels"], &labels); err != nil {
 		return nil, err
@@ -407,7 +416,7 @@ func (d *dockerDeployment) runHandoff(ctx context.Context) error {
 			return err
 		}
 	}
-	bounded, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	bounded, cancel := context.WithTimeout(ctx, updateMaintenanceTimeout)
 	defer cancel()
 	if err := d.completeHandoff(bounded); err != nil {
 		return err
@@ -419,6 +428,16 @@ func (d *dockerDeployment) runHandoff(ctx context.Context) error {
 
 func (d *dockerDeployment) completeHandoff(ctx context.Context) error {
 	c := d.journal.Companion
+	committed, err := d.checkpointCommitted(ctx)
+	if err != nil {
+		return err
+	}
+	if committed && c.Phase != "committed" {
+		c.Phase = "committed"
+		if err := d.saveJournal(); err != nil {
+			return err
+		}
+	}
 	if c.Phase == "committed" {
 		return d.commitHandoff(ctx)
 	}
@@ -433,12 +452,20 @@ func (d *dockerDeployment) completeHandoff(ctx context.Context) error {
 		if c.Phase == "committed" {
 			return err
 		}
+		committed, statusErr := d.checkpointCommitted(ctx)
+		if statusErr != nil {
+			return errors.Join(err, statusErr)
+		}
+		if committed {
+			c.Phase = "committed"
+			return errors.Join(err, d.saveJournal())
+		}
 		c.Phase = "rolling_back"
 		if saveErr := d.saveJournal(); saveErr != nil {
 			return errors.Join(err, saveErr)
 		}
 	}
-	recovery, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	recovery, cancel := context.WithTimeout(context.Background(), updateMaintenanceTimeout)
 	defer cancel()
 	return d.rollbackHandoff(recovery, true)
 }
@@ -665,6 +692,7 @@ func (d *dockerDeployment) finishHandoff(ctx context.Context, phase, message, he
 	status := Status{Current: current.Version, Managed: true, Phase: phase, Message: message}
 	if phase == "rolled_back" {
 		status.Available = Release{Version: d.journal.Companion.Version, URL: repository + "/releases/tag/" + d.journal.Companion.Version}
+		cleanOfficialCandidate(d.options.Directory, current.Version, d.journal.Companion.Version)
 	}
 	if err := writeUpdateState(filepath.Dir(d.pending), "result.json", handoffResult{Worker: d.journal.Companion.Worker, WorkerImage: d.journal.Companion.OldImage, Nonce: d.journal.Nonce, HelperVersion: helperVersion, Status: status}); err != nil {
 		return err
@@ -672,7 +700,62 @@ func (d *dockerDeployment) finishHandoff(ctx context.Context, phase, message, he
 	if err := writeUpdateState(d.options.Directory, progressName, status); err != nil {
 		return err
 	}
-	return removeJournal(d.pending)
+	if err := removeJournal(d.pending); err != nil {
+		return err
+	}
+	d.collectImages(ctx)
+	return nil
+}
+
+// The active journal can be gone while its completed worker is still alive.
+// Rebuild admission state from the receipt before serving requests after restart.
+func (d *dockerDeployment) resumeCompletedHandoff(ctx context.Context, agent *Agent) error {
+	if _, err := os.Lstat(d.pending); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	var result handoffResult
+	if err := readUpdateState(filepath.Dir(d.pending), "result.json", &result); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if !nonceValid(result.Nonce) || !containerIDPattern.MatchString(result.Worker) || !validImageID(result.WorkerImage) || !result.Status.Managed || result.Status.Phase != "complete" && result.Status.Phase != "rolled_back" {
+		return errors.New("invalid completed companion recovery receipt")
+	}
+	d.journal.Nonce = result.Nonce
+	_, workerErr := d.ownedContainer(ctx, result.Worker, "io.piped.update.worker", result.WorkerImage)
+	var status engineError
+	removed := errors.As(workerErr, &status) && status == http.StatusNotFound
+	if workerErr != nil && !removed {
+		return workerErr
+	}
+	if result.HelperVersion != Version {
+		if removed {
+			return nil // A completed receipt must not prevent a manual upgrade.
+		}
+		return errors.New("completed companion recovery has a different helper version")
+	}
+	current, err := d.Current(ctx)
+	if err != nil {
+		return err
+	}
+	if current.Version != result.Status.Current {
+		if removed {
+			return nil
+		}
+		return errors.New("completed recovery receipt does not match the application")
+	}
+	agent.mu.Lock()
+	agent.waiting, agent.busy, agent.closing = true, true, true
+	agent.waitingNonce = result.Nonce
+	agent.status = result.Status
+	if !removed {
+		agent.status.Phase, agent.status.Message = "checking", "Waiting for the completed updater worker to finish cleanup."
+	}
+	agent.mu.Unlock()
+	return agent.synchronize(ctx)
 }
 
 func (d *dockerDeployment) commitHandoff(ctx context.Context) error {
@@ -710,6 +793,9 @@ func (d *dockerDeployment) commitHandoff(ctx context.Context) error {
 		if err := d.composeState(d.journal.Compose.After, false, false); err != nil {
 			return err
 		}
+	}
+	if err := d.commitContainerCheckpoint(ctx, c.Version); err != nil {
+		return err
 	}
 	c.Phase = "committed"
 	if err := d.saveJournal(); err != nil {
@@ -771,6 +857,13 @@ func (d *dockerDeployment) restoreCompanion(ctx context.Context) error {
 
 func (d *dockerDeployment) rollbackHandoff(ctx context.Context, worker bool) error {
 	c := d.journal.Companion
+	old, err := d.inspect(ctx, d.journal.Old)
+	if err != nil {
+		return err
+	}
+	if err := d.beginContainerRollback(ctx, old); err != nil {
+		return err
+	}
 	if !worker {
 		candidate, err := d.ownedContainer(ctx, d.workerName(), "io.piped.update.worker", c.OldImage)
 		var status engineError
@@ -794,6 +887,11 @@ func (d *dockerDeployment) rollbackHandoff(ctx context.Context, worker bool) err
 	}
 	if worker {
 		if err := d.waitCompanion(ctx, c.Old, c.OldVersion); err != nil {
+			return err
+		}
+	}
+	if d.journal.Checkpoint != nil {
+		if err := d.commitContainerCheckpoint(ctx, d.journal.Checkpoint.Source.Version); err != nil {
 			return err
 		}
 	}

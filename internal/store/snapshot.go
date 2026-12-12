@@ -12,13 +12,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"slices"
 	"strconv"
 	"strings"
 )
 
 // SnapshotFormat versions the logical database transport independently of releases.
-const SnapshotFormat = 1
+const SnapshotFormat = 2
 
 type DatabaseVersion struct {
 	Format     int                `json:"format"`
@@ -32,8 +31,9 @@ type MigrationVersion struct {
 	Checksum string `json:"checksum"`
 }
 type snapshotRecord struct {
-	Table  string          `json:"table"`
-	Values []snapshotValue `json:"values"`
+	Table   string          `json:"table,omitempty"`
+	Columns []string        `json:"columns,omitempty"`
+	Values  []snapshotValue `json:"values,omitempty"`
 }
 type snapshotValue struct {
 	Type  string `json:"type"`
@@ -43,7 +43,9 @@ type snapshotValue struct {
 
 // These complete operations use only host-defined identifiers. The order is the
 // foreign-key dependency order, shared by export and transactional restore.
-var snapshotTables = []struct{ name, columns string }{
+type snapshotTable struct{ name, columns string }
+
+var snapshotTables = []snapshotTable{
 	{"users", "id,username,password_hash,accent_color,terminal_font,terminal_font_size,created_at"},
 	{"encryption_settings", "id,verification"},
 	{"credentials", "id,name,public_key,fingerprint,algorithm,has_passphrase,encrypted_secret,created_at"},
@@ -84,12 +86,16 @@ func (s *Store) DatabaseVersion(ctx context.Context) (DatabaseVersion, error) {
 }
 
 func (s *Store) databaseVersion(ctx context.Context, definitions fs.FS) (DatabaseVersion, error) {
+	return s.databaseVersionAt(ctx, s.db, definitions)
+}
+
+func (s *Store) databaseVersionAt(ctx context.Context, conn migrationConnection, definitions fs.FS) (DatabaseVersion, error) {
 	schema, err := schemaFingerprint(definitions)
 	if err != nil {
 		return DatabaseVersion{}, err
 	}
 	version := DatabaseVersion{Format: SnapshotFormat, Driver: s.db.dialect, Schema: schema}
-	rows, err := s.db.QueryContext(ctx, "SELECT version, checksum FROM schema_migrations ORDER BY version")
+	rows, err := conn.QueryContext(ctx, "SELECT version, checksum FROM schema_migrations ORDER BY version")
 	if err != nil {
 		return version, err
 	}
@@ -127,11 +133,18 @@ func (s *Store) ExportSnapshot(ctx context.Context, output io.Writer, includeFil
 	defer tx.Rollback()
 	encoder := json.NewEncoder(output)
 	for _, table := range snapshotTables {
+		// Write column names once per table, including empty tables. Older
+		// backups can then omit newly added columns without reinterpreting IDs
+		// or secrets as another field, and compressed histories avoid repeated
+		// per-row schema metadata.
+		if err := encoder.Encode(snapshotRecord{Table: table.name, Columns: strings.Split(table.columns, ",")}); err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, "SELECT "+table.columns+" FROM "+table.name)
 		if err != nil {
 			return err
 		}
-		if err := exportSnapshotRows(encoder, table.name, rows); err != nil {
+		if err := exportSnapshotRows(encoder, rows); err != nil {
 			return err
 		}
 	}
@@ -153,7 +166,7 @@ type snapshotCursor interface {
 	Close() error
 }
 
-func exportSnapshotRows(encoder *json.Encoder, table string, rows snapshotCursor) error {
+func exportSnapshotRows(encoder *json.Encoder, rows snapshotCursor) error {
 	defer rows.Close()
 	columns, err := rows.ColumnTypes()
 	if err != nil {
@@ -168,7 +181,7 @@ func exportSnapshotRows(encoder *json.Encoder, table string, rows snapshotCursor
 		if err := rows.Scan(pointers...); err != nil {
 			return err
 		}
-		record := snapshotRecord{Table: table, Values: make([]snapshotValue, len(values))}
+		record := snapshotRecord{Values: make([]snapshotValue, len(values))}
 		for i, value := range values {
 			cell := snapshotValue{Type: "null"}
 			switch value := value.(type) {
@@ -233,6 +246,7 @@ func (s *Store) ImportSnapshot(ctx context.Context, input io.Reader, snapshotID 
 	}
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	layout := snapshotLayout{}
 	for scanner.Scan() {
 		var record snapshotRecord
 		decoder := json.NewDecoder(bytes.NewReader(scanner.Bytes()))
@@ -243,11 +257,13 @@ func (s *Store) ImportSnapshot(ctx context.Context, input io.Reader, snapshotID 
 		if err := decoder.Decode(new(any)); err != io.EOF {
 			return errors.New("snapshot rows must contain one JSON object")
 		}
-		index := slices.IndexFunc(snapshotTables, func(table struct{ name, columns string }) bool { return table.name == record.Table })
-		if index < 0 {
-			return errors.New("unknown snapshot table")
+		table, header, err := layout.selectRecord(record)
+		if err != nil {
+			return err
 		}
-		table := snapshotTables[index]
+		if header {
+			continue
+		}
 		if len(record.Values) != len(strings.Split(table.columns, ",")) {
 			return errors.New("invalid snapshot row width")
 		}
@@ -324,7 +340,7 @@ func validateSnapshotVersion(version DatabaseVersion, definitions fs.FS) (int, e
 	if decoded, err := hex.DecodeString(version.Schema); err != nil || len(decoded) != 32 {
 		return 0, errors.New("invalid recovery schema fingerprint")
 	}
-	if version.Format != SnapshotFormat || version.Pending != 0 || adapterFor(version.Driver) == nil || len(version.Schema) != 64 || len(version.Migrations) == 0 {
+	if (version.Format != 1 && version.Format != SnapshotFormat) || version.Pending != 0 || adapterFor(version.Driver) == nil || len(version.Schema) != 64 || len(version.Migrations) == 0 {
 		return 0, errors.New("unsupported recovery database version")
 	}
 	entries, err := fs.ReadDir(definitions, directory)

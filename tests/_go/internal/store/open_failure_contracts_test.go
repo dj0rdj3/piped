@@ -139,7 +139,7 @@ func TestMissingRunOutputDoesNotCreateHistory(t *testing.T) {
 	if err := db.AppendOutput(ctx, "missing-run", "host", []byte("orphan")); !errors.Is(err, ErrNotFound) {
 		t.Fatal("missing run accepted output", err)
 	}
-	if err := db.DeleteCompletedRun(ctx, actor, "missing-run"); !errors.Is(err, ErrNotFound) {
+	if err := DeleteCompletedRun(ctx, db, actor, "missing-run"); !errors.Is(err, ErrNotFound) {
 		t.Fatal("missing run deletion reported success", err)
 	}
 }

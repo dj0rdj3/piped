@@ -37,7 +37,7 @@ func TestPasswordChangeInvalidatesRacingSessionAndKeyIssuance(t *testing.T) {
 				err = db.CreateSession(ctx, owner, fmt.Sprintf("session-%d", index), now, now+3600)
 			} else {
 				key := APIKey{ID: fmt.Sprintf("key-%d", index), Name: "Fixture", UserID: owner.ID, Scopes: []string{ScopeUsersRead}, CreatedAt: now, ExpiresAt: now + 3600}
-				err = db.CreateLocalAPIKey(ctx, owner, key, fmt.Sprintf("key-hash-%d", index))
+				err = CreateLocalAPIKey(ctx, db, owner, key, fmt.Sprintf("key-hash-%d", index))
 			}
 			errorsReceived <- err
 		})
@@ -63,14 +63,14 @@ func TestPasswordChangeInvalidatesRacingSessionAndKeyIssuance(t *testing.T) {
 		}
 	}
 	key := APIKey{ID: "fresh", Name: "Fresh", UserID: owner.ID, Scopes: []string{ScopeUsersRead}, CreatedAt: now, ExpiresAt: now + 3600}
-	if err := db.CreateLocalAPIKey(ctx, owner, key, "stale-owner"); !errors.Is(err, ErrUnauthorized) {
+	if err := CreateLocalAPIKey(ctx, db, owner, key, "stale-owner"); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("stale owner created a key after the password change")
 	}
 	owner, err = db.UserByName(ctx, owner.Username)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CreateLocalAPIKey(ctx, owner, key, "fresh-owner"); err != nil {
+	if err := CreateLocalAPIKey(ctx, db, owner, key, "fresh-owner"); err != nil {
 		t.Fatalf("fresh owner could not create a key: %v", err)
 	}
 	if err := db.CreateSession(ctx, owner, "fresh-session", now, now+3600); err != nil {
@@ -90,7 +90,7 @@ func TestAPIKeyPermissionsAndRevocation(t *testing.T) {
 		Scopes:    []string{ScopeUsersRead, ScopeCredentialsRead},
 		CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix(),
 	}
-	if err := s.CreateLocalAPIKey(ctx, user, key, "token-digest"); err != nil {
+	if err := CreateLocalAPIKey(ctx, s, user, key, "token-digest"); err != nil {
 		t.Fatal(err)
 	}
 	actor, err := s.ResolveAPIKey(ctx, "token-digest", time.Now().Unix())
@@ -126,7 +126,7 @@ func TestAPIKeyPermissionsAndRevocation(t *testing.T) {
 			t.Fatal("metadata serializes authentication material")
 		}
 	}
-	if err := s.RevokeLocalAPIKey(ctx, key.ID); err != nil {
+	if err := RevokeLocalAPIKey(ctx, s, key.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ResolveAPIKey(ctx, "token-digest", time.Now().Unix()); !errors.Is(err, ErrUnauthorized) {
@@ -150,7 +150,7 @@ func TestAPIKeyWritesRecheckStoredScopesExpiryAndOwner(t *testing.T) {
 		Scopes:    []string{ScopeUsersWrite, ScopeCredentialsWrite},
 		CreatedAt: time.Now().Add(-time.Hour).Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix(),
 	}
-	if err := s.CreateLocalAPIKey(ctx, user, key, "digest"); err != nil {
+	if err := CreateLocalAPIKey(ctx, s, user, key, "digest"); err != nil {
 		t.Fatal(err)
 	}
 	actor, err := s.ResolveAPIKey(ctx, "digest", time.Now().Unix())
@@ -190,7 +190,7 @@ func TestAPIKeyWritesRecheckStoredScopesExpiryAndOwner(t *testing.T) {
 		t.Fatal("expired key was not purged")
 	}
 	key.ID = "new"
-	if err := s.CreateLocalAPIKey(ctx, user, key, "new-digest"); err != nil {
+	if err := CreateLocalAPIKey(ctx, s, user, key, "new-digest"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ChangePassword(ctx, admin, user.ID, "new-hash"); err != nil {
@@ -199,7 +199,7 @@ func TestAPIKeyWritesRecheckStoredScopesExpiryAndOwner(t *testing.T) {
 	if _, err := s.ResolveAPIKey(ctx, "new-digest", time.Now().Unix()); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("password change kept API key")
 	}
-	if err := s.CreateLocalAPIKey(ctx, user, key, "stale"); !errors.Is(err, ErrUnauthorized) {
+	if err := CreateLocalAPIKey(ctx, s, user, key, "stale"); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("CLI used stale owner password")
 	}
 }
@@ -220,10 +220,10 @@ func TestDeletingAPIKeyOwnerRevokesCachedAccess(t *testing.T) {
 		ID: "owned-key", Name: "Owned key", UserID: owner.ID, Scopes: []string{ScopeUsersRead},
 		CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix(),
 	}
-	if err := s.CreateLocalAPIKey(ctx, admin, key, "digest"); !errors.Is(err, ErrUnauthorized) {
+	if err := CreateLocalAPIKey(ctx, s, admin, key, "digest"); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("local issuer accepted a mismatched owner")
 	}
-	if err := s.CreateLocalAPIKey(ctx, owner, key, "digest"); err != nil {
+	if err := CreateLocalAPIKey(ctx, s, owner, key, "digest"); err != nil {
 		t.Fatal(err)
 	}
 	actor, err := s.ResolveAPIKey(ctx, "digest", time.Now().Unix())
@@ -233,7 +233,7 @@ func TestDeletingAPIKeyOwnerRevokesCachedAccess(t *testing.T) {
 	if err := s.DeleteUser(ctx, session, owner.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateLocalAPIKey(ctx, owner, key, "deleted-owner"); !errors.Is(err, ErrUnauthorized) {
+	if err := CreateLocalAPIKey(ctx, s, owner, key, "deleted-owner"); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("deleted owner received a new key")
 	}
 	if err := s.Authorize(ctx, actor, ScopeUsersRead); !errors.Is(err, ErrUnauthorized) {
@@ -258,7 +258,7 @@ func TestPersonalKeyManagementRejectsBearerStaleAndForeignAuthority(t *testing.T
 	if err := s.CreateUserAPIKey(ctx, session, key, "personal-digest"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RevokeLocalAPIKey(ctx, key.ID); !errors.Is(err, ErrNotFound) {
+	if err := RevokeLocalAPIKey(ctx, s, key.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatal("internal CLI revoked a personal key")
 	}
 	bearer, err := s.ResolveAPIKey(ctx, "personal-digest", now)

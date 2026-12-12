@@ -101,3 +101,43 @@ test('rapid selection and stale render callbacks cannot overwrite another termin
   assert.equal(f.terminal.scrollTop, 350);
   assert.equal(f.following, false);
 });
+
+test('evicted history restores its saved position only after the reading window has loaded', async () => {
+  const f = fixture();
+  const buffer = { bookmark: {}, viewport: { top: 230, left: 12, following: false } };
+  void f.viewport.activate(buffer);
+  await f.flush();
+  f.terminal.scrollTop = 0;
+  f.viewport.scroll();
+  void f.viewport.rendered(buffer);
+  await f.flush();
+  assert.equal(buffer.viewport.top, 230);
+  assert.equal(f.terminal.scrollTop, 0);
+  delete buffer.bookmark;
+  void f.viewport.rendered(buffer);
+  await f.flush();
+  assert.equal(f.terminal.scrollTop, 230);
+  assert.equal(f.terminal.scrollLeft, 12);
+  assert.equal(f.following, false);
+});
+
+test('bookmark render callbacks tolerate an absent terminal and a return to latest', async () => {
+  const viewport = createTerminalViewport({
+    element: () => null,
+    nextTick: async () => {},
+    onFollowing: () => {},
+  });
+  const buffer = { bookmark: {} };
+  await viewport.activate(buffer);
+  delete buffer.bookmark;
+  await viewport.rendered(buffer);
+  const f = fixture();
+  const following = { bookmark: {}, viewport: { top: 100, left: 0, following: false } };
+  void f.viewport.activate(following);
+  await f.flush();
+  delete following.bookmark;
+  f.viewport.follow();
+  void f.viewport.rendered(following);
+  await f.flush();
+  assert.equal(f.terminal.scrollTop, 1000);
+});

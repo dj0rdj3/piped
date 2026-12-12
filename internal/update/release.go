@@ -21,8 +21,6 @@ import (
 // Version is set by the release build. Source builds never self-update.
 var Version = "development"
 
-var ErrManualUpgrade = errors.New("release changes the database schema; use a backed-up manual upgrade")
-
 const repository = "https://github.com/dj0rdj3/piped"
 
 var versionPattern = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*))?$`)
@@ -191,6 +189,10 @@ func verifiedAsset(ctx context.Context, client *http.Client, version, name strin
 	if name != "piped-amd64" && name != "piped-arm64" && name != "piped-plugins.tar.gz" {
 		return nil, errors.New("unsupported release asset")
 	}
+	manifest, err := releaseProof(ctx, version)
+	if err != nil {
+		return nil, err
+	}
 	base := repository + "/releases/download/" + version + "/"
 	checksums, err := get(ctx, client, base+"SHA256SUMS", 64<<10)
 	if err != nil {
@@ -209,6 +211,9 @@ func verifiedAsset(ctx context.Context, client *http.Client, version, name strin
 	hash, err := hex.DecodeString(expected)
 	if err != nil || len(hash) != sha256.Size {
 		return nil, errors.New("missing or invalid asset checksum")
+	}
+	if expected != manifest.Assets[name] {
+		return nil, errors.New("release checksum differs from authenticated manifest")
 	}
 	data, err := get(ctx, client, base+name, limit)
 	if err != nil {

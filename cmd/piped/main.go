@@ -13,11 +13,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
 	"piped/internal/auth"
+	"piped/internal/capacity"
 	"piped/internal/config"
 	"piped/internal/httpserver"
 	"piped/internal/lifecycle"
@@ -53,9 +55,24 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 		}
 		return json.NewEncoder(output).Encode(update.Metadata{Version: update.Version, Schema: schema})
 	}
+	if options.command == "update-checkpoint" {
+		return runUpdateCheckpoint(options, output)
+	}
+	if options.command == "diagnose" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
+		defer stop()
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		return diagnose(ctx, options.envFile, output)
+	}
 	if options.command == "updater" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
 		defer stop()
+		settings, err := config.LoadSettings(options.envFile)
+		if err != nil {
+			return err
+		}
+		ctx = capacity.WithMonitor(ctx, capacity.Watch(ctx, settings.MinimumFreeDiskMiB, options.updateDirectory, options.updateStateDirectory))
 		return update.DockerUpdater(ctx, update.DockerOptions{Container: options.updateContainer, Directory: options.updateDirectory, StateDirectory: options.updateStateDirectory, Socket: options.dockerSocket, ComposeDirectory: options.composeDirectory, Companion: options.updaterCompanion, Handoff: options.updaterHandoff})
 	}
 	if options.command == "keygen" {
@@ -86,10 +103,26 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 	if err != nil {
 		return err
 	}
+	if options.command == "serve" {
+		if err := recovery.ValidateInstallationPaths(configuration, options.envFile); err != nil {
+			return err
+		}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
 	defer stop()
 	if options.command == "healthcheck" {
-		return update.Healthcheck(ctx, configuration.ListenAddress, update.Version)
+		probe, err := recovery.UpgradeProbe(options.envFile)
+		if err != nil {
+			return err
+		}
+		return update.HealthcheckWithProbe(ctx, configuration.ListenAddress, update.Version, probe)
+	}
+	if options.command == "serve" {
+		paths := []string{configuration.DataDirectory, configuration.PluginDataDirectory}
+		if configuration.DatabaseDriver == "sqlite" {
+			paths = append(paths, filepath.Dir(configuration.DatabasePath))
+		}
+		ctx = capacity.WithMonitor(ctx, capacity.Watch(ctx, configuration.MinimumFreeDiskMiB, paths...))
 	}
 	if options.command == "serve" && !httpserver.DevelopmentBuild && update.Version != "development" && os.Getenv("PIPED_UPDATE_CHILD") != "1" && os.Getenv("PIPED_CONTAINER") != "1" {
 		binary, err := startup.executable()
@@ -97,6 +130,13 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 			return err
 		}
 		return startup.supervise(ctx, binary, configuration.DataDirectory, configuration.ListenAddress, args)
+	}
+	upgradeGate := new(recovery.UpgradeGate)
+	if options.command == "serve" {
+		ctx, upgradeGate, err = recovery.UpgradeStartup(ctx, options.envFile, update.Version)
+		if err != nil {
+			return err
+		}
 	}
 	db, err := startup.database(ctx, store.Config{
 		Driver: configuration.DatabaseDriver, Path: configuration.DatabasePath, DSN: configuration.DatabaseDSN,
@@ -115,7 +155,7 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 			if err != nil || len(decoded) != 16 {
 				return errors.New("invalid API key ID")
 			}
-			if err := db.RevokeLocalAPIKey(ctx, options.keyRevoke); err != nil {
+			if err := store.RevokeLocalAPIKey(ctx, db, options.keyRevoke); err != nil {
 				return err
 			}
 			if options.keyJSON {
@@ -136,7 +176,7 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 		if err != nil {
 			return err
 		}
-		if err := db.CreateLocalAPIKey(ctx, user, key, auth.TokenHash(token)); err != nil {
+		if err := store.CreateLocalAPIKey(ctx, db, user, key, auth.TokenHash(token)); err != nil {
 			return err
 		}
 		if options.keyJSON {
@@ -151,7 +191,7 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 			// Clean up keys whose token could not be written.
 			cleanupCtx, cancel := context.WithTimeout(context.Background(), lifecycle.StorageTimeout)
 			defer cancel()
-			err = errors.Join(err, db.RevokeLocalAPIKey(cleanupCtx, key.ID))
+			err = errors.Join(err, store.RevokeLocalAPIKey(cleanupCtx, db, key.ID))
 		}
 		return err
 	}
@@ -261,6 +301,7 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 		<-engineStopped
 	}()
 	handler, err := startup.handler(a, httpserver.Config{
+		UpgradeGate:    upgradeGate,
 		Updates:        update.NewClient(configuration.DataDirectory, update.Version),
 		Plugins:        pluginManager,
 		Listen:         configuration.ListenAddress,
@@ -279,19 +320,32 @@ func runWithStartup(args []string, input io.Reader, output io.Writer, startup st
 		return err
 	}
 	server := &http.Server{
-		Addr:              configuration.ListenAddress,
-		Handler:           handler,
+		Addr:    configuration.ListenAddress,
+		Handler: handler,
+		// Carry the private startup authority while retaining the existing HTTP
+		// drain window; signals stop workers without cancelling every request.
+		BaseContext:       func(net.Listener) context.Context { return context.WithoutCancel(ctx) },
 		ReadHeaderTimeout: lifecycle.HTTPHeaderTimeout,
 		ReadTimeout:       lifecycle.RequestTimeout,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    16 * 1024,
 	}
-	engine.StartScheduler()
-	pluginManager.StartScheduler()
 	cleanupDone := make(chan struct{})
 	go func() {
 		defer close(cleanupDone)
+		if err := upgradeGate.Wait(ctx, db); err != nil {
+			if ctx.Err() == nil {
+				logger.Error("update commit gate failed", "error", err)
+				stop()
+			}
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		engine.StartScheduler()
+		pluginManager.StartScheduler()
 		httpserver.Cleanup(ctx, db, logger)
 	}()
 	defer func() {

@@ -5,11 +5,8 @@ package execution
 import (
 	"context"
 	"piped/internal/access"
+	"piped/internal/store"
 )
-
-type fixtureCleanup interface {
-	DeleteCompletedRun(context.Context, access.Actor, string) error
-}
 
 // DeleteCompletedFixture is internal development tooling. The production engine
 // interface never references cleanup, so its SQL implementation remains unlinked.
@@ -17,9 +14,9 @@ func (e *Engine) DeleteCompletedFixture(ctx context.Context, actor access.Actor,
 	if e == nil {
 		return ErrInactive
 	}
-	cleanup, ok := e.db.(fixtureCleanup)
+	cleanup, ok := e.db.(*store.Store)
 	if !ok {
 		return ErrInactive
 	}
-	return cleanup.DeleteCompletedRun(ctx, actor, id)
+	return store.DeleteCompletedRun(ctx, cleanup, actor, id)
 }

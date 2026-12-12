@@ -3,10 +3,12 @@ package httpserver
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	_ "embed"
 	"encoding/json"
 	"html"
 	"io"
+	"io/fs"
 	"net/http"
 	"strings"
 
@@ -41,30 +43,35 @@ func (s *Server) invokePlugin(w http.ResponseWriter, r *http.Request, actor stor
 	return nil
 }
 
-// Only native embedded network enforcement can load executable custom documents.
-// The Sec- header is forbidden to script; legacy browsers and direct navigation
-// receive no plugin code. Keep the response policy as well as the frame requirement.
+// Only the trusted renderer runs in this document. Package HTML is a JSON string
+// passed to a network-restricted, opaque-origin worker, never executable markup.
+// Direct navigation cannot obtain a plugin document or a usable SDK capability.
 func (s *Server) pluginDocument(w http.ResponseWriter, r *http.Request, actor store.Actor) error {
-	requirements := r.Header.Values("Sec-Required-Connection-Allowlist")
-	if r.Header.Get("Sec-Fetch-Dest") != "iframe" || len(requirements) != 1 || requirements[0] != "()" {
-		return response.Fail(http.StatusForbidden, "custom views require browser-enforced network isolation")
+	if r.Header.Get("Sec-Fetch-Dest") != "iframe" {
+		return response.Fail(http.StatusForbidden, "custom views require an isolated renderer")
 	}
 	document, err := s.config.Plugins.Document(r.Context(), actor, r.PathValue("plugin"), r.PathValue("view"), r.PathValue("component"))
 	if err != nil {
 		return err
 	}
+	if s.config.Assets == nil {
+		return problem.New(problem.Unavailable, "plugin renderer is unavailable")
+	}
+	runtime, err := fs.ReadFile(s.config.Assets, "plugin-runtime.js")
+	if err != nil {
+		return err
+	}
+	nonce := rand.Text()
 	w.Header().Del("X-Frame-Options")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; webrtc 'block'; frame-ancestors "+s.config.Origin)
-	// The native frame requirement and this matching policy prohibit all explicit
-	// outbound connections, including WebRTC, resource hints and navigation.
-	w.Header().Set("Connection-Allowlist", "()")
+	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; script-src 'nonce-"+nonce+"'; worker-src blob:; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors "+s.config.Origin)
 	w.Header().Set("X-DNS-Prefetch-Control", "off")
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), clipboard-read=(), clipboard-write=()")
 	// The bridge is supplied by Piped, never loaded from a remote package URL.
 	configuration, _ := json.Marshal(map[string]string{"origin": s.config.Origin, "document": r.URL.EscapedPath()})
-	prefix := "<!doctype html><html><head><meta charset=\"utf-8\"><script data-piped=\"" + html.EscapeString(string(configuration)) + "\">" + pluginBridge + "</script></head><body>"
-	_, err = io.WriteString(w, prefix+string(document)+"</body></html>") // #nosec G705 -- Approved HTML runs only in a sandboxed opaque-origin frame with native network isolation.
+	encoded, _ := json.Marshal(string(document))
+	prefix := "<!doctype html><html><head><meta charset=\"utf-8\"><script nonce=\"" + nonce + "\" data-piped=\"" + html.EscapeString(string(configuration)) + "\">" + pluginBridge + "</script></head><body><script nonce=\"" + nonce + "\">"
+	_, err = io.WriteString(w, prefix+string(runtime)+"</script><script nonce=\""+nonce+"\">PipedPluginView.start("+string(encoded)+").catch(()=>{document.body.textContent='The custom view could not start (plugin_view_failed).';});</script></body></html>") // #nosec G705 -- Only application-owned code is executable; encoding/json escapes package markup, and the trusted renderer validates remote DOM data.
 	return err
 }
 

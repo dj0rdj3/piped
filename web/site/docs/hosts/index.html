@@ -265,6 +265,11 @@
                 Configuration
               </a>
               <a
+                href="/piped/docs/maintenance/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+                >Backups and upgrades</a
+              >
+              <a
                 href="/piped/docs/api/"
                 class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
               >
@@ -322,6 +327,11 @@
               Configuration
             </a>
             <a
+              href="/piped/docs/maintenance/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >Backups and upgrades</a
+            >
+            <a
               href="/piped/docs/api/"
               class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
             >
@@ -349,8 +359,8 @@
           Hosts and credentials
         </h1>
         <p class="mt-6 text-lg leading-8 text-muted">
-          Add your servers to Hosts and choose how Piped authenticates to each one. SSH credentials
-          can be reused across hosts.
+          Add your servers on the Hosts page, then choose an SSH key or password for each one. You
+          can reuse the same SSH credential across hosts.
         </p>
         <section
           id="requirements"
@@ -407,9 +417,9 @@
         >
           <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Add a host</h2>
           <p class="my-4 text-base leading-8 text-muted">
-            Deleting a host also removes it from job selections and exclusions. Jobs with no
-            remaining targets stay visible with a Hosts warning; running and scheduling are
-            disabled. Existing run history is retained.
+            When you delete a host, Piped removes it from job selections and exclusions but keeps
+            its run history. A job left with no targets stays editable and shows a Hosts warning. It
+            cannot run, and its schedule is paused.
           </p>
           <ul
             class="my-5 list-disc space-y-3 pl-5 text-base leading-8 text-muted marker:text-accent"
@@ -454,7 +464,7 @@
             for approval.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            Set
+            To skip verification, set
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >PIPED_SSH_HOST_KEY_APPROVAL=false</code
             >
@@ -462,12 +472,15 @@
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >.env</code
             >
-            and restart Piped to skip verification for manual and scheduled runs, including changed
-            keys. This permits server impersonation and credential exposure. The default is
+            and restart Piped. This applies to all manual and scheduled runs, including changed
+            keys. It allows server impersonation and could expose credentials.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            The default is
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >true</code
-            >; omitted or empty values also require approval. Bypassed connections do not save
-            approvals. Restore
+            >; omitted or empty values also require approval. Skipping verification does not save
+            approvals. Set it back to
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >true</code
             >

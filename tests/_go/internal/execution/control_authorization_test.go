@@ -132,7 +132,7 @@ func TestControlsDoNotTrustCachedScopesOrFallBackToBrowserAuthority(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.CreateLocalAPIKey(ctx, testidentity.Account(t, f.db, f.actor.User), key, auth.TokenHash(token)); err != nil {
+	if err := store.CreateLocalAPIKey(ctx, f.db, testidentity.Account(t, f.db, f.actor.User), key, auth.TokenHash(token)); err != nil {
 		t.Fatal(err)
 	}
 	actor, err := f.db.ResolveAPIKey(ctx, auth.TokenHash(token), time.Now().Unix())

@@ -162,6 +162,9 @@ func TestCompanionRollbackRetainsIntentOnEveryRecoveryFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 			c := d.journal.Companion
+			retained := d.pending
+			base := d.client.Transport
+			saveReached := false
 			switch scenario {
 			case "inspect":
 				e.failure = "GET /containers/" + helperOldID + "/json"
@@ -186,7 +189,14 @@ func TestCompanionRollbackRetainsIntentOnEveryRecoveryFailure(t *testing.T) {
 			case "start":
 				e.failure = "POST /containers/" + helperOldID + "/start"
 			case "save":
-				d.pending = filepath.Join(d.pending, "absent", "journal")
+				d.client.Transport = transportFunc(func(request *http.Request) (*http.Response, error) {
+					response, err := base.RoundTrip(request)
+					if err == nil && request.Method == http.MethodDelete && strings.HasSuffix(request.URL.Path, "/containers/"+helperWorkerID) {
+						saveReached = true
+						d.pending = filepath.Join(retained, "absent", "journal")
+					}
+					return response, err
+				})
 			case "app":
 				e.failure = "GET /containers/" + oldContainerID + "/json"
 			case "worker-inspect":
@@ -213,6 +223,17 @@ func TestCompanionRollbackRetainsIntentOnEveryRecoveryFailure(t *testing.T) {
 			if scenario != "save" {
 				if _, err := os.Stat(d.pending); err != nil {
 					t.Fatal("failure lost durable recovery intent", err)
+				}
+			} else {
+				if !saveReached || c.Phase != "rolling_back" || e.checkpoint.Phase != "rollback_pending" {
+					t.Fatal("save failure did not reach publication after the durable rollback decision", saveReached, c.Phase, e.checkpoint.Phase)
+				}
+				if _, err := os.Stat(retained); err != nil {
+					t.Fatal("failed publication discarded the earlier journal", err)
+				}
+				d.pending, d.client.Transport = retained, base
+				if err := d.rollbackHandoff(context.Background(), false); err != nil {
+					t.Fatal("rollback publication could not be retried", err)
 				}
 			}
 		})

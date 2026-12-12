@@ -37,6 +37,12 @@ type Store struct {
 }
 
 func Open(ctx context.Context, filename string) (*Store, error) {
+	return openSQLite(ctx, filename, true)
+}
+
+// Checkpoint recovery opens the existing file without running newer migrations.
+// File permissions, WAL and FULL durability are identical in both paths.
+func openSQLite(ctx context.Context, filename string, initialize bool) (*Store, error) {
 	abs, err := filepath.Abs(filename)
 	if err != nil {
 		return nil, err
@@ -86,7 +92,11 @@ func Open(ctx context.Context, filename string) (*Store, error) {
 		db.SetMaxOpenConns(1)
 		db.SetMaxIdleConns(1)
 		s = &Store{db: &database{DB: db, dialect: "sqlite"}, sqliteDSN: u.String()}
-		err = s.initialize(ctx)
+		if initialize {
+			err = s.initialize(ctx)
+		} else {
+			err = db.PingContext(ctx)
+		}
 	}
 	if err != nil {
 		if db != nil {
@@ -114,6 +124,22 @@ func (s *Store) migrate(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.db.checkMigrationGuard(ctx, tx); err != nil {
+		return err
+	}
+	pending, err := s.migrationRequired(ctx, tx, migrations)
+	if err != nil {
+		return err
+	}
+	if pending {
+		// The transaction already checked checkpoint authority while holding the
+		// SQLite connection; acquiring its inode lock must not query that pool.
+		owner, err := s.acquireExecutionOwner(ctx, false)
+		if err != nil {
+			return err
+		}
+		defer owner.Close()
+	}
 	if err := s.applyMigrations(ctx, tx); err != nil {
 		return err
 	}

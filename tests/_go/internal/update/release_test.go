@@ -143,8 +143,9 @@ func TestReleaseHTTPBoundsAndRedirects(t *testing.T) {
 func TestAssetVerification(t *testing.T) {
 	const asset = "verified executable bytes"
 	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(asset)))
-	for _, scenario := range []string{"success", "checksum unavailable", "download unavailable", "checksum missing", "checksum malformed", "checksum duplicate", "checksum wrong", "download oversized"} {
+	for _, scenario := range []string{"success", "checksum unavailable", "download unavailable", "checksum missing", "checksum malformed", "checksum duplicate", "checksum wrong", "download oversized", "download altered"} {
 		t.Run(scenario, func(t *testing.T) {
+			assetRequested := false
 			client := fixtureHTTP(t, func(r *http.Request) (int, string) {
 				if r.URL.Path == "/dj0rdj3/piped/releases/download/v1.2.3/SHA256SUMS" {
 					switch scenario {
@@ -165,8 +166,12 @@ func TestAssetVerification(t *testing.T) {
 				if r.URL.Path != "/dj0rdj3/piped/releases/download/v1.2.3/piped-amd64" {
 					t.Errorf("untrusted asset target: %s", r.URL)
 				}
+				assetRequested = true
 				if scenario == "download unavailable" {
 					return 500, "failed"
+				}
+				if scenario == "download altered" {
+					return 200, "tampered executable bytes"
 				}
 				return 200, asset
 			})
@@ -174,13 +179,17 @@ func TestAssetVerification(t *testing.T) {
 			if scenario == "download oversized" {
 				limit = 1
 			}
-			data, err := verifiedAsset(context.Background(), client, "v1.2.3", "piped-amd64", limit)
+			registerAssetFixtures(t, client, func(string) map[string][]byte { return map[string][]byte{"piped-amd64": []byte(asset)} })
+			data, err := verifiedAsset(fixtureProofContext(context.Background(), client, "v1.2.3"), client, "v1.2.3", "piped-amd64", limit)
 			if scenario == "success" {
 				if err != nil || string(data) != asset {
 					t.Fatalf("%q %v", data, err)
 				}
 			} else if err == nil {
 				t.Fatal("accepted unverifiable release")
+			}
+			if scenario == "download altered" && (!assetRequested || len(data) != 0 || err == nil || err.Error() != "release checksum mismatch") {
+				t.Fatal("altered bytes were not rejected after authenticated checksum verification", assetRequested, err)
 			}
 		})
 	}

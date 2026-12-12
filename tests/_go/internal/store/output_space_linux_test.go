@@ -137,12 +137,12 @@ func TestOutputArchiveSQLiteSpaceUsage(t *testing.T) {
 			if content == "text" && reused.DatabaseBytes > raw.DatabaseBytes+1024*1024 {
 				t.Fatal("new output did not reuse freed database pages")
 			}
-			if err := db.DeleteCompletedRun(ctx, actor, "reuse"); err != nil {
+			if err := DeleteCompletedRun(ctx, db, actor, "reuse"); err != nil {
 				t.Fatal(err)
 			}
 			// Demonstrate physical reclamation separately, never imply compression
 			// itself shrinks a SQLite file or run VACUUM in production automatically.
-			if _, err := db.db.ExecContext(ctx, `VACUUM`); err != nil {
+			if _, err := db.db.DB.ExecContext(ctx, `VACUUM`); err != nil {
 				t.Fatal(err)
 			}
 			compacted := measureSQLiteOutputSpace(t, db)

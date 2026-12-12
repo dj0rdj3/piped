@@ -77,6 +77,9 @@ func TestServerMigrationHistoryReadFailuresStopBeforeDDL(t *testing.T) {
 	for _, phase := range []string{"history create", "invalid version type"} {
 		t.Run(phase, func(t *testing.T) {
 			p := &protocolFixture{response: func(q string) []driver.Value {
+				if strings.HasPrefix(q, "SELECT COUNT(*) FROM information_schema.tables") {
+					return []driver.Value{int64(0)}
+				}
 				if strings.Contains(q, "schema_migrations") {
 					return []driver.Value{"invalid-version", "fixture-checksum"}
 				}

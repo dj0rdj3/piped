@@ -104,7 +104,7 @@ func TestMCPReadOnlyToolsAndAuthentication(t *testing.T) {
 	if response["error"] == nil {
 		t.Fatal("unscoped tool call accepted")
 	}
-	if err := h.store.RevokeLocalAPIKey(context.Background(), key.ID); err != nil {
+	if err := store.RevokeLocalAPIKey(context.Background(), h.store, key.ID); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, h.bearerRequest("POST", "/mcp", token, map[string]any{}, nil), 401)

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"piped/internal/capacity"
 	"runtime"
 	"sync"
 	"syscall"
@@ -19,24 +20,39 @@ import (
 )
 
 type nativeDeployment struct {
-	binary   string
-	args     []string
-	env      []string
-	health   string
-	host     string
-	client   *http.Client
-	download *http.Client
-	mu       sync.Mutex
-	process  *exec.Cmd
-	done     chan struct{}
-	previous string
-	staged   string
-	pending  string
+	binary            string
+	args              []string
+	env               []string
+	health            string
+	host              string
+	client            *http.Client
+	download          *http.Client
+	mu                sync.Mutex
+	process           *exec.Cmd
+	done              chan struct{}
+	previous          string
+	staged            string
+	pending           string
+	refresh           context.CancelCauseFunc
+	supervisorVersion string
+	dataDirectory     string
+	preparation       *nativePreparation
+	checkpointRunner  func(context.Context, string, ...string) ([]byte, error)
+}
+
+type nativePreparation struct {
+	binary, staged, pending os.FileInfo
 }
 
 // Supervise runs the server as a child of the same executable. Keeping the
 // supervisor alive makes replacement and recovery independent of server startup.
 func Supervise(ctx context.Context, binary, directory, listen string, args []string) error {
+	return superviseNative(ctx, binary, directory, listen, args, syscall.Exec)
+}
+
+// The process boundary is explicit so failure tests can reject an unsuccessful
+// exec without replacing the test runner or exporting internal control APIs.
+func superviseNative(ctx context.Context, binary, directory, listen string, args []string, restart func(string, []string, []string) error) error {
 	path, err := filepath.EvalSymlinks(binary)
 	if err != nil {
 		return err
@@ -49,13 +65,33 @@ func Supervise(ctx context.Context, binary, directory, listen string, args []str
 		return err
 	}
 	target := &nativeDeployment{binary: path, args: args, env: append(os.Environ(), "PIPED_UPDATE_CHILD=1"),
+		supervisorVersion: Version, dataDirectory: directory,
 		health: "http://" + net.JoinHostPort(host, port) + "/api/ready", host: listen,
 		client:   healthClient(),
 		download: downloadClient(),
 		previous: path + ".previous", staged: path + ".next", pending: path + ".update-pending"}
 	agent := newAgent(target, directory)
 	// Bind before starting or recovering a child: never run two supervisors.
-	return agent.runNative(ctx, directory, target)
+	err = agent.runNative(ctx, directory, target)
+	if !errors.Is(err, errNativeRefresh) || ctx.Err() != nil {
+		return err
+	}
+	if err := restart(path, append([]string{path}, args...), os.Environ()); err == nil {
+		return nil // A successful real exec never returns.
+	} else {
+		// Exec can fail after all old workers and the server have stopped. Keep
+		// the recovery intent and restore the old executable before resuming it.
+		recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), updateMaintenanceTimeout)
+		defer cancel()
+		if recoveryErr := target.rollbackNativeHandoff(recovery); recoveryErr != nil {
+			return errors.Join(err, recoveryErr)
+		}
+		state, stateErr := target.handoffState()
+		if stateErr != nil || state.Previous != Version {
+			return errors.Join(err, errors.New("native supervisor recovery requires restarting Piped"))
+		}
+		return superviseNative(ctx, path, directory, listen, args, restart)
+	}
 }
 
 func netSplitListen(listen string) (string, string, error) {
@@ -74,6 +110,7 @@ func netSplitListen(listen string) (string, string, error) {
 
 func (a *Agent) runNative(ctx context.Context, directory string, target *nativeDeployment) error {
 	managed, cancel := context.WithCancelCause(ctx)
+	target.refresh = cancel
 	monitorDone := make(chan struct{})
 	go func() {
 		defer close(monitorDone)
@@ -104,9 +141,68 @@ func (a *Agent) runNative(ctx context.Context, directory string, target *nativeD
 	defer func() { cancel(nil); <-monitorDone }()
 	// The socket is held for the entire supervisor lifetime, including recovery.
 	err := a.serveTarget(managed, directory, func() error {
+		a.mu.Lock()
+		a.busy = true
+		a.mu.Unlock()
+		defer func() {
+			a.mu.Lock()
+			a.busy = false
+			a.mu.Unlock()
+		}()
+		if resumed, err := target.resumeNativeHandoff(managed, a, directory); resumed || err != nil {
+			return err
+		}
 		if _, err := os.Lstat(target.pending); err == nil {
-			if err := target.restore(); err != nil {
+			previous, err := binaryMetadata(managed, target.previous)
+			if err != nil {
+				return err
+			}
+			if previous.Version != target.supervisorVersion {
+				current, err := target.Current(managed)
+				if err != nil {
+					return err
+				}
+				if current.Version != target.supervisorVersion {
+					return errors.New("interrupted native update does not match the running supervisor")
+				}
+				journal, err := target.checkpointJournal()
+				if err != nil {
+					return err
+				}
+				if journal.Format == 0 && current.Schema != previous.Schema || journal.Format != 0 && (journal.Source != previous || journal.Target != current) {
+					return errors.New("interrupted native update differs from its verified source and candidate")
+				}
+				// Persist the supervisor rollback before restore retires the ordinary
+				// pending marker. A second interruption must still reload old code.
+				state := nativeHandoff{Format: 1, Candidate: current.Version, Previous: previous.Version, Schema: current.Schema, SourceSchema: previous.Schema, Checkpoint: journal.Checkpoint, Phase: "rollback"}
+				if err := target.saveHandoff(state); err != nil {
+					return err
+				}
+				_, err = target.resumeNativeHandoff(managed, a, directory)
+				return err
+			}
+			if err := target.restore(managed); err != nil {
 				return fmt.Errorf("recover interrupted update: %w", err)
+			}
+			journal, err := target.checkpointJournal()
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			if journal.Checkpoint != "" {
+				if err := target.Start(managed); err != nil {
+					return err
+				}
+				if err := target.waitNativeReady(managed, journal.Source.Version); err != nil {
+					return err
+				}
+				if err := target.commitCheckpoint(managed, journal.Source.Version); err != nil {
+					return err
+				}
+				if err := removeJournal(target.pending); err != nil {
+					return err
+				}
+				a.progress("rolled_back", "Recovered the previous database and executable after an interrupted update.")
+				return nil
 			}
 			a.progress("rolled_back", "Recovered the previous executable after an interrupted update.")
 		} else if !errors.Is(err, os.ErrNotExist) {
@@ -127,6 +223,13 @@ func (n *nativeDeployment) Current(ctx context.Context) (Metadata, error) {
 }
 
 func binaryMetadata(ctx context.Context, binary string) (Metadata, error) {
+	info, err := os.Lstat(binary) // #nosec G703 -- Operator-selected executable or fixed updater sibling; HTTP requests cannot supply filesystem paths.
+	if err != nil {
+		return Metadata{}, err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 {
+		return Metadata{}, errors.New("release executable must be a regular file without group or other write access")
+	}
 	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	// The path is the fixed installation or its checksum-verified candidate.
@@ -155,6 +258,22 @@ func (o *metadataOutput) Write(data []byte) (int, error) {
 }
 
 func (n *nativeDeployment) Prepare(ctx context.Context, release Release, current Metadata) (result error) {
+	for _, name := range []string{n.pending, n.binary + ".update-handoff"} {
+		if _, err := os.Lstat(name); !errors.Is(err, os.ErrNotExist) {
+			return errors.New("native update recovery is pending; restart Piped before updating")
+		}
+	}
+	manifest, err := releaseProof(ctx, release.Version)
+	if err != nil {
+		return err
+	}
+	directory, err := os.Lstat(filepath.Dir(n.binary))
+	if err != nil {
+		return err
+	}
+	if !directory.IsDir() || directory.Mode().Perm()&0022 != 0 {
+		return errors.New("executable directory must not allow group or other writes")
+	}
 	info, err := os.Lstat(n.binary)
 	if err != nil {
 		return err
@@ -162,8 +281,14 @@ func (n *nativeDeployment) Prepare(ctx context.Context, release Release, current
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 {
 		return errors.New("binary must be a regular file without group/world write permission")
 	}
+	if _, err := n.checkpointRun(ctx, n.binary, "--action", "preflight"); err != nil {
+		return errors.New("checkpoint storage preflight failed; check database access, plugin files and free capacity")
+	}
 	data, err := verifiedAsset(ctx, n.download, release.Version, "piped-"+runtime.GOARCH, 256<<20)
 	if err != nil {
+		return err
+	}
+	if err := capacity.RequireSpace(ctx, filepath.Dir(n.staged), uint64(len(data))); err != nil {
 		return err
 	}
 	if err := writeExclusive(n.staged, data, 0700); err != nil {
@@ -181,8 +306,8 @@ func (n *nativeDeployment) Prepare(ctx context.Context, release Release, current
 	if metadata.Version != release.Version {
 		return errors.New("release version does not match the selected update")
 	}
-	if metadata.Schema != current.Schema {
-		return ErrManualUpgrade
+	if metadata.Schema != manifest.Schema {
+		return errors.New("candidate schema differs from its authenticated release")
 	}
 	if err = os.Chmod(n.staged, info.Mode().Perm()); err != nil {
 		return err
@@ -194,7 +319,57 @@ func (n *nativeDeployment) Prepare(ctx context.Context, release Release, current
 	if err = os.Link(n.binary, n.previous); err != nil {
 		return err
 	}
-	return writeExclusive(n.pending, []byte(release.Version), 0600)
+	journal, _ := json.Marshal(nativeJournal{Format: 1, Source: current, Target: metadata})
+	if err := writeExclusive(n.pending, journal, 0600); err != nil {
+		return err
+	}
+	staged, err := os.Lstat(n.staged)
+	if err != nil {
+		return err
+	}
+	pending, err := os.Lstat(n.pending)
+	if err != nil {
+		return err
+	}
+	n.preparation = &nativePreparation{binary: info, staged: staged, pending: pending}
+	return nil
+}
+
+// Abort applies only to this process's completed preflight. Never use rollback:
+// the original server is still running and must not be interrupted.
+func (n *nativeDeployment) Abort(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if n.preparation == nil {
+		return nil
+	}
+	for _, file := range []struct {
+		path string
+		info os.FileInfo
+	}{{n.binary, n.preparation.binary}, {n.previous, n.preparation.binary}, {n.pending, n.preparation.pending}, {n.staged, n.preparation.staged}} {
+		current, err := os.Lstat(file.path)
+		if file.path == n.staged && errors.Is(err, os.ErrNotExist) {
+			continue // A previous abort may have removed staging before failing sync.
+		}
+		if err != nil {
+			return err
+		}
+		if !os.SameFile(current, file.info) || current.Mode() != file.info.Mode() || current.Size() != file.info.Size() || !current.ModTime().Equal(file.info.ModTime()) {
+			return errors.New("prepared native update changed; retaining recovery state")
+		}
+	}
+	if err := os.Remove(n.staged); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := syncDirectory(filepath.Dir(n.binary)); err != nil {
+		return err
+	}
+	if err := removeJournal(n.pending); err != nil {
+		return err
+	}
+	n.preparation = nil
+	return nil
 }
 
 func writeExclusive(path string, data []byte, mode os.FileMode) error {
@@ -218,7 +393,10 @@ func syncDirectory(path string) error {
 	return errors.Join(directory.Sync(), directory.Close())
 }
 
-func (n *nativeDeployment) Start(context.Context) error {
+func (n *nativeDeployment) Start(ctx context.Context) error {
+	if _, _, err := n.activeCheckpointStatus(ctx); err != nil {
+		return err
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.process != nil {
@@ -226,12 +404,27 @@ func (n *nativeDeployment) Start(context.Context) error {
 	}
 	command := exec.Command(n.binary, n.args...) // #nosec G204 -- Fixed operator-selected binary and its original operator argv; no shell or HTTP-provided arguments.
 	command.Env, command.Stdin, command.Stdout, command.Stderr = n.env, os.Stdin, os.Stdout, os.Stderr
-	if err := command.Start(); err != nil {
+	command.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
+	started, done := make(chan error, 1), make(chan struct{})
+	go func() {
+		// Linux binds Pdeathsig to the creating OS thread. Keep that thread
+		// alive until Wait returns so ordinary Go thread retirement cannot
+		// accidentally terminate a healthy server.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		defer close(done)
+		if err := command.Start(); err != nil {
+			started <- err
+			return
+		}
+		started <- nil
+		_ = command.Wait()
+	}()
+	if err := <-started; err != nil {
+		<-done
 		return err
 	}
-	n.process, n.done = command, make(chan struct{})
-	done := n.done
-	go func() { _ = command.Wait(); close(done) }()
+	n.process, n.done = command, done
 	return nil
 }
 
@@ -265,35 +458,72 @@ func (n *nativeDeployment) Replace(context.Context) error {
 }
 
 func (n *nativeDeployment) Healthy(ctx context.Context, version string) error {
-	bounded, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
-	if err := waitReady(bounded, func() bool {
-		return probeReady(bounded, n.client, n.health, n.host, version) == nil
-	}); err != nil {
+	if err := n.waitNativeReady(ctx, version); err != nil {
+		return err
+	}
+	if n.refresh != nil && version != n.supervisorVersion {
+		if err := n.prepareNativeHandoff(ctx, version); err != nil {
+			return err
+		}
+		n.refresh(errNativeRefresh)
+		return errNativeRefresh
+	}
+	if err := n.commitCheckpoint(ctx, version); err != nil {
 		return err
 	}
 	return removeJournal(n.pending)
 }
 
+func (n *nativeDeployment) waitNativeReady(ctx context.Context, version string) error {
+	bounded, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	_, checkpoint, err := n.activeCheckpointStatus(bounded)
+	if err != nil {
+		return err
+	}
+	probe := checkpoint.ID
+	if checkpoint.Phase == "committed" || checkpoint.Phase == "rolled_back" {
+		probe = ""
+	}
+	return waitReady(bounded, func() bool {
+		select {
+		case <-n.done:
+			cancel()
+			return false
+		default:
+		}
+		return probeReady(bounded, n.client, n.health, n.host, version, probe) == nil
+	})
+}
+
 // Healthcheck is usable in scratch images; no shell or external HTTP client is needed.
 func Healthcheck(ctx context.Context, listen, version string) error {
+	return HealthcheckWithProbe(ctx, listen, version, "")
+}
+
+// HealthcheckWithProbe checks candidate readiness without opening ordinary
+// clients before the coordinated application/updater commit.
+func HealthcheckWithProbe(ctx context.Context, listen, version, probe string) error {
 	host, port, err := netSplitListen(listen)
 	if err != nil {
 		return err
 	}
-	return probeReady(ctx, healthClient(), "http://"+net.JoinHostPort(host, port)+"/api/ready", listen, version)
+	return probeReady(ctx, healthClient(), "http://"+net.JoinHostPort(host, port)+"/api/ready", listen, version, probe)
 }
 
 func healthClient() *http.Client {
 	return &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{Proxy: nil}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
-func probeReady(ctx context.Context, client *http.Client, target, host, version string) error {
+func probeReady(ctx context.Context, client *http.Client, target, host, version, probe string) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return err
 	}
 	request.Host = host
+	if probe != "" {
+		request.Header.Set("X-Piped-Upgrade-Probe", probe)
+	}
 	response, err := client.Do(request)
 	if err != nil {
 		return err
@@ -326,7 +556,10 @@ func waitReady(ctx context.Context, probe func() bool) error {
 	}
 }
 
-func (n *nativeDeployment) restore() error {
+func (n *nativeDeployment) restore(ctx context.Context) error {
+	if err := n.restoreCheckpoint(ctx); err != nil {
+		return err
+	}
 	// Keep the backup linked throughout recovery: another interruption must
 	// leave enough information to repeat the same operation safely.
 	if err := os.Remove(n.staged); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -342,6 +575,17 @@ func (n *nativeDeployment) restore() error {
 	if err := os.Remove(n.staged); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	// Persist restoration before retiring the intent that makes it repeatable.
+	if err := syncDirectory(filepath.Dir(n.binary)); err != nil {
+		return err
+	}
+	journal, err := n.checkpointJournal()
+	if err == nil && journal.Format != 0 && journal.Checkpoint != "" {
+		return nil // Retain authority until the restored application is ready.
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	return removeJournal(n.pending)
 }
 
@@ -353,10 +597,13 @@ func removeJournal(path string) error {
 }
 
 func (n *nativeDeployment) Rollback(ctx context.Context) error {
+	if err := n.beginCheckpointRollback(ctx); err != nil {
+		return err
+	}
 	if err := n.Stop(ctx); err != nil {
 		return err
 	}
-	if err := n.restore(); err != nil {
+	if err := n.restore(ctx); err != nil {
 		return err
 	}
 	metadata, err := n.Current(ctx)
@@ -366,7 +613,20 @@ func (n *nativeDeployment) Rollback(ctx context.Context) error {
 	if err := n.Start(ctx); err != nil {
 		return err
 	}
-	return n.Healthy(ctx, metadata.Version)
+	if err := n.Healthy(ctx, metadata.Version); err != nil {
+		return err
+	}
+	state, err := n.handoffState()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if state.Previous != metadata.Version {
+		return errors.New("native supervisor rollback does not match the retained executable")
+	}
+	return removeJournal(n.binary + ".update-handoff")
 }
 
 func (n *nativeDeployment) Close() error {

@@ -226,6 +226,20 @@ func (s *Store) AppendOutput(ctx context.Context, runID, hostID string, data []b
 	if len(data) > MaxOutputBatchBytes {
 		return errors.New("output batch exceeds 64 KiB")
 	}
+	owner, owned := ctx.Value(executionOwnerContextKey{}).(*ExecutionOwner)
+	if owned {
+		owner.outputMu.Lock()
+		if owner.database != s.db || !owner.claimed.Load() || owner.closed.Load() {
+			owner.outputMu.Unlock()
+			return owner.lose()
+		}
+		if owner.output == nil {
+			owner.output = newOutputBatcher(s)
+		}
+		batcher := owner.output
+		owner.outputMu.Unlock()
+		return batcher.append(ctx, runID, hostID, data)
+	}
 	// Keep cursor chunks small, but pay for one durable commit per SSH write
 	// instead of a filesystem sync for every 4 KiB. Notify only committed data.
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -347,7 +361,7 @@ func outputPage(reader *outputReader, prefixID int64, prefixBytes int) ([]Output
 	remaining := 256 * 1024
 	more := false
 	for {
-		if remaining == 0 {
+		if remaining == 0 || len(chunks) == 4096 {
 			if !more {
 				var err error
 				more, err = reader.hasMore()
@@ -435,14 +449,9 @@ func (s *Store) RecoverRuns(ctx context.Context) error {
 	return tx.Commit()
 }
 
-func (s *Store) PurgeRuns(ctx context.Context, before int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM runs WHERE finished_at > 0 AND finished_at < ?`, before)
-	return err
-}
-
 // DeleteCompletedRun supports development fixture cleanup. Active runs cannot
 // be removed while workers are persisting output.
-func (s *Store) DeleteCompletedRun(ctx context.Context, actor Actor, id string) error {
+func DeleteCompletedRun(ctx context.Context, s *Store, actor Actor, id string) error {
 	tx, err := s.beginAuthorized(ctx, actor, ScopeRunsWrite)
 	if err != nil {
 		return err

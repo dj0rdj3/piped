@@ -67,6 +67,9 @@ async function goCheck(fixture, directory, mutated) {
   const result = execute(
     'go',
     [
+      'run',
+      './scripts/test-go',
+      '--overlay=' + overlay,
       'test',
       '-json',
       '-count=1',
@@ -76,7 +79,6 @@ async function goCheck(fixture, directory, mutated) {
       fixture.package,
     ],
     root,
-    { GOFLAGS: `${process.env.GOFLAGS || ''} ${JSON.stringify('-overlay=' + overlay)}` },
   );
   const events = result.stdout
     .split('\n')

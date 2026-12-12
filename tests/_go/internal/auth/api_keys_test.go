@@ -105,7 +105,7 @@ func TestPersonalKeyIssuanceAndPurposeChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.ResolveAPIKey(ctx, token); !errors.Is(err, store.ErrUnauthorized) {
+	if _, err := ResolveAPIKey(ctx, service, token); !errors.Is(err, store.ErrUnauthorized) {
 		t.Fatal("development lookup accepted a personal key")
 	}
 	if key, token, err := service.CreateUserAPIKey(ctx, bearer, "Forbidden", scopes, time.Hour); !errors.Is(err, store.ErrForbidden) || token != "" || key.ID != "" {
@@ -116,7 +116,7 @@ func TestPersonalKeyIssuanceAndPurposeChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CreateLocalAPIKey(ctx, owner, wrongPurpose, TokenHash(wrongPurposeToken)); err != nil {
+	if err := store.CreateLocalAPIKey(ctx, db, owner, wrongPurpose, TokenHash(wrongPurposeToken)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.ResolveUserAPIKey(ctx, wrongPurposeToken); !errors.Is(err, store.ErrUnauthorized) {
@@ -130,7 +130,7 @@ func TestPersonalKeyIssuanceAndPurposeChecks(t *testing.T) {
 	if err := db.CreateUserAPIKey(ctx, session, wrongPurpose, TokenHash(wrongPurposeToken)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.ResolveAPIKey(ctx, wrongPurposeToken); !errors.Is(err, store.ErrUnauthorized) {
+	if _, err := ResolveAPIKey(ctx, service, wrongPurposeToken); !errors.Is(err, store.ErrUnauthorized) {
 		t.Fatal("development lookup ignored stored production purpose")
 	}
 	if err := db.DeleteSession(ctx, session.SessionHash()); err != nil {

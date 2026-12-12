@@ -8,12 +8,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"piped/internal/auth"
 	"piped/internal/hosts"
@@ -129,7 +131,8 @@ func TestPluginTransportAuthenticationAndFrameSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Close()
-	h.handler, err = httpserver.New(h.auth, httpserver.Config{Listen: "127.0.0.1:8080", Origin: h.origin, Plugins: m})
+	assets := fstest.MapFS{"plugin-runtime.js": &fstest.MapFile{Data: []byte("var PipedPluginView={start:async()=>{}};")}}
+	h.handler, err = httpserver.New(h.auth, httpserver.Config{Listen: "127.0.0.1:8080", Origin: h.origin, Plugins: m, Assets: assets})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,41 +164,46 @@ func TestPluginTransportAuthenticationAndFrameSandbox(t *testing.T) {
 		requirements []string
 	}{
 		{"direct-navigation", "document", nil},
-		{"unsupported-frame", "iframe", nil},
 		{"fetch-with-no-browser-proof", "empty", []string{"()"}},
 		{"missing-destination", "", []string{"()"}},
 		{"top-level-with-policy", "document", []string{"()"}},
-		{"empty-policy", "iframe", []string{""}},
-		{"malformed-policy", "iframe", []string{"none"}},
-		{"same-origin-permitted", "iframe", []string{"(response-origin)"}},
-		{"wildcard-permitted", "iframe", []string{`("https://*")`}},
-		{"webrtc-permitted", "iframe", []string{"(); webrtc=allow"}},
-		{"duplicate-policies", "iframe", []string{"()", "()"}},
-		{"combined-policies", "iframe", []string{"(), (response-origin)"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			denied := documentRequest(path, test.destination, test.requirements...)
 			if denied.Code != http.StatusForbidden {
-				t.Fatalf("document without native isolation returned %d, expected 403", denied.Code)
+				t.Fatalf("request outside the renderer returned %d, expected 403", denied.Code)
 			}
 			if strings.Contains(denied.Body.String(), "<script>") || strings.Contains(denied.Body.String(), "PipedPlugin") {
-				t.Fatal("plugin code delivered without native network enforcement")
+				t.Fatal("plugin code delivered outside the renderer")
 			}
 			if denied.Header().Get("X-Frame-Options") != "DENY" || !strings.Contains(denied.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 				t.Fatal("network isolation rejection relaxed application protections")
 			}
 		})
 	}
-	w = documentRequest(path, "iframe", "()")
+	for _, obsoletePolicy := range []string{"", "()", "(response-origin)", "none", "(); webrtc=allow"} {
+		allowed := documentRequest(path, "iframe", obsoletePolicy)
+		expect(t, allowed, 200)
+		if strings.Contains(allowed.Body.String(), "<script>document.body") || strings.Contains(allowed.Header().Get("Content-Security-Policy"), "script-src 'unsafe-inline'") {
+			t.Fatal("obsolete browser policy enabled executable package markup")
+		}
+	}
+	w = documentRequest(path, "iframe")
 	expect(t, w, 200)
 	policy := w.Header().Get("Content-Security-Policy")
-	for _, part := range []string{"sandbox allow-scripts;", "default-src 'none'", "connect-src 'none'", "form-action 'none'", "webrtc 'block'", "frame-ancestors " + h.origin} {
+	for _, part := range []string{"sandbox allow-scripts;", "default-src 'none'", "connect-src 'none'", "form-action 'none'", "worker-src blob:", "script-src 'nonce-", "frame-ancestors " + h.origin} {
 		if !strings.Contains(policy, part) {
 			t.Fatalf("missing sandbox %q", policy)
 		}
 	}
-	if w.Header().Get("Connection-Allowlist") != "()" || w.Header().Get("X-DNS-Prefetch-Control") != "off" {
-		t.Fatal("custom documents must restrict non-fetch network channels")
+	if w.Header().Get("Connection-Allowlist") != "" || w.Header().Get("X-DNS-Prefetch-Control") != "off" {
+		t.Fatal("custom documents must not depend on experimental network enforcement")
+	}
+	if !strings.Contains(w.Body.String(), `\u003cscript\u003e`) || strings.Contains(w.Body.String(), "<script>document.body") {
+		t.Fatal("package code was not encoded as inert worker input")
+	}
+	if policy == documentRequest(path, "iframe").Header().Get("Content-Security-Policy") {
+		t.Fatal("renderer responses reused an executable script nonce")
 	}
 	for _, feature := range []string{"camera=()", "microphone=()", "geolocation=()", "clipboard-read=()", "clipboard-write=()"} {
 		if !strings.Contains(w.Header().Get("Permissions-Policy"), feature) {
@@ -239,7 +247,7 @@ func TestPluginTransportAuthenticationAndFrameSandbox(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := h.store.CreateLocalAPIKey(context.Background(), user, key, auth.TokenHash(developmentToken)); err != nil {
+		if err := store.CreateLocalAPIKey(context.Background(), h.store, user, key, auth.TokenHash(developmentToken)); err != nil {
 			t.Fatal(err)
 		}
 		expect(t, h.bearerRequest("GET", "/api/v1/plugins", developmentToken, nil, nil), 401)
@@ -248,5 +256,19 @@ func TestPluginTransportAuthenticationAndFrameSandbox(t *testing.T) {
 	w = h.request(http.MethodGet, "/api/health", nil, nil)
 	if w.Header().Get("X-Frame-Options") != "DENY" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 		t.Fatal("application framing protections weakened")
+	}
+	for _, test := range []struct {
+		assets fs.FS
+		status int
+	}{{nil, http.StatusServiceUnavailable}, {fstest.MapFS{}, http.StatusInternalServerError}} {
+		h.handler, err = httpserver.New(h.auth, httpserver.Config{Listen: "127.0.0.1:8080", Origin: h.origin, Plugins: m, Assets: test.assets})
+		if err != nil {
+			t.Fatal(err)
+		}
+		unavailable := documentRequest(path, "iframe")
+		expect(t, unavailable, test.status)
+		if strings.Contains(unavailable.Body.String(), "<script") || unavailable.Header().Get("X-Frame-Options") != "DENY" {
+			t.Fatal("missing trusted renderer delivered executable markup or relaxed framing")
+		}
 	}
 }

@@ -27,6 +27,7 @@ import HostsPage from './features/hosts/HostsPage.vue';
 import JobsPage from './features/jobs/JobsPage.vue';
 import PluginsPage from './features/plugins/PluginsPage.vue';
 import UpdateNotice from './features/updates/UpdateNotice.vue';
+import StorageNotice from './features/capacity/StorageNotice.vue';
 import AppButton from './components/ui/AppButton.vue';
 import PageHeading from './components/ui/PageHeading.vue';
 import StatusMessage from './components/ui/StatusMessage.vue';
@@ -332,6 +333,10 @@ if (developmentBuild) {
         class="px-3"
         aria-label="Main navigation"
       >
+        <StorageNotice
+          :key="user.id"
+          @signed-out="signedOut('Session expired. Sign in again.')"
+        />
         <UpdateNotice
           v-if="updatesEnabled"
           :key="user.id"

@@ -105,7 +105,7 @@ func TestComposeUIUpdateAndRollbackSurviveRealReconciliation(t *testing.T) {
 					"image": images[0], "container_name": name, "user": fmt.Sprintf("%d:%d", uid, gid),
 					"labels":  map[string]string{"io.piped.compose.updates": "true"},
 					"volumes": []string{directory + ":/var/lib/piped"},
-					"ports":   []string{"127.0.0.1::8080"}, "cap_drop": []string{"ALL"},
+					"ports":   []string{"127.0.0.1:" + loopbackFixturePort(t) + ":8080"}, "cap_drop": []string{"ALL"},
 					"security_opt": []string{"no-new-privileges:true"}, "restart": "unless-stopped",
 				},
 				// The Go coordinator below represents this companion. Keep its image
@@ -202,6 +202,11 @@ func TestComposeUIUpdateAndRollbackSurviveRealReconciliation(t *testing.T) {
 			}
 			agent := newAgent(d, directory)
 			agent.download = officialHTTP(t, oldPlugins, newPlugins)
+			metadata, err := d.Current(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			signAgentFixturesWithSchema(t, agent, metadata.Schema, "v1.0.0-update-test.1", "v1.0.0-update-test.2")
 			agent.checker.client = fixtureHTTP(t, func(r *http.Request) (int, string) {
 				return 200, `[{"tag_name":"v1.0.0-update-test.2","prerelease":true}]`
 			})
@@ -314,7 +319,7 @@ func composeRegistryFixture(t *testing.T, engine http.RoundTripper, images, ids 
 		if strings.HasSuffix(path, "/images/create") {
 			known := false
 			for index := 1; index < len(images); index++ {
-				known = known || request.URL.Query().Get("fromImage") == fmt.Sprintf("%s:v1.0.0-update-test.%d", imageRepository, index+1)
+				known = known || request.URL.Query().Get("fromImage") == pins[index]
 			}
 			if !known {
 				t.Error("unexpected external image pull", request.URL.Query().Get("fromImage"))

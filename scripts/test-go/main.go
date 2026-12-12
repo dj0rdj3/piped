@@ -26,8 +26,16 @@ func run(arguments []string) error {
 	if sourceTree {
 		arguments = arguments[1:]
 	}
+	var overlay string
+	if len(arguments) > 0 && strings.HasPrefix(arguments[0], "--overlay=") {
+		overlay = strings.TrimPrefix(arguments[0], "--overlay=")
+		arguments = arguments[1:]
+		if sourceTree || overlay == "" {
+			return fmt.Errorf("--overlay requires a path and cannot be combined with --source-tree")
+		}
+	}
 	if len(arguments) == 0 {
-		return fmt.Errorf("usage: go run ./scripts/test-go [--source-tree] <go command> [arguments]")
+		return fmt.Errorf("usage: go run ./scripts/test-go [--source-tree | --overlay=PATH] <go command> [arguments]")
 	}
 	root, err := os.Getwd()
 	if err != nil {
@@ -42,6 +50,11 @@ func run(arguments []string) error {
 		return err
 	}
 	defer os.RemoveAll(directory)
+	if overlay != "" {
+		if err := mergeOverlayFile(overlay, replacements); err != nil {
+			return err
+		}
+	}
 	command := exec.Command("go", arguments...) // #nosec G204 G702 -- Explicit operator Go arguments are passed as argv to a fixed executable, without a shell.
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
 	command.Env = os.Environ()
@@ -67,6 +80,23 @@ func run(arguments []string) error {
 		command.Env = append(command.Env, "GOFLAGS="+goFlags)
 	}
 	return command.Run()
+}
+
+// Put an explicit test overlay into the inherited GOFLAGS overlay too. Otherwise
+// nested builds (including WASI guests) silently compile the original sources.
+func mergeOverlayFile(overlay string, replacements map[string]string) error {
+	data, err := os.ReadFile(overlay) // #nosec G304 G703 -- This developer CLI accepts an explicit operator-owned overlay path, with the same file access as go test -overlay; no application or network input reaches it.
+	if err != nil {
+		return err
+	}
+	var supplied struct{ Replace map[string]string }
+	if err := json.Unmarshal(data, &supplied); err != nil {
+		return err
+	}
+	for target, source := range supplied.Replace {
+		replacements[target] = source
+	}
+	return nil
 }
 
 func scanSourceTree(root, destination string, replacements map[string]string) error {

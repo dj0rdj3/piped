@@ -31,6 +31,17 @@ func (m *Manager) ActionStatus(ctx context.Context, actor store.Actor, id, actio
 		return store.PluginActionReport{}, store.ErrForbidden
 	}
 	value, err := m.config.Store.PluginReport(ctx, actor, id, e.optionsID(action), action)
+	if err != nil {
+		return value, err
+	}
+	value.ReviewRequired = value.TargetID != "" && value.Approval != e.approvalFingerprint()
+	if slices.Contains(e.Manifest.Capabilities, "schedule:write") {
+		schedule, err := m.config.Store.PluginSchedule(ctx, actor, e.optionsID(""))
+		if err != nil {
+			return store.PluginActionReport{}, err
+		}
+		value.ReviewRequired = value.ReviewRequired || schedule.Enabled && schedule.Action == action && schedule.Approval != e.approvalFingerprint()
+	}
 	if value.RuntimeID != m.runtimeID {
 		if value.State == "running" {
 			value.State = "interrupted"

@@ -264,6 +264,11 @@
                 Configuration
               </a>
               <a
+                href="/piped/docs/maintenance/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+                >Backups and upgrades</a
+              >
+              <a
                 href="/piped/docs/api/"
                 aria-current="page"
                 class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent bg-accent/10 text-accent"
@@ -320,6 +325,11 @@
             >
               Configuration
             </a>
+            <a
+              href="/piped/docs/maintenance/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >Backups and upgrades</a
+            >
             <a
               href="/piped/docs/api/"
               aria-current="page"
@@ -484,13 +494,14 @@
             numeric version. Stale versions return 409.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            Use a
+            Include a
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >request_id</code
             >
-            when starting a job and reuse it when retrying that request. Check the run history
-            before issuing another start request. Reconcile only when the API explicitly reports an
-            uncertain commit. Never resend terminal input just because its acknowledgement was lost.
+            when starting a job. Reuse that ID if you retry the same request, and check run history
+            before starting another run. Use the reconciliation flow only when the API explicitly
+            reports an uncertain commit. Never resend terminal input just because its
+            acknowledgement was lost.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             See the

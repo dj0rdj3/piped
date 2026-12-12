@@ -195,7 +195,7 @@ NODE
 
 # These releases and archive checksums are pinned to the official release manifests.
 # Keep versions aligned with Dockerfile and the minimums in go.mod/package.json.
-go_release=1.27.4
+go_release=1.27.5
 node_release=24.22.2
 
 platform() {
@@ -311,8 +311,8 @@ install_node() {
 install_go() {
   platform
   case "$architecture" in
-    amd64) checksum=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 ;;
-    arm64) checksum=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92 ;;
+    amd64) checksum=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;;
+    arm64) checksum=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;;
   esac
   archive="go$go_release.linux-$architecture.tar.gz"
   install_archive go "$go_release" "$archive" "$checksum" "https://go.dev/dl/$archive"

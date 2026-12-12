@@ -104,6 +104,10 @@ func TestExecutionTailIsBoundedAndPreservesCursorHistory(t *testing.T) {
 	}
 	path := "/api/runs/" + run.ID + "/hosts/" + host.ID + "/output"
 	expect(t, h.request("GET", path+"?tail=1", nil, nil), 401)
+	expect(t, h.request("GET", path+"?before=1", nil, nil), 401)
+	for _, query := range []string{"?before=NaN", "?before=0", "?before=-1", "?offset=0", "?before=1&offset=NaN", "?before=1&offset=-1", "?before=1&offset=4097", "?before=1&after=1", "?before=1&tail=1"} {
+		expect(t, h.request("GET", path+query, nil, cookie), 400)
+	}
 	expect(t, h.request("GET", path+"?tail=1&after=0", nil, cookie), 400)
 	expect(t, h.request("GET", path+"?tail=yes", nil, cookie), 400)
 	expect(t, h.request("GET", "/api/runs/missing/hosts/missing/output?tail=1", nil, cookie), 404)
@@ -156,6 +160,18 @@ func TestExecutionTailIsBoundedAndPreservesCursorHistory(t *testing.T) {
 		t.Fatal("full-history cursor changed")
 	}
 	forward := bytes.Clone(response.Body.Bytes())
+	boundary := result.Chunks[0].ID
+	backwardQuery := "?before=" + strconv.FormatInt(boundary, 10) + "&offset=17"
+	response = h.request("GET", path+backwardQuery, nil, cookie)
+	expect(t, response, 200)
+	var backward struct {
+		Chunks  []store.OutputChunk `json:"chunks"`
+		HasMore bool                `json:"has_more"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &backward); err != nil || backward.HasMore || len(backward.Chunks) != 1 || !bytes.Equal(backward.Chunks[0].Data, all.Bytes()[:17]) {
+		t.Fatal("backward HTTP cursor lost exact boundary bytes", err)
+	}
+	backwardBytes := bytes.Clone(response.Body.Bytes())
 	response = h.request("GET", path+"?tail=1", nil, cookie)
 	expect(t, response, 200)
 	liveTail := bytes.Clone(response.Body.Bytes())
@@ -165,7 +181,7 @@ func TestExecutionTailIsBoundedAndPreservesCursorHistory(t *testing.T) {
 	if err := h.store.CompressRunOutput(context.Background(), run.ID, host.ID); err != nil {
 		t.Fatal(err)
 	}
-	for query, expected := range map[string][]byte{"?after=0": forward, "?tail=1": liveTail} {
+	for query, expected := range map[string][]byte{"?after=0": forward, "?tail=1": liveTail, backwardQuery: backwardBytes} {
 		response = h.request("GET", path+query, nil, cookie)
 		expect(t, response, 200)
 		if !bytes.Equal(response.Body.Bytes(), expected) {

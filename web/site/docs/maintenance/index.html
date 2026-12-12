@@ -1,0 +1,750 @@
+<!doctype html>
+<html
+  lang="en"
+  class="scheme-dark scroll-pt-8 motion-safe:scroll-smooth"
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta
+      name="referrer"
+      content="strict-origin-when-cross-origin"
+    />
+    <meta
+      name="theme-color"
+      content="#0b0d0a"
+    />
+    <title>Backups and upgrades | Piped Docs</title>
+    <meta
+      name="description"
+      content="Back up and restore your Piped installation, install updates, and troubleshoot configuration, storage, and recovery problems."
+    />
+    <meta
+      name="robots"
+      content="index, follow"
+    />
+    <link
+      rel="canonical"
+      href="https://dj0rdj3.github.io/piped/docs/maintenance/"
+    />
+    <meta
+      property="og:type"
+      content="website"
+    />
+    <meta
+      property="og:site_name"
+      content="Piped"
+    />
+    <meta
+      property="og:title"
+      content="Backups and upgrades | Piped Docs"
+    />
+    <meta
+      property="og:description"
+      content="Back up and restore your Piped installation, install updates, and troubleshoot configuration, storage, and recovery problems."
+    />
+    <meta
+      property="og:url"
+      content="https://dj0rdj3.github.io/piped/docs/maintenance/"
+    />
+    <meta
+      property="og:image"
+      content="https://dj0rdj3.github.io/piped/github-social-preview.jpg"
+    />
+    <meta
+      property="og:image:type"
+      content="image/jpeg"
+    />
+    <meta
+      property="og:image:width"
+      content="1280"
+    />
+    <meta
+      property="og:image:height"
+      content="640"
+    />
+    <meta
+      property="og:image:alt"
+      content="Piped SSH job runner with cron schedules, live terminals, encrypted secrets, plugins and API"
+    />
+    <meta
+      name="twitter:card"
+      content="summary_large_image"
+    />
+    <meta
+      name="twitter:title"
+      content="Backups and upgrades | Piped Docs"
+    />
+    <meta
+      name="twitter:description"
+      content="Back up and restore your Piped installation, install updates, and troubleshoot configuration, storage, and recovery problems."
+    />
+    <meta
+      name="twitter:image"
+      content="https://dj0rdj3.github.io/piped/github-social-preview.jpg"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="Piped SSH job runner with cron schedules, live terminals, encrypted secrets, plugins and API"
+    />
+    <link
+      rel="icon"
+      href="/favicon.svg"
+      type="image/svg+xml"
+    />
+    <link
+      rel="stylesheet"
+      href="/style.css"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Backups and upgrades | Piped Docs",
+        "description": "Back up and restore your Piped installation, install updates, and troubleshoot configuration, storage, and recovery problems.",
+        "url": "https://dj0rdj3.github.io/piped/docs/maintenance/",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "Piped",
+          "url": "https://dj0rdj3.github.io/piped/"
+        }
+      }
+    </script>
+    <script
+      type="module"
+      src="/copy.js"
+    ></script>
+    <script
+      type="module"
+      src="/contents.js"
+    ></script>
+  </head>
+  <body
+    class="bg-page font-sans text-[#eef1e9] antialiased selection:bg-accent/25 selection:text-white"
+  >
+    <a
+      href="#main"
+      class="sr-only z-50 rounded bg-accent p-3 text-page focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+    >
+      Skip to content
+    </a>
+    <header class="relative z-20 border-b border-border bg-page/95">
+      <div class="mx-auto flex min-h-22 max-w-7xl items-center justify-between gap-6 px-6 lg:px-10">
+        <a
+          href="/piped/"
+          class="flex items-center gap-3 rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          aria-label="Piped home"
+        >
+          <span
+            class="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-page"
+            aria-hidden="true"
+          >
+            <svg
+              class="size-6"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="m5 6 6 6-6 6m9 0h6"></path>
+            </svg>
+          </span>
+          <span class="text-2xl font-semibold tracking-tight">piped</span>
+        </a>
+        <nav
+          aria-label="Main navigation"
+          class="hidden items-center gap-8 text-sm font-medium text-muted md:flex"
+        >
+          <a
+            href="/piped/#features"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            Features
+          </a>
+          <a
+            href="/piped/docs/"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            Documentation
+          </a>
+          <a
+            href="https://github.com/dj0rdj3/piped"
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            GitHub
+          </a>
+        </nav>
+        <a
+          href="/piped/docs/"
+          class="hidden rounded-lg border border-border px-5 py-2.5 text-sm font-semibold transition-colors hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-accent md:inline-flex"
+        >
+          Get started
+        </a>
+        <details class="group relative md:hidden">
+          <summary
+            class="cursor-pointer rounded border border-border px-4 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            Menu
+          </summary>
+          <nav
+            aria-label="Mobile navigation"
+            class="absolute right-0 top-12 grid w-64 gap-5 rounded-xl border border-border bg-panel p-6 shadow-2xl"
+          >
+            <a
+              href="/piped/#features"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Features
+            </a>
+            <a
+              href="/piped/docs/"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              Documentation
+            </a>
+            <a
+              href="https://github.com/dj0rdj3/piped"
+              class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              GitHub
+            </a>
+          </nav>
+        </details>
+      </div>
+    </header>
+    <main
+      id="main"
+      class="mx-auto grid max-w-7xl gap-12 px-6 py-10 lg:grid-cols-[13rem_minmax(0,1fr)] lg:px-10 lg:py-14 xl:grid-cols-[13rem_minmax(0,1fr)_10rem]"
+    >
+      <aside class="min-w-0">
+        <details class="rounded-xl border border-border p-4 lg:hidden">
+          <summary
+            class="cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            Browse documentation
+          </summary>
+          <nav
+            aria-label="Mobile documentation"
+            class="mt-5"
+          >
+            <p class="mb-4 px-4 font-mono text-xs tracking-widest text-muted uppercase">
+              Documentation
+            </p>
+            <div class="grid gap-1 sm:grid-cols-2 lg:grid-cols-1">
+              <a
+                href="/piped/docs/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Installation
+              </a>
+              <a
+                href="/piped/docs/hosts/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Hosts and credentials
+              </a>
+              <a
+                href="/piped/docs/jobs/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Jobs and schedules
+              </a>
+
+              <a
+                href="/piped/docs/configuration/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Configuration
+              </a>
+              <a
+                href="/piped/docs/maintenance/"
+                aria-current="page"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent bg-accent/10 text-accent"
+                >Backups and upgrades</a
+              >
+              <a
+                href="/piped/docs/api/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                API
+              </a>
+              <a
+                href="/piped/docs/plugins/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >
+                Plugins </a
+              ><a
+                href="/piped/docs/official-plugins/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+                >Official plugins</a
+              ><a
+                href="/piped/docs/official-plugins/proxmox/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted pl-7"
+                >Proxmox</a
+              >
+            </div>
+          </nav>
+        </details>
+        <nav
+          aria-label="Documentation"
+          class="hidden lg:sticky lg:top-8 lg:block"
+        >
+          <p class="mb-4 px-4 font-mono text-xs tracking-widest text-muted uppercase">
+            Documentation
+          </p>
+          <div class="grid gap-1 sm:grid-cols-2 lg:grid-cols-1">
+            <a
+              href="/piped/docs/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Installation
+            </a>
+            <a
+              href="/piped/docs/hosts/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Hosts and credentials
+            </a>
+            <a
+              href="/piped/docs/jobs/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Jobs and schedules
+            </a>
+
+            <a
+              href="/piped/docs/configuration/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Configuration
+            </a>
+            <a
+              href="/piped/docs/maintenance/"
+              aria-current="page"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent bg-accent/10 text-accent"
+              >Backups and upgrades</a
+            >
+            <a
+              href="/piped/docs/api/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              API
+            </a>
+            <a
+              href="/piped/docs/plugins/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+            >
+              Plugins </a
+            ><a
+              href="/piped/docs/official-plugins/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >Official plugins</a
+            ><a
+              href="/piped/docs/official-plugins/proxmox/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted pl-7"
+              >Proxmox</a
+            >
+          </div>
+        </nav>
+      </aside>
+      <article class="min-w-0 pb-12">
+        <h1 class="text-4xl font-medium tracking-tight text-white sm:text-5xl">
+          Backups and upgrades
+        </h1>
+        <p class="mt-6 text-lg leading-8 text-muted">
+          Back up and restore your installation, install updates, and troubleshoot problems.
+        </p>
+        <section
+          id="backups"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Backups</h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            Stop Piped and run
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >piped export /secure/installation.piped-backup</code
+            >
+            as the service account. Set
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_ENV_FILE</code
+            >
+            to its private configuration. The terminal asks you to enter and confirm a separate
+            recovery passphrase, with input hidden.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            The encrypted archive contains your database, effective configuration and encryption key
+            (including environment values), plugin packages, plugin storage, and retained official
+            plugin snapshots. Store the archive and passphrase safely. You need both to recover the
+            installation.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            You can also use database-vendor backups. Stop Piped before copying SQLite files,
+            including any remaining WAL files, or follow your server database's consistent backup
+            procedure. Keep the matching key and plugin files. Never generate a new encryption key
+            over restored data.
+          </p>
+        </section>
+        <section
+          id="restores"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Restores</h2>
+          <p class="my-4 text-base leading-8 text-muted">
+            Run
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >piped restore /secure/installation.piped-backup</code
+            >
+            with
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_ENV_FILE</code
+            >
+            pointing to a new, absent or empty installation directory. Piped never overwrites an
+            existing installation.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            The terminal asks for the passphrase and destination database. SQLite is the default.
+            For PostgreSQL, MariaDB, or MySQL, enter a new connection string (DSN) for an empty
+            database; input is hidden. Piped never reuses the archived DSN.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            The service account needs write access to the destination's parent directory so Piped
+            can move the complete restored installation into place atomically. In Docker, use a
+            child of the data mount, such as
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >/var/lib/piped/restored</code
+            >, and keep
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >PIPED_ENV_FILE=/var/lib/piped/restored/.env</code
+            >
+            set when starting the containers.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            To restore and start a bare installation in one step, use
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >piped --restore /secure/installation.piped-backup</code
+            >. A restore keeps personal API keys and public record IDs, but revokes browser sessions
+            and development keys. Sign in again, check the plugin files, and run a harmless SSH job
+            before switching the service.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Allow space for staging and the restored data. If a restore is interrupted, keep its
+            journal and restart with the published configuration so Piped can finish recovery.
+            Before startup, make sure environment overrides match the restored database, key, and
+            paths. Bare and pending restores reject conflicting values before connecting.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Use
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >piped database-version</code
+            >
+            to inspect migration history without changing the database.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Moving installations? Export and restore the complete installation, including its
+            configuration, plugin packages, files, and custom CA. Stop the old app and wait for any
+            update to finish first. If you keep an external database, stop the companion too and
+            preserve every configured local data path and the matching encryption key. Verify the
+            destination before deleting the old copy. See the
+            <a
+              href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md#move-an-existing-installation"
+              class="text-accent underline underline-offset-4 hover:text-white"
+              >moving instructions</a
+            >
+            for path and recovery-state details.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Piped can restore beta7 backups. It checks the recorded schema and migration checksums
+            and keeps the original source-version metadata. For a newer backup format, use a version
+            of Piped that supports it.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            For unattended commands, use
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >--passphrase-stdin</code
+            >. A restore also needs
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >--target-config /private/destination.env</code
+            >
+            with private destination database settings. Never put passphrases or DSNs in command
+            arguments.
+          </p>
+        </section>
+        <section
+          id="upgrades"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Upgrades</h2>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            Versions after beta7 add signed release verification, a dependency inventory, bounded
+            disk maintenance, and configurable free-space reserves. They also support database
+            migrations during UI updates, with an encrypted backup before replacement. These
+            protections do not change an already-running beta7 binary. See
+            <a
+              href="https://github.com/dj0rdj3/piped/blob/main/SECURITY.md"
+              class="text-accent underline underline-offset-4 hover:text-white"
+              >security reporting</a
+            >
+            and
+            <a
+              href="https://github.com/dj0rdj3/piped/blob/main/docs/COMPATIBILITY.md"
+              class="text-accent underline underline-offset-4 hover:text-white"
+              >compatibility promises</a
+            >.
+          </p>
+          <p class="mt-5 text-sm leading-7 text-muted">
+            Open <strong class="text-[#eef1e9]">Update available</strong> above the navigation links
+            to install a newer official release. The dialog shows verification, backup, restart, and
+            readiness progress. Installed official plugins update with Piped. Restarting interrupts
+            running jobs, so finish important work first.
+          </p>
+          <p class="mt-5 text-sm leading-7 text-muted">
+            Stable installations stay on stable releases. Beta installations can move to newer
+            prereleases or stable releases. Source builds do not replace themselves.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            For native updates, the executable must be in a dedicated directory writable by the
+            service account. Piped uses its own executable to supervise the replacement. Standalone
+            Docker installations can run updater mode from the same image in a companion container;
+            only the companion gets the Docker socket, and the app keeps its non-root isolation.
+            Follow the
+            <a
+              href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md#integrated-updates"
+              class="text-accent underline underline-offset-4 hover:text-white"
+              >integrated update setup and recovery instructions</a
+            >.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            Native updates refresh the supervisor and check the restarted server again before
+            committing. Failed supervisor startup restores the previous version. After installing a
+            newer executable over beta7 or earlier, restart the native service once to load this
+            behavior.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            The supplied Compose installation updates both the app and its companion from the UI.
+            You do not need to run Compose afterward. Only the companion gets the Docker socket and
+            project mount; the app keeps its non-root isolation.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            The updater writes verified, immutable image digests for both services to a private
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >compose.override.yaml</code
+            >. Your base manifest and interpolation file stay unchanged. Keep the override and
+            private recovery directory with the deployment. Later updates reuse the same override; a
+            failed update restores the immediately previous containers and image pins. Existing
+            custom overrides are refused rather than overwritten.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            A temporary worker from the trusted installed image replaces the companion. Both
+            previous containers remain until the app's healthcheck confirms readiness and the
+            running version, and the new companion is ready. The companion can start even when the
+            app is unhealthy, allowing it to recover interrupted updates.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            The worker removes itself when finished. Another update waits until cleanup is
+            confirmed, even if the companion restarts. Use fixed published host ports as shown in
+            the
+            <a
+              href="/piped/docs/#docker"
+              class="text-accent underline underline-offset-4 hover:text-white"
+              >Compose setup</a
+            >; automatically allocated ports are refused before downtime.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            Run normal Compose commands from the deployment directory so the generated override is
+            included. They will keep the selected image versions rather than revert to the base tag.
+            Wait for any UI update or recovery to finish before editing manifests or asking Compose
+            to recreate services. The
+            <a
+              href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md#integrated-updates"
+              class="text-accent underline underline-offset-4 hover:text-white"
+              >operations guide</a
+            >
+            covers rootless sockets, manual version changes, and recovery.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            Piped verifies downloads before stopping the app. If verification fails, the app keeps
+            running. After stopping, it creates and checks an encrypted checkpoint of the database,
+            effective configuration, plugin files, and version metadata. The new version then
+            applies its migrations. Writes and scheduled work stay paused until the app and updater
+            are ready and the update is committed.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            If an update fails before it commits, Piped restores the previous database schema,
+            records, and plugin files, then starts the previous version. Compose also restores the
+            matching image pins. Recovery can resume after an interruption.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            Failed cleanup or rollback blocks further updates. Keep the recovery files, resolve the
+            reported error, and restart Piped or its updater companion to resume recovery. Keep
+            plugin directories separate from the configuration, database, and executable; Piped
+            refuses layouts that overlap these files or its private updater state.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            Before downtime, Piped estimates checkpoint space from database and file metadata and
+            checks the configured disk reserve. Actual checkpoint writes still check space and must
+            verify before replacement. The estimate cannot account for every concurrent change.
+          </p>
+          <p class="mt-4 text-sm leading-7 text-muted">
+            Once the update commits, automatic rollback cannot overwrite newer records. Keep your
+            own CLI exports for later recovery. Automatic checkpoints depend on this installation's
+            configuration and encryption key; Piped retains the current and previous verified
+            backups in the private
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >.piped-upgrade</code
+            >
+            directory under the data directory. Do not remove recovery state or change configuration
+            during an update or recovery.
+          </p>
+          <ul
+            class="my-5 list-disc space-y-3 pl-5 text-base leading-8 text-muted marker:text-accent"
+          >
+            <li>
+              Take a verified backup and stop Piped before replacing the binary or container. Only
+              one instance can run jobs for a database.
+            </li>
+            <li>
+              Keep migration history and checksums unchanged. To restore an older binary, also
+              restore its matching database backup.
+            </li>
+          </ul>
+        </section>
+        <section
+          id="troubleshooting"
+          class="mt-12 scroll-mt-8"
+        >
+          <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Troubleshooting</h2>
+          <ul
+            class="my-5 list-disc space-y-3 pl-5 text-base leading-8 text-muted marker:text-accent"
+          >
+            <li>
+              Use
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >/api/health</code
+              >
+              to check HTTP availability and
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >/api/ready</code
+              >
+              to check whether Piped is ready to run jobs.
+            </li>
+            <li>
+              Check disk space, memory, database connectivity, and service logs before retrying a
+              failed operation.
+            </li>
+          </ul>
+          <p class="my-4 text-base leading-8 text-muted">
+            Run
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >piped diagnose</code
+            >
+            as the service account, or
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >docker compose exec piped /usr/local/bin/piped diagnose</code
+            >
+            for Compose. It checks configuration, migration status, capacity, and readiness without
+            changing records, and prints fixed diagnostic codes without private settings or raw
+            errors. Use the service's environment so it reads the same settings.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Browser requests time out after 20 seconds, including response bodies. A failed write
+            may have completed; refresh its state before retrying. Piped never automatically replays
+            writes or terminal input. The
+            <a
+              href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md#diagnose-failures"
+              class="text-accent underline underline-offset-4 hover:text-white"
+              >diagnostic reference</a
+            >
+            explains the codes, including plugin failures.
+          </p>
+        </section>
+      </article>
+      <aside class="hidden xl:block">
+        <nav
+          aria-label="On this page"
+          class="sticky top-8"
+        >
+          <p class="mb-3 font-mono text-xs tracking-widest text-muted uppercase">On this page</p>
+          <a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#backups"
+            >Backups</a
+          >
+          <a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#restores"
+            >Restores</a
+          >
+          <a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#upgrades"
+            >Upgrades</a
+          >
+          <a
+            class="block py-2 text-sm leading-6 text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=location]:text-accent"
+            href="#troubleshooting"
+            >Troubleshooting</a
+          >
+        </nav>
+      </aside>
+    </main>
+    <footer class="border-t border-border">
+      <div
+        class="mx-auto flex max-w-7xl flex-col justify-between gap-8 px-6 py-10 sm:flex-row lg:px-10"
+      >
+        <div>
+          <a
+            href="/piped/"
+            aria-label="Piped home"
+            class="inline-flex items-center gap-3 rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            <span
+              class="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-page"
+              aria-hidden="true"
+            >
+              <svg
+                class="size-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="m5 6 6 6-6 6m9 0h6"></path>
+              </svg>
+            </span>
+            <span class="text-2xl font-semibold tracking-tight">piped</span>
+          </a>
+        </div>
+        <nav
+          aria-label="Footer navigation"
+          class="flex flex-wrap items-start gap-x-8 gap-y-4 text-sm text-muted"
+        >
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="/piped/docs/"
+          >
+            Documentation
+          </a>
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="https://github.com/dj0rdj3/piped/releases"
+          >
+            Releases
+          </a>
+          <a
+            class="rounded-sm transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            href="https://github.com/dj0rdj3/piped"
+          >
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

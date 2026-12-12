@@ -322,7 +322,7 @@ func TestCompanionRecoveryStorageCannotDisappearOrEnterApplicationMounts(t *test
 	app := e.containers[oldContainerID]
 	app.Mounts = []containerMount{{Type: "bind", Source: filepath.Dir(d.pending), Destination: "/app"}}
 	e.containers[oldContainerID] = app
-	if err := d.Prepare(context.Background(), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err == nil {
+	if err := d.Prepare(preparedFixtureContext(t, context.Background(), d, "v1.0.1"), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err == nil {
 		t.Fatal("application-exposed recovery reached downtime")
 	}
 	for _, call := range e.calls {

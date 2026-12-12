@@ -299,9 +299,9 @@ func TestRecoveryRejectsMissingUnexpectedAndInvalidTrustMaterial(t *testing.T) {
 }
 
 func TestRestoreConfigurationCannotReplaceManagedInstallationFiles(t *testing.T) {
-	for _, name := range []string{"piped.db", "piped.db-wal", "piped.db-shm", "configuration.env", "manifest.json", "database.jsonl.gz", "trusted-ca.pem", ".piped-restore-pending", ".piped-restored.json", ".piped-plugins-v1.0.0.json", "plugins", "plugin-data", "official"} {
+	for _, name := range []string{"piped.db", "piped.db-wal", "piped.db-shm", "configuration.env", "manifest.json", "database.jsonl.gz", "trusted-ca.pem", ".piped-restore-pending", ".piped-restored.json", ".piped-plugins-v1.0.0.json", ".piped-upgrade", ".piped-update-progress.json", ".piped-update.sock", "plugins", "plugin-data", "official"} {
 		target := filepath.Join(t.TempDir(), "restored", name)
-		if err := Restore(context.Background(), "not-opened", target, nil, store.Config{}); err == nil {
+		if err := Restore(context.Background(), "not-opened", target, nil, store.Config{}); err == nil || errors.Is(err, os.ErrNotExist) {
 			t.Fatal("managed filename accepted as configuration", name)
 		}
 		if _, err := os.Stat(filepath.Dir(target)); !errors.Is(err, os.ErrNotExist) {

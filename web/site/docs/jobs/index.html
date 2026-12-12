@@ -265,6 +265,11 @@
                 Configuration
               </a>
               <a
+                href="/piped/docs/maintenance/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+                >Backups and upgrades</a
+              >
+              <a
                 href="/piped/docs/api/"
                 class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
               >
@@ -321,6 +326,11 @@
             >
               Configuration
             </a>
+            <a
+              href="/piped/docs/maintenance/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >Backups and upgrades</a
+            >
             <a
               href="/piped/docs/api/"
               class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
@@ -417,9 +427,9 @@ df -h /</code></pre>
             <li>Closing the execution dialog or leaving the page does not stop a run.</li>
           </ul>
           <p class="my-4 text-base leading-8 text-muted">
-            Each run uses the script and connection settings saved when it started. Later edits do
-            not affect that run. Restarting Piped preserves history and never automatically reruns
-            scripts. SSH cannot guarantee exactly-once remote execution.
+            A run uses the script and connection settings saved when it starts. Later edits do not
+            change it. Restarting Piped keeps the history and never automatically reruns scripts.
+            Piped cannot guarantee exactly-once remote execution over SSH.
           </p>
         </section>
         <section
@@ -454,12 +464,14 @@ df -h /</code></pre>
             ><code id="cron">0 3 * * *</code></pre>
           </div>
           <p class="my-4 text-base leading-8 text-muted">
-            Review the script and hosts before enabling a schedule. Piped skips missed runs and
-            skips a scheduled run if the previous one is still active. Missed runs are not queued.
-            Duplicating a job leaves its schedule paused. If host deletion leaves a job with no
-            effective targets, Piped pauses its schedule and disables Run. A warning triangle in
-            Hosts explains why. The job remains editable. Add targets and explicitly enable the
-            schedule to resume automatic runs.
+            Review the script and hosts before enabling a schedule. Piped skips missed runs and any
+            scheduled run whose previous run is still active. Missed runs are never queued.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            A copied job starts with its schedule paused. Deleting a host can also pause a schedule
+            if the job has no targets left. The job stays editable, but Run is disabled and a
+            warning triangle in Hosts explains why. After adding targets, enable the schedule again
+            when you are ready.
           </p>
         </section>
         <section
@@ -468,10 +480,10 @@ df -h /</code></pre>
         >
           <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Job secrets</h2>
           <p class="my-4 text-base leading-8 text-muted">
-            A job can have up to 16 named secrets with uppercase environment variable names. Values
-            are encrypted in the database and passed to the script through its environment, without
-            command-line arguments. Saved values cannot be read back through the interface. Leave an
-            existing value unchanged to keep it.
+            Add up to 16 named secrets using uppercase environment variable names. Piped encrypts
+            their values in the database and passes them to the script through its environment,
+            without command-line arguments. Saved values cannot be viewed again. When editing, leave
+            an existing value unchanged to keep it.
           </p>
           <aside class="my-8 rounded-r-lg border-l-2 border-accent bg-accent/5 px-6 py-5">
             <p class="font-semibold text-white">Secret masking</p>
@@ -502,7 +514,7 @@ df -h /</code></pre>
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             You can return to a run after navigating away. Older output loads as needed, and
-            completed output is compressed. The default retention period is seven days.
+            completed output is compressed. The default retention period is 30 days.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             If the connection drops, check the saved run before trying again. Piped does not

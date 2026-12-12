@@ -30,6 +30,20 @@ type releaseBuildOverride struct {
 	after  string
 }
 
+// Updates require a fixed published port so rollback retains the UI address.
+func loopbackFixturePort(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := fmt.Sprint(listener.Addr().(*net.TCPAddr).Port)
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return port
+}
+
 func buildReleaseFixture(t *testing.T, version string, overrides ...releaseBuildOverride) string {
 	t.Helper()
 	directory := privateDirectory(t)
@@ -44,6 +58,20 @@ func buildReleaseFixture(t *testing.T, version string, overrides ...releaseBuild
 	}
 	for _, override := range overrides {
 		path := filepath.Join(directory, override.path)
+		if override.before == "" {
+			file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := file.WriteString(override.after); err != nil {
+				file.Close()
+				t.Fatal(err)
+			}
+			if err := file.Close(); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -88,6 +116,29 @@ func buildReleaseFixture(t *testing.T, version string, overrides ...releaseBuild
 		t.Fatal(err)
 	}
 	return binary
+}
+
+// Each fixture release adds immutable migrations and a real recoverable table.
+// Earlier definitions are unchanged, so the real migration checksum validation
+// and historical schema restoration remain part of every process-level test.
+func schemaReleaseOverrides(additions int) []releaseBuildOverride {
+	var overrides []releaseBuildOverride
+	var tables strings.Builder
+	for index := 1; index <= additions; index++ {
+		name := fmt.Sprintf("release_fixture_%d", index)
+		tables.WriteString(fmt.Sprintf("\n\t{%q, \"id,value\"},", name))
+		for _, family := range []string{"sqlite", "postgres", "mysql"} {
+			number := 36 + index
+			if family != "sqlite" {
+				number++
+			}
+			overrides = append(overrides, releaseBuildOverride{path: fmt.Sprintf("internal/store/migrations/%s/%03d_fixture_%d.sql", family, number, index), after: "CREATE TABLE " + name + " (id VARCHAR(100) PRIMARY KEY, value TEXT NOT NULL);\n"})
+		}
+	}
+	if additions > 0 {
+		overrides = append(overrides, releaseBuildOverride{path: "internal/store/snapshot.go", before: "var snapshotTables = []snapshotTable{", after: "var snapshotTables = []snapshotTable{" + tables.String()})
+	}
+	return overrides
 }
 
 func copyBuildInput(t *testing.T, root, destination, name string) {
@@ -194,6 +245,22 @@ func TestNativeUpdateRestartsRealServerAndPreservesSessionAndKey(t *testing.T) {
 	agent := newTestAgent(t, n)
 	agent.directory = directory
 	agent.download = officialHTTP(t, oldPlugins, newPlugins)
+	oldBytes, err := os.ReadFile(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registerAssetFixtures(t, agent.download, func(version string) map[string][]byte {
+		binary, plugins := data, newPlugins
+		if version == "v1.0.0-update-test.1" {
+			binary, plugins = oldBytes, oldPlugins
+		}
+		return map[string][]byte{"piped-" + runtime.GOARCH: binary, "piped-plugins.tar.gz": plugins}
+	})
+	metadata, err := n.Current(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signAgentFixturesWithSchema(t, agent, metadata.Schema, "v1.0.0-update-test.1", "v1.0.0-update-test.2")
 	agent.apply(ctx, Release{Version: "v1.0.0-update-test.2"})
 	if status := agent.snapshot(); status.Phase != "complete" {
 		t.Fatal("real server update failed", status)

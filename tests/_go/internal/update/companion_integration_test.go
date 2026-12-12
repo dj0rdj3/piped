@@ -19,6 +19,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -61,6 +63,18 @@ func TestCompanionHTTPSFixtureServer(t *testing.T) {
 			_, _ = fmt.Fprintf(w, "%x  piped-plugins.tar.gz\n", sha256.Sum256(data))
 		case strings.HasSuffix(r.URL.Path, "/piped-plugins.tar.gz"):
 			_, _ = w.Write(data)
+		case strings.HasSuffix(r.URL.Path, "/release-manifest.json"), strings.HasSuffix(r.URL.Path, "/release-manifest.sigstore.json"):
+			version := strings.TrimSuffix(name, ".tar.gz")
+			selected := "release-manifest.json"
+			if strings.HasSuffix(r.URL.Path, ".sigstore.json") {
+				selected = "release-manifest.sigstore.json"
+			}
+			proof, err := os.ReadFile("/fixture/" + version + "-" + selected)
+			if err != nil {
+				http.Error(w, "fixture proof unavailable", 500)
+				return
+			}
+			_, _ = w.Write(proof)
 		default:
 			http.NotFound(w, r)
 		}
@@ -133,17 +147,24 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 		}
 	})
 	versions := []string{"v1.0.0-update-test.1", "v1.0.0-update-test.2", "v1.0.0-update-test.3"}
+	trustOverride, signers := fixtureTrustOverride(t, versions)
 	images := []string{fmt.Sprintf("piped-companion-ui-%d:old", os.Getpid()), fmt.Sprintf("piped-companion-ui-%d:new", os.Getpid()), fmt.Sprintf("piped-companion-ui-%d:third", os.Getpid())}
 	ids := make([]string, len(images))
+	binaryPaths := make([]string, len(images))
+	schemas := make([]string, len(images))
 	for index, version := range versions {
 		// Only release-check waiting is accelerated in these disposable images.
 		// Production code, URLs, TLS, update validation and handoffs stay intact.
-		binary := buildReleaseFixture(t, version, releaseBuildOverride{path: "internal/update/release.go", before: "time.Since(c.checked) < time.Hour", after: "time.Since(c.checked) < time.Second"})
+		overrides := []releaseBuildOverride{trustOverride, {path: "internal/update/release.go", before: "time.Since(c.checked) < time.Hour", after: "time.Since(c.checked) < time.Second"}}
+		overrides = append(overrides, schemaReleaseOverrides(index)...)
+		binary := buildReleaseFixture(t, version, overrides...)
 		directory := filepath.Dir(binary)
 		metadata, err := binaryMetadata(ctx, binary)
 		if err != nil {
 			t.Fatal(err)
 		}
+		binaryPaths[index] = binary
+		schemas[index] = metadata.Schema
 		encoded, err := json.Marshal(metadata)
 		if err != nil {
 			t.Fatal(err)
@@ -215,6 +236,20 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 			write(versions[0]+".tar.gz", oldBundle)
 			write(versions[1]+".tar.gz", newBundle)
 			write(versions[2]+".tar.gz", officialBundle(t, map[string][]byte{"fixture": officialArchive(t, "fixture", "3.0.0")}))
+			for index, version := range versions {
+				bundle, err := os.ReadFile(filepath.Join(tlsDir, version+".tar.gz"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				binary, err := os.ReadFile(binaryPaths[index])
+				if err != nil {
+					t.Fatal(err)
+				}
+				pin := []string{composeOldDigest, composeNewDigest, imageRepository + "@sha256:" + strings.Repeat("3", 64)}[index]
+				manifest, proof := fixtureReleaseManifest(t, signers[version], version, schemas[index], pin, map[string][]byte{"piped-plugins.tar.gz": bundle, "piped-" + runtime.GOARCH: binary})
+				write(version+"-release-manifest.json", manifest)
+				write(version+"-release-manifest.sigstore.json", proof)
+			}
 			publish := func(version string) {
 				write("releases.json", []byte(fmt.Sprintf(`[{"tag_name":%q,"prerelease":true}]`, version)))
 			}
@@ -231,6 +266,7 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 				t.Fatal(err)
 			}
 			registryName := name + "-registry"
+			var fixtureVolumes []string
 			// Cleanup uses exact fixture identities, never general pruning.
 			t.Cleanup(func() {
 				cleanup, stop := context.WithTimeout(context.Background(), 30*time.Second)
@@ -254,13 +290,21 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 				var result handoffResult
 				_ = readUpdateState(state, "result.json", &result)
 				for _, container := range containers {
-					owned := container.Labels["com.docker.compose.project"] == name || container.ID == journal.CompanionWorker() || container.ID == result.Worker
+					owned := container.Labels["com.docker.compose.project"] == name || container.ID == journal.CompanionWorker() || container.ID == result.Worker || journal.Nonce != "" && container.Labels["io.piped.update.maintenance"] == journal.Nonce
 					for _, n := range container.Names {
 						owned = owned || n == "/"+registryName
 					}
 					if owned {
 						if _, err := engine.request(cleanup, "DELETE", "/containers/"+container.ID+"?force=true&v=true", nil); err != nil {
 							t.Error(err)
+						}
+					}
+				}
+				for _, volume := range fixtureVolumes {
+					if _, err := engine.request(cleanup, "DELETE", "/volumes/"+volume, nil); err != nil {
+						var status engineError
+						if !errors.As(err, &status) || status != 404 {
+							t.Error("remove isolated anonymous fixture volume", err)
 						}
 					}
 				}
@@ -317,10 +361,20 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 			var unused atomic.Bool
 			registryTransport := composeRegistryFixture(t, engine.client.Transport, images, ids, name, "success", &unused, pullAllowed)
 			var failed atomic.Bool
+			var holdWorkerCleanup atomic.Bool
+			holdWorkerCleanup.Store(scenario == "success" && !browserMode)
 			proxy := &http.Server{ReadHeaderTimeout: 3 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				request := r.Clone(r.Context())
 				request.RequestURI = ""
 				request.URL.Scheme, request.URL.Host = "http", "docker"
+				if holdWorkerCleanup.Load() && request.Method == "DELETE" && strings.Contains(request.URL.Path, "/containers/") {
+					target := strings.TrimPrefix(request.URL.Path, engine.apiVersion+"/containers/")
+					info, err := engine.inspect(request.Context(), target)
+					if err == nil && strings.HasPrefix(strings.TrimPrefix(info.Name, "/"), "piped-update-handoff-") {
+						w.WriteHeader(http.StatusServiceUnavailable)
+						return
+					}
+				}
 				if scenario == "companion-start-failure" && request.Method == "POST" && strings.HasSuffix(request.URL.Path, "/start") {
 					target := strings.TrimSuffix(strings.TrimPrefix(request.URL.Path, engine.apiVersion+"/containers/"), "/start")
 					info, err := engine.inspect(request.Context(), target)
@@ -347,6 +401,17 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 				"piped":         map[string]any{"image": images[0], "container_name": name, "user": fmt.Sprintf("%d:%d", uid, gid), "labels": map[string]string{"io.piped.compose.updates": "true"}, "volumes": []string{dataDir + ":/var/lib/piped"}, "ports": []string{fmt.Sprintf("127.0.0.1:%d:8080", portNumber)}, "networks": []string{"default", "ingress"}, "extra_hosts": []string{"api.github.com:" + registryIP, "github.com:" + registryIP}, "cap_drop": []string{"ALL"}, "security_opt": []string{"no-new-privileges:true"}, "restart": "unless-stopped"},
 				"piped-updater": map[string]any{"image": images[0], "container_name": helperName, "user": fmt.Sprintf("%d:%d", uid, gid), "command": []string{"updater", "--container", name, "--updater-container", helperName, "--directory", dataDir, "--compose-directory", project, "--state-directory", state}, "volumes": []string{dataDir + ":" + dataDir, dataDir + ":/var/lib/piped", project + ":" + project, proxyPath + ":/var/run/docker.sock"}, "extra_hosts": []string{"api.github.com:" + registryIP, "github.com:" + registryIP}, "cap_drop": []string{"ALL"}, "security_opt": []string{"no-new-privileges:true"}, "restart": "unless-stopped", "healthcheck": map[string]bool{"disable": true}},
 			}, "networks": map[string]any{"default": map[string]any{"external": true, "name": networkName}, "ingress": map[string]any{}}}
+
+			for serviceName, value := range manifest["services"].(map[string]any) {
+				service := value.(map[string]any)
+				service["volumes"] = append(service["volumes"].([]string), "/fixture-anonymous")
+				service["mem_limit"], service["memswap_limit"] = "1g", "1g"
+				service["cpus"], service["pids_limit"] = 2, 256
+				if serviceName == "piped-updater" {
+					service["cpus"], service["pids_limit"] = 1, 128
+				}
+				service["environment"] = map[string]string{"GOMEMLIMIT": "768MiB"}
+			}
 
 			if browserMode {
 				service := manifest["services"].(map[string]any)["piped"].(map[string]any)
@@ -413,6 +478,11 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 			updatesStarted = true
 			request := func(method, version string) (Status, int) {
 				t.Helper()
+				var progress Status
+				if readUpdateState(dataDir, progressName, &progress) == nil && progress.Phase == "failed" {
+					logs, _ := exec.Command("docker", "logs", "--tail", "20", helperName).CombinedOutput()
+					t.Fatalf("isolated updater entered a terminal failure: %s: %s", progress.Message, logs)
+				}
 				body := ""
 				if method == "POST" {
 					body = fmt.Sprintf(`{"version":%q}`, version)
@@ -449,6 +519,18 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 				t.Fatal(err)
 			}
 			previous[helperName] = helperInfo.ID
+			volumes := map[string]string{}
+			for _, info := range []containerInfo{appInfo, helperInfo} {
+				for _, mount := range info.Mounts {
+					if mount.Destination == "/fixture-anonymous" && mount.Type == "volume" && mount.Name != "" {
+						volumes[strings.TrimPrefix(info.Name, "/")] = mount.Name
+						fixtureVolumes = append(fixtureVolumes, mount.Name)
+					}
+				}
+			}
+			if len(volumes) != 2 {
+				t.Fatal("fixture did not allocate independent anonymous volumes", volumes)
+			}
 			rounds := 2
 			if scenario != "success" {
 				rounds = 1
@@ -480,6 +562,33 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 				if scenario != "success" {
 					expectedPhase, expectedIndex, pluginVersion = "rolled_back", 0, "1.0.0"
 				}
+				if holdWorkerCleanup.Load() && round == 1 {
+					if err := waitReady(ctx, func() bool {
+						var result handoffResult
+						_, pendingErr := os.Lstat(filepath.Join(state, "update.json"))
+						return errors.Is(pendingErr, os.ErrNotExist) && readUpdateState(state, "result.json", &result) == nil && result.Status.Current == target
+					}); err != nil {
+						t.Fatal("update did not reach durable worker cleanup", err)
+					}
+					publish(versions[2])
+					if _, err := engine.request(ctx, "POST", "/containers/"+helperName+"/restart?t=15", nil); err != nil {
+						t.Fatal("could not restart only the companion during worker cleanup", err)
+					}
+					checking, stopChecking := context.WithTimeout(ctx, 20*time.Second)
+					err := waitReady(checking, func() bool {
+						status, code := request("GET", "")
+						return code == http.StatusOK && status.Phase == "checking" && status.Current == target
+					})
+					stopChecking()
+					if err != nil {
+						t.Fatal("restarted companion lost its completed-worker fence", err)
+					}
+					if _, code := request("POST", versions[2]); code != http.StatusConflict {
+						t.Fatal("companion restart admitted an update before previous worker cleanup", code)
+					}
+					holdWorkerCleanup.Store(false)
+					t.Log("VERIFIED companion restart with completed worker retained: next UI update blocked until cleanup")
+				}
 				if err := waitReady(ctx, func() bool {
 					status, code := request("GET", "")
 					return code == 200 && status.Phase == expectedPhase && status.Current == versions[expectedIndex]
@@ -499,6 +608,39 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 					if scenario != "success" && info.ID != previous[container] {
 						t.Fatal("rollback did not restore the previous container", container)
 					}
+					volumePreserved := false
+					for _, mount := range info.Mounts {
+						if mount.Destination == "/fixture-anonymous" {
+							volumePreserved = mount.Type == "volume" && mount.Name == volumes[container]
+						}
+					}
+					if !volumePreserved {
+						t.Fatal("update lost the original allocated anonymous volume", container, round)
+					}
+					var limits struct{ Memory, MemorySwap, NanoCpus, PidsLimit int64 }
+					if err := json.Unmarshal(fixtureValue(json.Marshal(info.HostConfig)), &limits); err != nil {
+						t.Fatal(err)
+					}
+					cpu, pids := int64(2_000_000_000), int64(256)
+					if container == helperName {
+						cpu, pids = 1_000_000_000, 128
+					}
+					if limits.Memory != 1<<30 || limits.MemorySwap != 1<<30 || limits.NanoCpus != cpu || limits.PidsLimit != pids {
+						t.Fatal("replacement lost resource limits", container, limits)
+					}
+					var environment []string
+					if err := json.Unmarshal(info.Config["Env"], &environment); err != nil {
+						t.Fatal(err)
+					}
+					if !slices.Contains(environment, "GOMEMLIMIT=768MiB") {
+						t.Fatal("replacement lost Go memory budget", container)
+					}
+					for _, image := range images {
+						if _, err := engine.request(ctx, "GET", "/images/"+image+"/json", nil); err != nil {
+							t.Fatal("updater deleted a pre-existing fixture image", image, err)
+						}
+					}
+
 					liveIDs[container] = info.ID
 					var user string
 					if err := json.Unmarshal(info.Config["User"], &user); err != nil || user != fmt.Sprintf("%d:%d", uid, gid) {
@@ -513,6 +655,17 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 					}
 				}
 				assertFixturePlugin(t, ctx, "http://"+port, requestHost, cookieName, token, pluginVersion)
+				report, err := app.execMaintenance(ctx, liveIDs[name], "database-version")
+				var database struct {
+					Schema     string `json:"schema"`
+					Pending    int    `json:"pending_migrations"`
+					Migrations []struct {
+						Version int `json:"version"`
+					} `json:"migrations"`
+				}
+				if err != nil || json.Unmarshal(report, &database) != nil || database.Schema != schemas[expectedIndex] || database.Pending != 0 || len(database.Migrations) == 0 || database.Migrations[len(database.Migrations)-1].Version != 36+expectedIndex {
+					t.Fatalf("Compose update did not preserve the expected schema: %v: %s", err, report)
+				}
 				retained, err := os.ReadFile(filepath.Join(dataDir, ".env"))
 				if err != nil || !bytes.Equal(retained, original) {
 					t.Fatal("configuration or deployment key changed", err)

@@ -94,7 +94,7 @@ func TestPluginConfigurationLimitsAndFreshAuthority(t *testing.T) {
 		t.Fatal("configuration limit exceeded")
 	}
 	key := APIKey{ID: "configuration-key", UserID: actor.ID, Name: "Limited", Scopes: []string{ScopePluginsWrite}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, "configuration-hash"); err != nil {
+	if err := CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, actor.User), key, "configuration-hash"); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := db.ResolveAPIKey(ctx, "configuration-hash", time.Now().Unix())

@@ -3,12 +3,17 @@ package execution
 import (
 	"context"
 
+	"piped/internal/capacity"
 	"piped/internal/store"
 )
 
 // RuntimeStatus is deliberately aggregate metadata. Never add identities,
 // addresses, SQL errors, scripts, keys or connection settings to this payload.
 type RuntimeStatus struct {
+	CapacityKnown       bool   `json:"capacity_known"`
+	CapacityLimited     bool   `json:"capacity_limited"`
+	AvailableDiskMiB    uint64 `json:"available_disk_mib"`
+	MinimumDiskMiB      uint64 `json:"minimum_disk_mib"`
 	Ready               bool   `json:"ready"`
 	ActiveRuns          int    `json:"active_runs"`
 	ActiveScripts       int    `json:"active_scripts"`
@@ -23,6 +28,9 @@ type RuntimeStatus struct {
 // database connections or contend with admission and shutdown locks.
 func (e *Engine) Ready() bool {
 	if e == nil || e.ctx.Err() != nil || e.ownershipLost.Load() || e.shutdown.Load() != 0 || e.pendingPersistence.Load() != 0 {
+		return false
+	}
+	if capacity.Check(e.ctx) != nil {
 		return false
 	}
 	select {
@@ -49,6 +57,9 @@ func (e *Engine) runtimeStatus() RuntimeStatus {
 	status := RuntimeStatus{Ready: e.Ready(), OwnershipLost: e.ownershipLost.Load(), RetryingPersistence: e.pendingPersistence.Load()}
 	phases := [...]string{"running", "stopping_scripts", "draining_results", "stopped"}
 	status.Shutdown = phases[e.shutdown.Load()]
+	disk := capacity.Snapshot(e.ctx)
+	status.CapacityKnown, status.CapacityLimited = disk.Known, disk.Limited
+	status.AvailableDiskMiB, status.MinimumDiskMiB = disk.AvailableMiB, uint64(disk.MinimumMiB)
 	e.mu.Lock()
 	controllers := make([]*runController, 0, len(e.active))
 	for _, run := range e.active {

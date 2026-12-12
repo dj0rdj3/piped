@@ -148,7 +148,15 @@ func TestSQLiteAutomaticallyReclaimsSpaceWhileAnotherHostWrites(t *testing.T) {
 	// Continue beyond the first successful vacuum/checkpoint. Later log writes
 	// must not leave a growing WAL behind after the freelist has drained.
 	continuedFrom := writes.Load()
-	await(t, func() bool { return writes.Load()-continuedFrom >= 400 })
+	// Small writes intentionally wait up to 50 ms for durable group commits.
+	// Preserve the 400-write byte-exact oracle with a budget covering that delay.
+	continuedDeadline := time.Now().Add(35 * time.Second)
+	for writes.Load()-continuedFrom < 400 && time.Now().Before(continuedDeadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if writes.Load()-continuedFrom < 400 {
+		t.Fatal("concurrent writer stopped during sustained reclamation")
+	}
 	deadline = time.Now().Add(3 * time.Second)
 	var sustainedAllocated, sustainedWAL int64
 	for time.Now().Before(deadline) {

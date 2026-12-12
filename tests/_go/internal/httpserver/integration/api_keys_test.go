@@ -132,7 +132,7 @@ func TestPersonalKeyExpiryAndInternalKeyIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.store.CreateLocalAPIKey(context.Background(), owner, internal, auth.TokenHash(internalToken)); err != nil {
+	if err := store.CreateLocalAPIKey(context.Background(), h.store, owner, internal, auth.TokenHash(internalToken)); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, h.bearerRequest("GET", "/api/v1/users", internalToken, nil, nil), 401)

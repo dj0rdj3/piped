@@ -148,7 +148,7 @@ func TestCompanionUpdaterEntrypointResumesAndRejectsInvalidRecovery(t *testing.T
 	before := Version
 	Version = "v1.0.0"
 	t.Cleanup(func() { Version = before })
-	for _, scenario := range []string{"handoff", "inspect", "invalid-journal", "follow", "prepared"} {
+	for _, scenario := range []string{"handoff", "inspect", "invalid-journal", "completion-invalid", "without-journal", "follow", "prepared"} {
 		t.Run(scenario, func(t *testing.T) {
 			d, e := authorizedHandoffFixture(t)
 			listener, err := net.Listen("unix", filepath.Join(privateDirectory(t), "engine.sock"))
@@ -192,12 +192,27 @@ func TestCompanionUpdaterEntrypointResumesAndRejectsInvalidRecovery(t *testing.T
 				if err := d.saveJournal(); err != nil {
 					t.Fatal(err)
 				}
+			case "completion-invalid", "without-journal":
+				if err := os.Remove(d.pending); err != nil {
+					t.Fatal(err)
+				}
+				if scenario == "completion-invalid" {
+					if err := os.WriteFile(filepath.Join(filepath.Dir(d.pending), "result.json"), []byte("{"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					delete(e.containers, helperWorkerID)
+				}
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			if scenario == "handoff" || scenario == "inspect" || scenario == "invalid-journal" {
-				if err := DockerUpdater(ctx, options); err == nil {
+			if scenario == "handoff" || scenario == "inspect" || scenario == "invalid-journal" || scenario == "completion-invalid" {
+				err := DockerUpdater(ctx, options)
+				if err == nil {
 					t.Fatal("unsafe entrypoint recovery accepted", scenario)
+				}
+				if scenario == "completion-invalid" && !errors.Is(err, io.ErrUnexpectedEOF) {
+					t.Fatal("completion receipt validation was not reached", err)
 				}
 				return
 			}

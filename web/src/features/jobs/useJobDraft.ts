@@ -1,3 +1,4 @@
+import type { JobInput } from '../../lib/api-contracts.d.ts';
 import type {
   Job,
   Host,
@@ -189,7 +190,7 @@ export function useJobDraft(
     loading: loadingHosts,
     error: hostError,
   } = usePageLoad(
-    () => api('/hosts'),
+    (signal) => api('/hosts', { signal }),
     (result) => {
       hosts.value = result.hosts;
     },
@@ -201,7 +202,7 @@ export function useJobDraft(
     loading: loadingNotifications,
     error: notificationError,
   } = usePageLoad(
-    () => api('/notifications'),
+    (signal) => api('/notifications', { signal }),
     (result) => {
       notificationTargets.value = result.targets;
       if (props.mode === 'create') {
@@ -305,14 +306,14 @@ export function useJobDraft(
     busy.value = true;
     error.value = '';
     try {
-      const body: Record<string, unknown> = {
-        version: props.mode === 'duplicate' ? 0 : props.target?.version || 0,
-      };
-      if (props.mode === 'duplicate') {
-        body.copy_from = { id: props.target!.id, version: props.target!.version };
-      }
-      if (props.mode !== 'delete') {
-        Object.assign(body, {
+      if (props.mode === 'delete') {
+        await api(`/jobs/${props.target!.id}`, {
+          method: 'DELETE',
+          body: { version: props.target!.version },
+        });
+      } else {
+        const body: JobInput = {
+          version: props.mode === 'duplicate' ? 0 : props.target?.version || 0,
           secrets: secretInputs.value.map((secret) => ({
             name: secret.name,
             ...(secret.value || !secret.stored ? { value: secret.value } : {}),
@@ -327,15 +328,16 @@ export function useJobDraft(
           run_as_sudo: runAsSudo.value,
           schedule: { cron: cronSchedule.value, enabled: scheduleEnabled.value },
           stop_on_failure: stopOnFailure.value,
-        });
+        };
+        if (props.mode === 'duplicate') {
+          body.copy_from = { id: props.target!.id, version: props.target!.version };
+        }
+        if (props.mode === 'edit') {
+          await api(`/jobs/${props.target!.id}`, { method: 'PUT', body });
+        } else {
+          await api('/jobs', { method: 'POST', body });
+        }
       }
-      const path = ['create', 'duplicate'].includes(props.mode)
-        ? '/jobs'
-        : `/jobs/${props.target!.id}`;
-      await api(path, {
-        method: { create: 'POST', duplicate: 'POST', edit: 'PUT', delete: 'DELETE' }[props.mode],
-        body,
-      });
       if (mounted) {
         emit('saved');
       }

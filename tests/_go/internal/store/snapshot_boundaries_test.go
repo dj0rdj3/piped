@@ -49,7 +49,7 @@ func TestLogicalSnapshotRejectsTrailingJSONAndUnboundedOrFailedInput(t *testing.
 	if err := rows.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := exportSnapshotRows(json.NewEncoder(io.Discard), "users", rows); err == nil {
+	if err := exportSnapshotRows(json.NewEncoder(io.Discard), rows); err == nil {
 		t.Fatal("closed snapshot cursor accepted")
 	}
 }
@@ -57,6 +57,46 @@ func TestLogicalSnapshotRejectsTrailingJSONAndUnboundedOrFailedInput(t *testing.
 type failedSnapshotReader struct{}
 
 func (failedSnapshotReader) Read([]byte) (int, error) { return 0, errInjectedStorage }
+
+type failedSnapshotRowWriter struct {
+	bytes.Buffer
+	rejected bool
+}
+
+func (output *failedSnapshotRowWriter) Write(data []byte) (int, error) {
+	var record map[string]json.RawMessage
+	if err := json.Unmarshal(data, &record); err != nil {
+		return 0, err
+	}
+	if _, ok := record["values"]; ok {
+		output.rejected = true
+		return 0, failureSnapshotWrite
+	}
+	return output.Buffer.Write(data)
+}
+
+func TestSnapshotExportRowWriteFailureDoesNotPublishOrChangeSource(t *testing.T) {
+	db := openTest(t)
+	ctx := context.Background()
+	account, err := db.InitAdmin(ctx, "row-write-admin", "retained password hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := &failedSnapshotRowWriter{}
+	filesIncluded := false
+	err = db.ExportSnapshot(ctx, output, func() error { filesIncluded = true; return nil })
+	if !errors.Is(err, failureSnapshotWrite) || !output.rejected || filesIncluded || output.Len() == 0 {
+		t.Fatal("row write failure was hidden or publication continued", err, output.rejected, filesIncluded, output.Len())
+	}
+	unchanged, err := db.UserByName(ctx, "row-write-admin")
+	if err != nil || unchanged.ID != account.ID || unchanged.PasswordHash != "retained password hash" {
+		t.Fatal("failed export changed source", err)
+	}
+	var retry bytes.Buffer
+	if err := db.ExportSnapshot(ctx, &retry, nil); err != nil || !bytes.Contains(retry.Bytes(), []byte("row-write-admin")) {
+		t.Fatal("export could not retry after write failure", err)
+	}
+}
 
 type sequenceFailureConnector struct {
 	driver driver.Driver
@@ -158,7 +198,7 @@ func TestSnapshotExportRejectsCursorClosureBeforeDecoding(t *testing.T) {
 	}
 	cursor := &closingSnapshotCursor{Rows: rows}
 	var output bytes.Buffer
-	if err := exportSnapshotRows(json.NewEncoder(&output), "users", cursor); err == nil || !cursor.reached || output.Len() != 0 {
+	if err := exportSnapshotRows(json.NewEncoder(&output), cursor); err == nil || !cursor.reached || output.Len() != 0 {
 		t.Fatal("closed cursor produced a snapshot row", cursor.reached, output.Len(), err)
 	}
 	unchanged, err := db.UserByName(context.Background(), "source-admin")

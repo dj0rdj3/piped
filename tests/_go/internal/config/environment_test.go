@@ -33,6 +33,38 @@ func TestEnvironmentOverridesFileAndUnsetSettingsFallBack(t *testing.T) {
 	}
 }
 
+func TestRetentionDefaultsToThirtyDaysAndPreservesExplicitSettings(t *testing.T) {
+	for _, fixture := range []struct {
+		name, document, environment string
+		setEnvironment              bool
+		days                        int
+	}{
+		{name: "missing configuration", days: 30},
+		{name: "omitted setting", document: "# No retention override\n", days: 30},
+		{name: "empty file value", document: "PIPED_LOG_RETENTION_DAYS=\n", days: 30},
+		{name: "existing seven-day configuration", document: "PIPED_LOG_RETENTION_DAYS=7\n", days: 7},
+		{name: "empty environment selects default", document: "PIPED_LOG_RETENTION_DAYS=7\n", setEnvironment: true, days: 30},
+		{name: "environment overrides file", document: "PIPED_LOG_RETENTION_DAYS=7\n", environment: "14", setEnvironment: true, days: 14},
+		{name: "environment-only installation", environment: "7", setEnvironment: true, days: 7},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), ".env")
+			if fixture.document != "" {
+				if err := os.WriteFile(path, []byte(fixture.document), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if fixture.setEnvironment {
+				t.Setenv("PIPED_LOG_RETENTION_DAYS", fixture.environment)
+			}
+			settings, err := LoadSettings(path)
+			if err != nil || settings.LogRetentionDays != fixture.days {
+				t.Fatalf("retention must be %d days: %+v, %v", fixture.days, settings, err)
+			}
+		})
+	}
+}
+
 func TestEnvironmentOnlyInstallationAndFrozenRecoveryDocument(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "not-created.env")
 	key := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x53}, 32))

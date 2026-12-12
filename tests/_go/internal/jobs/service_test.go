@@ -249,7 +249,7 @@ func TestJobAuthorizationAndIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, auth.TokenHash(token)); err != nil {
+	if err := store.CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, actor.User), key, auth.TokenHash(token)); err != nil {
 		t.Fatal(err)
 	}
 	readActor, err := db.ResolveAPIKey(ctx, auth.TokenHash(token), time.Now().Unix())
@@ -265,7 +265,7 @@ func TestJobAuthorizationAndIDs(t *testing.T) {
 	if err := service.Delete(ctx, readActor, job.ID, 1); !errors.Is(err, store.ErrForbidden) {
 		t.Fatalf("scope ignored: %v", err)
 	}
-	if err := db.RevokeLocalAPIKey(ctx, key.ID); err != nil {
+	if err := store.RevokeLocalAPIKey(ctx, db, key.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.List(ctx, readActor); !errors.Is(err, store.ErrUnauthorized) {

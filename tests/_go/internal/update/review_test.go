@@ -17,14 +17,14 @@ func TestNativeRecoveryRetainsItsBackupAndCanBeRepeated(t *testing.T) {
 		t.Fatal(err)
 	}
 	stageFixture(t, n, "v1.0.1", strings.Repeat("a", 64))
-	if err := n.Prepare(context.Background(), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err != nil {
+	if err := n.Prepare(preparedFixtureContext(t, context.Background(), n, "v1.0.1"), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := n.Replace(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := n.restore(); err != nil {
+		if err := n.restore(context.Background()); err != nil {
 			t.Fatal("repeated recovery failed", err)
 		}
 		backup, err := os.ReadFile(n.previous)
@@ -81,7 +81,7 @@ func TestNativeRecoveryRenameFailureRetainsBackup(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(n.binary, "keep"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := n.restore(); err == nil {
+	if err := n.restore(context.Background()); err == nil {
 		t.Fatal("occupied installation directory was replaced")
 	}
 	if _, err := os.Stat(n.previous); err != nil {

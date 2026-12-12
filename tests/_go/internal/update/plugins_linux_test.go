@@ -68,7 +68,7 @@ func TestOfficialPluginKernelFaultHelper(t *testing.T) {
 	monitor := testsyscall.Notify(t, number, at, errno, before)
 	var err error
 	if scenario == "stage" {
-		err = prepareOfficialPlugins(context.Background(), client, directory, "v1.0.0", "v1.0.1")
+		err = prepareOfficialPlugins(fixtureProofContext(context.Background(), client, "v1.0.0", "v1.0.1"), client, directory, "v1.0.0", "v1.0.1")
 	} else if len(scenario) > 6 && scenario[:6] == "prune-" {
 		err = pruneOfficialPlugins(directory, "v1.0.1", "v1.0.2")
 	} else {

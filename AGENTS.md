@@ -97,6 +97,9 @@ remediation within the project scope defined in `REQUIREMENTS.md`.
   before adding UI, and reuse their table toolbars, header typography, spacing,
   borders, row heights, controls, and empty/loading states. Avoid redundant
   explanations above tables; introduce a different pattern only when the task needs it.
+- Keep every user-facing feature working in stock Chrome and Firefox. Do not
+  require experimental flags or weaken browser security settings. Verify changed
+  interactions and security boundaries in both default browsers.
 - Use Tailwind utility classes for frontend styling. Custom CSS is a last resort
   for styling Tailwind cannot express; shared design tokens belong in its theme.
 - Scope verification to the affected code. For frontend-only or documentation-site

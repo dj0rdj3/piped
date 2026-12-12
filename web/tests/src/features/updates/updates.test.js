@@ -236,18 +236,16 @@ test('late and superseded responses cannot change state or poll after unmount', 
 });
 
 test('a notification discovered after restart displays its existing progress', async () => {
-  const view = await mountView('features/updates/UpdateNotice.vue', {
-    request: async () => ({
-      ...available,
-      phase: 'rolling_back',
-      message: 'Restoring the previous version.',
-    }),
-  });
-  await click(button(view.element, 'Updating Piped'));
-  assert.match(
-    view.element.querySelector('[role="status"]').textContent,
-    /Restoring the previous version/,
-  );
+  for (const [phase, message] of [
+    ['rolling_back', 'Restoring the previous version.'],
+    ['backing_up', 'Creating and verifying an encrypted installation checkpoint.'],
+  ]) {
+    const view = await mountView('features/updates/UpdateNotice.vue', {
+      request: async () => ({ ...available, phase, message }),
+    });
+    await click(button(view.element, 'Updating Piped'));
+    assert.equal(view.element.querySelector('[role="status"]').textContent.trim(), message);
+  }
 });
 
 test('restart connection failures render as text in the update dialog', async () => {

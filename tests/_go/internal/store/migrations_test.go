@@ -2,7 +2,13 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -65,21 +71,37 @@ func TestFailedMigrationPreservesTransactionalOrPendingHistory(t *testing.T) {
 	}
 }
 
-func TestMigrationFilesDefineOneTableEach(t *testing.T) {
-	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
-		entries, err := migrations.ReadDir("migrations/" + dialect)
+func TestPublishedMigrationHistoryAndLegacySnapshotLayoutAreImmutable(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "tests", "_go", "internal", "store", "fixtures", "beta7-schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprintf("%x", sha256.Sum256(raw)) != "c4b278da802f593965fe74bb8fbda0179811b02cd1da723267edff8545a6fb70" {
+		t.Fatal("published migration fixture changed; preserve the reviewed beta7 baseline")
+	}
+	var published struct {
+		Commit     string
+		Migrations map[string]string
+		Columns    map[string]string
+	}
+	if err := json.Unmarshal(raw, &published); err != nil {
+		t.Fatal(err)
+	}
+	if published.Commit != "952513f4bd81d0184ba294e830a24dc45ecf25e9" || len(published.Migrations) != 104 {
+		t.Fatal("historical fixture is not the published beta7 migration catalog")
+	}
+	for name, checksum := range published.Migrations {
+		body, err := migrations.ReadFile(strings.TrimPrefix(name, "internal/store/"))
 		if err != nil {
-			t.Fatal(err)
+			t.Fatal("published migration removed", name, err)
 		}
-		for _, entry := range entries {
-			body, err := migrations.ReadFile("migrations/" + dialect + "/" + entry.Name())
-			if err != nil {
-				t.Fatal(err)
-			}
-			text := string(body)
-			if strings.Count(text, "CREATE TABLE ") != 1 || strings.Contains(text, "ALTER TABLE ") || strings.Contains(text, "DROP TABLE ") {
-				t.Errorf("%s/%s must define one final table without incremental DDL", dialect, entry.Name())
-			}
+		if fmt.Sprintf("%x", sha256.Sum256(body)) != checksum {
+			t.Fatal("published migration changed", name)
 		}
 	}
+	if !reflect.DeepEqual(legacySnapshotColumns, published.Columns) {
+		t.Fatal("legacy positional snapshot interpretation changed")
+	}
+	// New versioned migrations may add or alter tables. Their admission and
+	// transactional behavior is exercised by the schema-evolution regressions.
 }

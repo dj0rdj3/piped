@@ -12,17 +12,19 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"piped/internal/recovery"
 )
 
 type deploymentFixture struct {
-	mu           sync.Mutex
-	calls        []string
-	fail         string
-	recoveryFail bool
-	blocked      chan struct{}
-	version      string
-	manual       bool
-	afterHealthy func()
+	mu            sync.Mutex
+	calls         []string
+	fail          string
+	recoveryFail  bool
+	rollbackError error
+	blocked       chan struct{}
+	version       string
+	afterHealthy  func()
 }
 
 func (f *deploymentFixture) call(name string) error {
@@ -51,12 +53,11 @@ func (f *deploymentFixture) Prepare(_ context.Context, r Release, m Metadata) er
 	if err := f.call("prepare"); err != nil {
 		return err
 	}
-	if f.manual {
-		return ErrManualUpgrade
-	}
 	return nil
 }
 func (f *deploymentFixture) Stop(context.Context) error    { return f.call("stop") }
+func (f *deploymentFixture) Backup(context.Context) error  { return f.call("backup") }
+func (f *deploymentFixture) Abort(context.Context) error   { return f.call("abort") }
 func (f *deploymentFixture) Replace(context.Context) error { return f.call("replace") }
 func (f *deploymentFixture) Start(context.Context) error   { return f.call("start") }
 func (f *deploymentFixture) Healthy(context.Context, string) error {
@@ -69,12 +70,33 @@ func (f *deploymentFixture) Rollback(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return errors.New("recovery inherited cancellation")
 	}
-	return f.call("rollback")
+	if err := f.call("rollback"); err != nil {
+		return err
+	}
+	return f.rollbackError
+}
+
+func TestCommittedUpdateFailureRetainsItsVersionAndBlocksFurtherUpdates(t *testing.T) {
+	fixture := &deploymentFixture{fail: "healthy", rollbackError: recovery.ErrUpgradeCommitted}
+	agent := newTestAgent(t, fixture)
+	agent.status.Available = Release{Version: "v1.0.1"}
+	agent.apply(context.Background(), Release{Version: "v1.0.1"})
+	status := agent.snapshot()
+	if status.Current != "v1.0.1" || status.Available.Version != "" || status.Phase != "failed" || !strings.Contains(status.Message, "update committed") || !strings.Contains(status.Message, "restart the updater") || !agent.closing {
+		t.Fatal("committed update was reported as restored or eligible for a new update", status)
+	}
+	calls := append([]string(nil), fixture.calls...)
+	if agent.start(context.Background(), "v1.0.1") {
+		t.Fatal("unfinished committed cleanup admitted another update")
+	}
+	if err := agent.check(context.Background()); err != nil || !reflect.DeepEqual(calls, fixture.calls) || agent.snapshot() != status {
+		t.Fatal("release polling replaced the committed recovery state", err, fixture.calls, agent.snapshot())
+	}
 }
 func (f *deploymentFixture) Close() error { return f.call("close") }
 
 func TestUpdateStateMachineKeepsRunningVersionUntilVerification(t *testing.T) {
-	for _, failure := range []string{"", "current", "prepare", "stop", "replace", "start", "healthy", "recovery"} {
+	for _, failure := range []string{"", "current", "prepare", "stop", "backup", "replace", "start", "healthy", "recovery"} {
 		t.Run(failure, func(t *testing.T) {
 			fixture := &deploymentFixture{fail: failure}
 			if failure == "recovery" {
@@ -95,7 +117,7 @@ func TestUpdateStateMachineKeepsRunningVersionUntilVerification(t *testing.T) {
 			}
 			switch failure {
 			case "":
-				if !reflect.DeepEqual(fixture.calls, []string{"current", "prepare", "stop", "replace", "start", "healthy"}) || status.Current != "v1.0.1" {
+				if !reflect.DeepEqual(fixture.calls, []string{"current", "prepare", "stop", "backup", "replace", "start", "healthy"}) || status.Current != "v1.0.1" {
 					t.Fatal(fixture.calls, status)
 				}
 			case "current":
@@ -138,15 +160,15 @@ func TestAgentRejectsUnknownVersionsAndConcurrentRequests(t *testing.T) {
 	}
 }
 
-func TestSchemaChangesExplainManualUpgradeAndFutureReleasesRemainInstallable(t *testing.T) {
-	fixture := &deploymentFixture{manual: true}
+func TestCheckpointFailureRecoversBeforeReplacementAndFutureReleasesRemainVisible(t *testing.T) {
+	fixture := &deploymentFixture{fail: "backup"}
 	agent := newTestAgent(t, fixture)
 	agent.apply(context.Background(), Release{Version: "v1.0.1"})
-	if status := agent.snapshot(); status.Phase != "failed" || !strings.Contains(status.Message, "upgrade manually") {
+	if status := agent.snapshot(); status.Phase != "rolled_back" {
 		t.Fatal(status)
 	}
-	if !reflect.DeepEqual(fixture.calls, []string{"current", "prepare"}) {
-		t.Fatal("schema change stopped the server", fixture.calls)
+	if !reflect.DeepEqual(fixture.calls, []string{"current", "prepare", "stop", "backup", "rollback"}) {
+		t.Fatal("failed checkpoint reached replacement or skipped recovery", fixture.calls)
 	}
 	fixture.version = "v1.0.1"
 	agent.progress("complete", "Updated successfully.")

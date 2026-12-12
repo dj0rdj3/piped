@@ -173,7 +173,7 @@ test('job duplication preserves stored secrets and cron but starts with scheduli
       if (path === '/notifications') {
         return Promise.resolve({ targets: [] });
       }
-      if (!options) {
+      if (!options?.method) {
         return Promise.resolve({ hosts: [host] });
       }
       writes.push({ path, ...options });
@@ -210,7 +210,7 @@ test('bulk host selection searches names and tags and preserves saved execution 
       if (path === '/notifications') {
         return Promise.resolve({ targets: [] });
       }
-      if (!options) {
+      if (!options?.method) {
         return Promise.resolve({ hosts: targets });
       }
       writes.push({ path, ...options });
@@ -284,7 +284,7 @@ test('unfiltered deselection clears targets while filtered deselection preserves
       },
     },
     request(path, options) {
-      if (!options) {
+      if (!options?.method) {
         return Promise.resolve(path === '/notifications' ? { targets: [] } : { hosts: targets });
       }
       writes.push(options.body);
@@ -357,7 +357,7 @@ test('unchecking a tag-included host removes only that host and saves the preser
         },
       },
       request(path, options) {
-        if (options) {
+        if (options?.method) {
           writes.push(options.body);
           return Promise.resolve();
         }
@@ -412,7 +412,7 @@ test('unchecking the final tag member deselects the tag and retains overlapping 
       },
     },
     request(path, options) {
-      if (options) {
+      if (options?.method) {
         writes.push(options.body);
         return Promise.resolve();
       }
@@ -467,7 +467,7 @@ test('selecting a tag clears its host exclusions across filters without clearing
       },
     },
     request(path, options) {
-      if (options) {
+      if (options?.method) {
         writes.push(options.body);
         return Promise.resolve();
       }

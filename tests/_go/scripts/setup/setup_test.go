@@ -40,8 +40,8 @@ case "$name" in
     ;;
   go)
     if [ "${1-}" = version ]; then
-      version=${MOCK_GO_VERSION:-1.27.4}
-      case "$0" in */.tools/*) version=${MOCK_UNPACKED_GO_VERSION:-1.27.4} ;; esac
+      version=${MOCK_GO_VERSION:-1.27.5}
+      case "$0" in */.tools/*) version=${MOCK_UNPACKED_GO_VERSION:-1.27.5} ;; esac
       printf 'go version go%s linux/amd64\n' "$version"
     elif [ "$*" = 'mod download' ]; then
       printf 'go cwd=<%s> cgo=<%s> cache=<%s>\n' "$PWD" "$CGO_ENABLED" "$GOCACHE" >> "$MOCK_LOG"
@@ -68,6 +68,7 @@ case "$name" in
   sha256sum)
     if [ "${MOCK_BAD_CHECKSUM:-0}" = 1 ]; then exit 1; fi
     read -r checksum filename
+    printf 'checksum <%s>\n' "$checksum" >> "$MOCK_LOG"
     [ "${#checksum}" = 64 ] && [ -f "$filename" ]
     ;;
   tar)
@@ -266,23 +267,25 @@ func TestToolchainVersions(t *testing.T) {
 		nodeVersion string
 		installTool string
 	}{
-		{"1.27.4", "22.18.0", ""},
-		{"1.27.4", "22.19.0", ""},
-		{"1.27.4", "24.12.0", ""},
-		{"1.27.4", "24.22.2", ""},
-		{"1.27.4-X:nodwarf5", "22.23.1", ""},
-		{"1.27.4", "25.0.0", ""},
+		{"1.27.5", "22.18.0", ""},
+		{"1.27.5", "22.19.0", ""},
+		{"1.27.5", "24.12.0", ""},
+		{"1.27.5", "24.22.2", ""},
+		{"1.27.5-X:nodwarf5", "22.23.1", ""},
+		{"1.27.5", "25.0.0", ""},
 		{"2.0.0", "26.0.0", ""},
+		{"1.27.4", "24.12.0", "go"},
+		{"1.27.4-X:nodwarf5", "24.12.0", "go"},
 		{"1.27.3", "24.12.0", "go"},
 		{"1.27.3-X:nodwarf5", "24.12.0", "go"},
 		{"1.26.9", "24.12.0", "go"},
-		{"1.27.4rc1", "24.12.0", "go"},
+		{"1.27.5rc1", "24.12.0", "go"},
 		{"devel", "24.12.0", "go"},
-		{"1.27.4", "20.20.0", "node"},
-		{"1.27.4", "22.17.9", "node"},
-		{"1.27.4", "23.9.0", "node"},
-		{"1.27.4", "24.11.9", "node"},
-		{"1.27.4", "24.12.0-rc.1", "node"},
+		{"1.27.5", "20.20.0", "node"},
+		{"1.27.5", "22.17.9", "node"},
+		{"1.27.5", "23.9.0", "node"},
+		{"1.27.5", "24.11.9", "node"},
+		{"1.27.5", "24.12.0-rc.1", "node"},
 	} {
 		t.Run(testCase.goVersion+"/"+testCase.nodeVersion, func(t *testing.T) {
 			fixture := newSetupFixture(t)
@@ -383,6 +386,30 @@ func TestToolchainArchiveSelection(t *testing.T) {
 			output, log, err := fixture.run(t, "setup.sh", "--skip-system-packages")
 			if err != nil || !strings.Contains(log, "https://nodejs.org/dist/v24.22.2/"+testCase.artifact) {
 				t.Fatalf("incorrect Node archive selection: %v\n%s\n%s", err, output, log)
+			}
+		})
+	}
+}
+
+func TestGoSecurityPatchArchives(t *testing.T) {
+	// Expected digests come from the official Go 1.27.5 download manifest.
+	for _, testCase := range []struct {
+		architecture string
+		artifact     string
+		checksum     string
+	}{
+		{"x86_64", "go1.27.5.linux-amd64.tar.gz", "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"},
+		{"aarch64", "go1.27.5.linux-arm64.tar.gz", "6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb"},
+	} {
+		t.Run(testCase.architecture, func(t *testing.T) {
+			fixture := newSetupFixture(t)
+			fixture.addTools(t, "bash", "go", "node", "npm", "cc", "make", "git", "ssh", "curl", "rg", "shellcheck")
+			fixture.environment = append(fixture.environment, "MOCK_GO_VERSION=1.27.4", "MOCK_ARCH="+testCase.architecture)
+			output, log, err := fixture.run(t, "setup.sh", "--skip-system-packages")
+			if err != nil || !strings.Contains(output, "Installing go 1.27.5") ||
+				!strings.Contains(log, "https://go.dev/dl/"+testCase.artifact) ||
+				!strings.Contains(log, "checksum <"+testCase.checksum+">") {
+				t.Fatalf("vulnerable Go was not replaced with the verified patch: %v\n%s\n%s", err, output, log)
 			}
 		})
 	}

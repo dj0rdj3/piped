@@ -16,7 +16,7 @@ func TestDevelopmentSettingsScopeAndPersistence(t *testing.T) {
 	writeKey, writeToken := h.issueKey(t, store.ScopeUsersWrite)
 	t.Cleanup(func() {
 		for _, id := range []string{readKey.ID, writeKey.ID} {
-			if err := h.store.RevokeLocalAPIKey(context.Background(), id); err != nil {
+			if err := store.RevokeLocalAPIKey(context.Background(), h.store, id); err != nil {
 				t.Error(err)
 			}
 		}

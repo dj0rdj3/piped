@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PropType } from 'vue';
+import type { NotificationInput } from '../../lib/api-contracts.d.ts';
 import type { NotificationTarget } from '../../lib/contracts.d.ts';
 import { computed, onUnmounted, reactive, ref } from 'vue';
 import { Bell, LoaderCircle, Trash2 } from '@lucide/vue';
@@ -86,9 +87,14 @@ async function submit() {
   }
   busy.value = true;
   try {
-    const payload = { version: props.target?.version || 0 };
-    if (props.mode !== 'delete') {
-      Object.assign(payload, {
+    if (props.mode === 'delete') {
+      await api(`/notifications/${props.target.id}`, {
+        method: 'DELETE',
+        body: { version: props.target.version },
+      });
+    } else {
+      const body: NotificationInput = {
+        version: props.target?.version || 0,
         type: 'webhook',
         name: form.name,
         method: form.method,
@@ -101,12 +107,13 @@ async function submit() {
           name: secret.name,
           ...(secret.value || !secret.stored ? { value: secret.value } : {}),
         })),
-      });
+      };
+      if (props.mode === 'create') {
+        await api('/notifications', { method: 'POST', body });
+      } else {
+        await api(`/notifications/${props.target.id}`, { method: 'PUT', body });
+      }
     }
-    await api(props.mode === 'create' ? '/notifications' : `/notifications/${props.target.id}`, {
-      method: { create: 'POST', edit: 'PUT', delete: 'DELETE' }[props.mode],
-      body: payload,
-    });
     if (mounted) {
       emit('saved');
     }

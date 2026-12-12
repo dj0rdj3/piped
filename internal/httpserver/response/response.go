@@ -69,7 +69,12 @@ func WriteError(w http.ResponseWriter, err error, logger *slog.Logger) {
 	if public.Status == 503 {
 		w.Header().Set("Retry-After", "2")
 	}
-	JSON(w, public.Status, map[string]string{"error": public.Message})
+	payload := map[string]string{"error": public.Message}
+	var coded *problem.Error
+	if errors.As(err, &coded) && coded.Code() != "" {
+		payload["code"] = coded.Code()
+	}
+	JSON(w, public.Status, payload)
 }
 
 func Decode(w http.ResponseWriter, r *http.Request, target any) error {

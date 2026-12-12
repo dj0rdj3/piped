@@ -384,7 +384,7 @@ func TestReportConnectionSnapshotRequiresSecretAuthority(t *testing.T) {
 	mft.ReportContext = map[string]ReportContext{"echo": {Job: "Proxmox sync", Connection: "provider"}}
 	m, db, actor, _ := secretFixture(t, mft)
 	key := store.APIKey{ID: "report-key", UserID: actor.ID, Name: "Invoke only", Scopes: []string{store.ScopePluginsInvoke}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, testidentity.Account(t, db, actor.User), key, "report-hash"); err != nil {
+	if err := store.CreateLocalAPIKey(ctx, db, testidentity.Account(t, db, actor.User), key, "report-hash"); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := db.ResolveAPIKey(ctx, "report-hash", time.Now().Unix())

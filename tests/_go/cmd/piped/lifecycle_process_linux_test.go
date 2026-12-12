@@ -19,8 +19,10 @@ import (
 	"piped/internal/config"
 	"piped/internal/hosts"
 	"piped/internal/jobs"
+	"piped/internal/recovery"
 	"piped/internal/secrets"
 	"piped/internal/store"
+	"piped/internal/update"
 )
 
 type startupFixture struct {
@@ -135,8 +137,127 @@ func TestStartupProcessHelper(t *testing.T) {
 	if os.Getenv("PIPED_TEST_STARTUP_PROCESS") != "1" {
 		return
 	}
+	if version := os.Getenv("PIPED_TEST_STARTUP_VERSION"); version != "" {
+		update.Version = version
+	}
 	os.Args = []string{"piped"}
 	main()
+}
+
+func TestPendingUpgradeStartupStopsWhenItsGateFailsOrShutdownBegins(t *testing.T) {
+	for _, scenario := range []string{"damaged state", "shutdown"} {
+		t.Run(scenario, func(t *testing.T) {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			address := listener.Addr().String()
+			listener.Close()
+			fixture := pendingStartupFixture(t, address)
+			envFile := filepath.Join(fixture.directory, ".env")
+			schema, err := store.SchemaFingerprint()
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if err := recovery.PrepareUpgrade(ctx, envFile, "v1.0.0-beta7", "v1.0.0", schema); err != nil {
+				t.Fatal(err)
+			}
+			stateFile := filepath.Join(fixture.directory, "data", ".piped-upgrade", "current")
+			original, err := os.ReadFile(stateFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStartupProcessHelper$")
+			if testing.CoverMode() != "" && os.Getenv("GOCOVERDIR") != "" {
+				command.Args = append(command.Args, "-test.gocoverdir="+os.Getenv("GOCOVERDIR"))
+			}
+			command.Env = append(os.Environ(), "PIPED_TEST_STARTUP_PROCESS=1", "PIPED_TEST_STARTUP_VERSION=v1.0.0", "PIPED_UPDATE_CHILD=1", "PIPED_ENV_FILE="+envFile)
+			command.Dir = fixture.directory
+			var logs bytes.Buffer
+			command.Stdout, command.Stderr = &logs, &logs
+			if err := command.Start(); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan struct{})
+			var processErr error
+			go func() {
+				defer close(done)
+				processErr = command.Wait()
+			}()
+			defer func() {
+				command.Process.Kill()
+				<-done
+			}()
+			client := &http.Client{Timeout: 200 * time.Millisecond}
+			deadline := time.Now().Add(8 * time.Second)
+			for {
+				response, err := client.Get("http://" + address + "/api/health")
+				if err == nil {
+					io.Copy(io.Discard, response.Body)
+					response.Body.Close()
+					if response.StatusCode == http.StatusOK {
+						break
+					}
+				}
+				select {
+				case <-done:
+					t.Fatal("candidate exited before reaching its closed commit gate", processErr, logs.String())
+				default:
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("candidate did not reach its closed commit gate")
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			response, err := client.Get("http://" + address + "/api/ready")
+			if err != nil {
+				t.Fatal(err)
+			}
+			io.Copy(io.Discard, response.Body)
+			response.Body.Close()
+			client.CloseIdleConnections()
+			if response.StatusCode != http.StatusServiceUnavailable {
+				t.Fatal("uncommitted candidate reported public readiness", response.StatusCode)
+			}
+			if scenario == "damaged state" {
+				if err := os.WriteFile(stateFile, []byte("damaged private state"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := command.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-done:
+			case <-time.After(15 * time.Second):
+				command.Process.Kill()
+				<-done
+				t.Fatal("candidate exceeded its graceful shutdown budget", logs.String())
+			}
+			if processErr != nil || strings.Contains(logs.String(), "update commit gate failed") != (scenario == "damaged state") {
+				t.Fatal("candidate failed to distinguish a gate error from ordinary shutdown", processErr, logs.String())
+			}
+			if err := os.WriteFile(stateFile, original, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := recovery.RollbackUpgrade(ctx, envFile); err != nil {
+				t.Fatal("failed candidate prevented exact source restoration", err)
+			}
+			if err := recovery.CommitUpgrade(ctx, envFile, "v1.0.0-beta7"); err != nil {
+				t.Fatal(err)
+			}
+			db, err := store.Open(ctx, fixture.database)
+			if err != nil {
+				t.Fatal("failed candidate retained database ownership", err)
+			}
+			defer db.Close()
+			originalRun, err := db.Run(ctx, fixture.actor, "unfinished")
+			if err != nil || originalRun.Status != "running" || originalRun.FinishedAt != 0 {
+				t.Fatal("rollback lost original unfinished history", originalRun.Status, err)
+			}
+		})
+	}
 }
 
 func TestServerSignalsRecoverWithoutReplayAndReleaseDatabase(t *testing.T) {

@@ -147,7 +147,7 @@ func TestFileSettingsDefaultsAndOptionalSetupKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if configuration.DatabasePath != "/var/lib/piped/piped.db" || configuration.ListenAddress != "127.0.0.1:8080" ||
-		configuration.PublicURL != "http://127.0.0.1:8080" || configuration.LogRetentionDays != 7 || configuration.Vault != nil {
+		configuration.PublicURL != "http://127.0.0.1:8080" || configuration.LogRetentionDays != 30 || configuration.Vault != nil {
 		t.Fatal("unexpected settings defaults or process-environment override")
 	}
 	if len(configuration.TrustedProxies) != 1 || configuration.TrustedProxies[0].String() != "127.0.0.0/8" {
@@ -184,7 +184,7 @@ func TestGeneratedConfigurationIncludesRuntimeDefaults(t *testing.T) {
 		"PIPED_LISTEN=" + configuration.ListenAddress,
 		"PIPED_PUBLIC_URL=" + configuration.PublicURL,
 		"PIPED_TRUSTED_PROXIES=127.0.0.0/8",
-		"PIPED_LOG_RETENTION_DAYS=7",
+		"PIPED_LOG_RETENTION_DAYS=30",
 	} {
 		if !strings.Contains(string(data), setting+"\n") {
 			t.Fatalf("generated configuration is missing %s", strings.SplitN(setting, "=", 2)[0])

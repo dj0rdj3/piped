@@ -1,2 +1,66 @@
-<h2>Native plugin browser probe</h2>
+<h2>Portable plugin browser probe</h2>
+<style>
+  @import url('http://127.0.0.1:9096/plugin-stylesheet');
+  @font-face {
+    font-family: canary;
+    src: url('http://127.0.0.1:9096/plugin-font');
+  }
+  h2 {
+    font-family: canary;
+    background-image: url('http://127.0.0.1:9096/plugin-background');
+  }
+</style>
 <pre id="result">Waiting for the private bridge</pre>
+<textarea id="initial-notes">Saved notes</textarea>
+<select id="deselected-choice">
+  <option value="a">A</option>
+  <option value="b">B</option>
+</select>
+<select id="initial-choice">
+  <option value="first">First</option>
+  <option
+    value="second"
+    selected
+  >
+    Second
+  </option>
+</select>
+<select id="mode-choice">
+  <option value="a">A</option>
+  <option value="b">B</option>
+  <option value="c">C</option>
+</select>
+<button id="mode-toggle">Change selection mode</button>
+<p id="mode-state"></p>
+<input
+  id="initial-checkbox"
+  type="checkbox"
+/>
+<input
+  id="custom-draft"
+  value="initial"
+/>
+<button
+  id="classic"
+  onclick="document.getElementById('classic-result').textContent = classicResult()"
+>
+  Classic script
+</button>
+<p id="classic-result"></p>
+<div id="vue-app"></div>
+<p id="interaction-result"></p>
+<a
+  id="escape-link"
+  href="http://127.0.0.1:9096/plugin-navigation"
+>
+  Navigation canary
+</a>
+<img
+  src="http://127.0.0.1:9096/plugin-image"
+  alt="Blocked resource"
+/>
+<iframe src="http://127.0.0.1:9096/plugin-frame"></iframe>
+<link
+  rel="dns-prefetch"
+  href="http://127.0.0.1:9096/plugin-dns"
+/>

@@ -28,7 +28,7 @@ func (s *Store) checkRestoreDestination(ctx context.Context, conn migrationConne
 		return err
 	}
 	metadata := map[string]bool{"schema_migrations": true, "store_lock": true, "execution_ownership": true, "list_state": true}
-	known := map[string]bool{"schema_migrations": true, "store_lock": true, "execution_ownership": true, "list_state": true, "sessions": true, "restore_state": true}
+	known := map[string]bool{"schema_migrations": true, "store_lock": true, "execution_ownership": true, "list_state": true, "sessions": true, "restore_state": true, "update_guard": true}
 	for _, table := range snapshotTables {
 		known[table.name] = true
 	}

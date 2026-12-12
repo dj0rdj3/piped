@@ -29,6 +29,7 @@ type PluginSecretChange struct {
 }
 
 type PluginSchedule struct {
+	Approval        string `json:"-"`
 	Action          string `json:"action"`
 	IntervalMinutes int    `json:"interval_minutes"`
 	Enabled         bool   `json:"enabled"`
@@ -37,14 +38,16 @@ type PluginSchedule struct {
 }
 
 type PluginActionReport struct {
-	Action       string `json:"action"`
-	TargetID     string `json:"target_id"`
-	Version      int64  `json:"version"`
-	State        string `json:"state"`
-	StartedAt    int64  `json:"started_at"`
-	FinishedAt   int64  `json:"finished_at"`
-	Notification string `json:"notification"`
-	RuntimeID    string `json:"-"`
+	Approval       string `json:"-"`
+	ReviewRequired bool   `json:"review_required,omitempty"`
+	Action         string `json:"action"`
+	TargetID       string `json:"target_id"`
+	Version        int64  `json:"version"`
+	State          string `json:"state"`
+	StartedAt      int64  `json:"started_at"`
+	FinishedAt     int64  `json:"finished_at"`
+	Notification   string `json:"notification"`
+	RuntimeID      string `json:"-"`
 }
 
 type PluginReportOptions struct {

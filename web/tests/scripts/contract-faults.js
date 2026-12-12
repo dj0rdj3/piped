@@ -1,6 +1,450 @@
 // Contract oracles stay independent; before/after strings only locate injected faults.
 export const faultCases = [
   {
+    name: 'runtime-retention-defaults-to-thirty-days',
+    source: 'internal/config/env.go',
+    before: 'LogRetentionDays:    30,',
+    after: 'LogRetentionDays:    7,',
+    package: './internal/config',
+    test: 'TestRetentionDefaultsToThirtyDaysAndPreservesExplicitSettings',
+    oracle:
+      'REQUIREMENTS.md: omitted or empty retention uses 30 days while explicit settings retain priority',
+  },
+  {
+    name: 'generated-retention-defaults-to-thirty-days',
+    source: 'internal/config/env.go',
+    before: '"PIPED_LOG_RETENTION_DAYS=30\\n" +',
+    after: '"PIPED_LOG_RETENTION_DAYS=7\\n" +',
+    package: './internal/config',
+    test: 'TestGeneratedConfigurationIncludesRuntimeDefaults',
+    oracle:
+      'REQUIREMENTS.md: new private configurations use the same 30-day retention default as runtime settings',
+  },
+  {
+    name: 'late-native-journal-collision-keeps-recovery',
+    source: 'internal/update/native.go',
+    before: 'if err := writeExclusive(n.pending, journal, 0600); err != nil {',
+    after: 'if err := writeExclusive(n.pending, journal, 0600); err != nil && false {',
+    package: './internal/update',
+    test: 'TestNativePreparationPreservesAJournalThatAppearsDuringPreflight',
+    oracle:
+      'REQUIREMENTS.md: late journal collisions retain the running executable and recovery intent',
+  },
+  {
+    name: 'late-official-snapshot-collision-fails-publication',
+    source: 'internal/update/plugins.go',
+    before: 'if err := os.Rename(staged, path); err != nil {',
+    after: 'if err := os.Rename(staged, path); err != nil && false {',
+    package: './internal/update',
+    test: 'TestOfficialPluginPublicationPreservesADestinationThatAppearsDuringDownload',
+    oracle:
+      'REQUIREMENTS.md: failed atomic plugin publication cannot replace unrelated installation contents',
+  },
+  {
+    name: 'late-docker-journal-collision-keeps-recovery',
+    source: 'internal/update/docker.go',
+    before: 'if err := writeExclusive(d.pending, journal, 0600); err != nil {',
+    after: 'if err := writeExclusive(d.pending, journal, 0600); err != nil && false {',
+    package: './internal/update',
+    test: 'TestDockerPreparationPreservesAJournalThatAppearsDuringInspection',
+    oracle:
+      'REQUIREMENTS.md: atomic journal creation must preserve existing recovery before deployment changes',
+  },
+  {
+    name: 'portable-option-deselection-clears-default',
+    source: 'web/src/features/plugins/remote-worker-dom.ts',
+    before: 'if (value || selectedFormOptions(select).includes(element)) {',
+    after: 'if (value) {',
+    file: 'tests/src/features/plugins/remote-view-worker.test.js',
+    test: 'individual option deselection clears a single select and preserves other choices',
+    oracle:
+      'REQUIREMENTS.md: retain custom JavaScript form values consistently with native controls',
+  },
+  {
+    name: 'startup-installation-path-isolation',
+    source: 'cmd/piped/main.go',
+    before:
+      'if err := recovery.ValidateInstallationPaths(configuration, options.envFile); err != nil {',
+    after:
+      'if err := recovery.ValidateInstallationPaths(configuration, options.envFile); err != nil && false {',
+    package: './cmd/piped',
+    test: 'TestStartupRefusesUpdaterNamespaceCollisionsBeforeOpeningTheDatabase',
+    oracle:
+      'REQUIREMENTS.md: preserve installation files before updater cleanup or plugin reconciliation',
+  },
+  {
+    name: 'checkpoint-managed-input-isolation',
+    source: 'internal/recovery/installation_paths.go',
+    before: 'if reservedEntry {',
+    after: 'if reservedEntry && false {',
+    package: './internal/recovery',
+    test: 'TestManagedInputsAndRestoreNamesCannotCollideWithUpdaterControlFiles',
+    oracle: 'REQUIREMENTS.md: updating must preserve operator-managed inputs outside private state',
+  },
+  {
+    name: 'updater-owned-target-alias-isolation',
+    source: 'internal/recovery/installation_paths.go',
+    before: 'if absolute == path || strings.HasPrefix(absolute, path+string(filepath.Separator)) {',
+    after:
+      'if (absolute == path || strings.HasPrefix(absolute, path+string(filepath.Separator))) && false {',
+    package: './internal/recovery',
+    test: 'TestCheckpointAliasCannotMoveTheReservedDataNamespace',
+    oracle: 'REQUIREMENTS.md: checkpoint aliases cannot conceal operator-managed plugin files',
+  },
+  {
+    name: 'failed-cleanup-closes-update-admission',
+    source: 'internal/update/agent.go',
+    before:
+      'slog.Error("prepared update cleanup failed", "error", err)\n\t\t\ta.mu.Lock()\n\t\t\ta.closing = true',
+    after:
+      'slog.Error("prepared update cleanup failed", "error", err)\n\t\t\ta.mu.Lock()\n\t\t\ta.closing = false',
+    package: './internal/update',
+    test: 'TestFailedRecoveryBlocksAnotherUpdateBeforeAnyDeploymentCall',
+    oracle:
+      'REQUIREMENTS.md: recovery material must remain intact and updates serialized until recovery finishes',
+  },
+  {
+    name: 'official-snapshot-preserves-unrecognized-files',
+    source: 'internal/update/plugins.go',
+    before: 'if _, err := readOfficialPlugins(directory, candidate); err != nil {',
+    after: 'if _, err := readOfficialPlugins(directory, candidate); err != nil && false {',
+    package: './internal/update',
+    test: 'TestOfficialPluginPreparationPreservesAnUnrecognizedCandidateFile',
+    oracle: 'REQUIREMENTS.md: official plugin updates must preserve unrelated installation files',
+  },
+  {
+    name: 'pending-native-recovery-preserves-backup',
+    source: 'internal/update/native.go',
+    before: 'for _, name := range []string{n.pending, n.binary + ".update-handoff"} {',
+    after: 'for _, name := range []string{} {',
+    package: './internal/update',
+    test: 'TestPendingNativeRecoveryCannotReplaceItsRetainedExecutable',
+    oracle: 'REQUIREMENTS.md: retain the previous executable until interrupted recovery finishes',
+  },
+  {
+    name: 'pending-docker-recovery-preserves-journal',
+    source: 'internal/update/docker.go',
+    before: 'if _, err := os.Lstat(d.pending); !errors.Is(err, os.ErrNotExist) {',
+    after: 'if _, err := os.Lstat(d.pending); !errors.Is(err, os.ErrNotExist) && false {',
+    package: './internal/update',
+    test: 'TestPendingDockerRecoveryCannotChangeItsInMemoryJournalOrContactTheEngine',
+    oracle:
+      'REQUIREMENTS.md: preserve the recovery journal before contacting the deployment engine',
+  },
+  {
+    name: 'docker-metadata-complete-document',
+    source: 'internal/update/docker.go',
+    before: 'if err := json.Unmarshal(data, &metadata); err != nil {',
+    after: 'if err := json.NewDecoder(bytes.NewReader(data)).Decode(&metadata); err != nil {',
+    package: './internal/update',
+    test: 'TestDockerVersionMetadataRequiresOneCompleteJSONDocument',
+    oracle:
+      'REQUIREMENTS.md: image version metadata must validate consistently with native binaries',
+  },
+  {
+    name: 'portable-select-keeps-explicit-clearing',
+    source: 'web/src/features/plugins/remote-view-renderer.ts',
+    before: "option.hasAttribute('selected'),",
+    after: 'true,',
+    file: 'tests/src/features/plugins/remote-view-renderer.test.js',
+    test: 'an explicitly cleared single select stays empty in the native control',
+    oracle:
+      'REQUIREMENTS.md: preserve form state consistently between the worker and native controls',
+  },
+  {
+    name: 'portable-select-preserves-mode-changes',
+    source: 'web/src/features/plugins/remote-view-renderer.ts',
+    before: "const selection = props['data-piped-selection-set'];",
+    after:
+      "const selection = props['data-piped-selection-set'];\n    if (node.element === 'select' && props.multiple !== '' && !props.multiple && typeof selection === 'string') props['.selectedIndex'] = Number(selection);",
+    file: 'tests/src/features/plugins/remote-view-renderer.test.js',
+    test: 'changing select modes preserves the selection without applying a stale index',
+    oracle:
+      'REQUIREMENTS.md: dynamic custom plugin controls retain their form state across stock browsers',
+  },
+  {
+    name: 'portable-select-normalizes-mode-state',
+    source: 'web/src/features/plugins/remote-worker-dom.ts',
+    before: "element.hasAttribute('multiple') !== Boolean(value)",
+    after: 'false',
+    file: 'tests/src/features/plugins/remote-view-worker.test.js',
+    test: 'selection mode changes retain choices and normalize the worker form before another toggle',
+    oracle:
+      'REQUIREMENTS.md: dynamic plugin controls preserve current form choices across repeated rendering changes',
+  },
+  {
+    name: 'portable-select-preserves-all-choices',
+    source: 'web/src/features/plugins/remote-view-worker.ts',
+    before: 'setSelectSelection(target, data.selectedIndices);',
+    after: 'setSelectSelection(target, data.selectedIndices.slice(0, 1));',
+    file: 'tests/src/features/plugins/remote-view-worker.test.js',
+    test: 'browser select events retain every selected option in the virtual form',
+    oracle: 'REQUIREMENTS.md: preserve custom plugin form behavior across stock browsers',
+  },
+  {
+    name: 'portable-renderer-element-boundary',
+    source: 'web/src/features/plugins/remote-view-renderer.ts',
+    before: 'if (node.type !== 1 || !presentationElement(node.element)) {',
+    after: 'if (node.type !== 1 || (!presentationElement(node.element) && false)) {',
+    file: 'tests/src/features/plugins/remote-view-renderer.test.js',
+    test: 'forged DOM operations cannot create executable elements',
+    oracle: 'REQUIREMENTS.md: custom views must not create executable browser markup or frames',
+  },
+  {
+    name: 'portable-renderer-packet-boundary',
+    source: 'web/src/features/plugins/remote-view-runtime.ts',
+    before: 'if (++count > 256 || !boundedViewPacket(data)) {',
+    after: 'if (++count > 256 || (!boundedViewPacket(data) && false)) {',
+    file: 'tests/src/features/plugins/remote-view-runtime.test.js',
+    test: 'malformed worker packets and rendering failures close the view',
+    oracle:
+      'REQUIREMENTS.md: the private custom-view bridge must reject unbounded or opaque packets',
+  },
+  {
+    name: 'native-checkpoint-preflight-keeps-the-app-running',
+    source: 'internal/update/native.go',
+    before: 'if _, err := n.checkpointRun(ctx, n.binary, "--action", "preflight"); err != nil {',
+    after:
+      'if _, err := n.checkpointRun(ctx, n.binary, "--action", "preflight"); err != nil && false {',
+    package: './internal/update',
+    test: 'TestNativeCheckpointPreflightFailurePreservesRunningProcessAndCannotStageOrDownload',
+    oracle:
+      'REQUIREMENTS.md: failed checkpoint storage preflight must preserve the running installation',
+  },
+  {
+    name: 'docker-checkpoint-preflight-keeps-the-app-running',
+    source: 'internal/update/docker.go',
+    before:
+      'if _, err := d.execMaintenance(ctx, old.ID, "update-checkpoint", "--action", "preflight"); err != nil {',
+    after:
+      'if _, err := d.execMaintenance(ctx, old.ID, "update-checkpoint", "--action", "preflight"); err != nil && false {',
+    package: './internal/update',
+    test: 'TestDockerCheckpointPreflightFailureCannotDownloadStopOrReplaceTheDeployment',
+    oracle: 'REQUIREMENTS.md: failed checkpoint storage preflight cannot cause container downtime',
+  },
+  {
+    name: 'updates-require-an-offline-checkpoint',
+    source: 'internal/update/agent.go',
+    before: 'err = a.deployment.Backup(ctx)',
+    after: 'err = nil',
+    package: './internal/update',
+    test: 'TestUpdateStateMachineKeepsRunningVersionUntilVerification',
+    oracle: 'REQUIREMENTS.md: stop, verified encrypted checkpoint, then replacement',
+  },
+  {
+    name: 'committed-cleanup-keeps-the-selected-version',
+    source: 'internal/update/agent.go',
+    before: 'if errors.Is(err, recovery.ErrUpgradeCommitted) {',
+    after: 'if false && errors.Is(err, recovery.ErrUpgradeCommitted) {',
+    package: './internal/update',
+    test: 'TestCommittedUpdateFailureRetainsItsVersionAndBlocksFurtherUpdates',
+    oracle:
+      'REQUIREMENTS.md: committed updates retain their version and serialize pending recovery',
+  },
+  {
+    name: 'checkpoint-gate-waits-for-sql-release',
+    source: 'internal/recovery/upgrade_gate.go',
+    before: 'if !active {',
+    after: 'if true || !active {',
+    package: './internal/recovery',
+    test: 'TestUpgradeGateRequiresDurableMarkerAndSQLReleaseBeforeClientWrites',
+    oracle: 'REQUIREMENTS.md: a published marker alone cannot authorize client writes',
+  },
+  {
+    name: 'stale-checkpoints-cannot-replace-acknowledged-writes',
+    source: 'internal/store/checkpoint_restore.go',
+    before: 'if err := storage.db.requireUpdateGuard(ctx, conn); err != nil {',
+    after: 'if err := storage.db.requireUpdateGuard(ctx, conn); false && err != nil {',
+    package: './internal/store',
+    test: 'TestUpdateCheckpointRestoresSchemaSessionsAndDeletedIdentityHighWatermark',
+    oracle: 'REQUIREMENTS.md: automatic restore requires the still-active matching SQL guard',
+  },
+  {
+    name: 'checkpoint-identities-require-the-rebuilt-catalog',
+    source: 'internal/store/checkpoint_restore.go',
+    before: 'sequences, err := s.checkpointSequences(ctx, target, tables)',
+    after:
+      'sequences, err := func() ([]checkpointSequence, error) { return header.Sequences, nil }()',
+    package: './internal/store',
+    test: 'TestUpdateCheckpointRejectsMissingIdentityInventoryAndPreservesDeletedIDs',
+    oracle: 'REQUIREMENTS.md: complete identity high watermarks survive exact schema rollback',
+  },
+  {
+    name: 'checkpoint-restore-failures-keep-the-entire-candidate-transaction',
+    source: 'internal/store/checkpoint_restore.go',
+    before: 'defer tx.Rollback()',
+    after: 'defer tx.Commit()',
+    package: './internal/store',
+    test: 'TestUpdateCheckpointRestoreFailuresRemainAtomicAndRetryable',
+    oracle:
+      'REQUIREMENTS.md: interrupted transactional restoration cannot publish partial schema or rows',
+  },
+  {
+    name: 'checkpoint-restoration-validates-sqlite-references',
+    source: 'internal/store/checkpoint_restore.go',
+    before: 'if s.db.dialect == "sqlite" {',
+    after: 'if false {',
+    package: './internal/store',
+    test: 'TestUpdateCheckpointRejectsInvalidReferencesBeforeCommittingRestoredRows',
+    oracle:
+      'REQUIREMENTS.md: schema rollback validates every restored database reference before acknowledging rows',
+  },
+  {
+    name: 'container-updates-retain-allocated-volumes',
+    source: 'internal/update/docker.go',
+    before: 'if err := preserveContainerVolumes(info, host); err != nil {',
+    after:
+      'if err := func(containerInfo, map[string]json.RawMessage) error { return nil }(info, host); err != nil {',
+    package: './internal/update',
+    test: 'TestContainerRecreationRetainsAllocatedVolumeIdentityAcrossUpdates',
+    oracle: 'REQUIREMENTS.md: repeated app and companion updates preserve existing mounted data',
+  },
+  {
+    name: 'native-interrupted-recovery-refreshes-supervisor',
+    source: 'internal/update/native.go',
+    before: 'if previous.Version != target.supervisorVersion {',
+    after: 'if false {',
+    package: './internal/update',
+    test: 'TestInterruptedNativeReplacementReloadsTheRestoredSupervisor',
+    oracle:
+      'REQUIREMENTS.md: interrupted native recovery reloads the restored supervisor before update admission',
+  },
+  {
+    name: 'migration-lock-and-ddl-share-a-session',
+    source: 'internal/store/server_migrations.go',
+    before:
+      'if err := conn.QueryRowContext(ctx, s.db.adapter().owner.acquire).Scan(&acquired); err != nil {',
+    after:
+      'separate, err := s.db.Conn(ctx); if err != nil { return err }; defer separate.Close(); if err := separate.QueryRowContext(ctx, s.db.adapter().owner.acquire).Scan(&acquired); err != nil {',
+    package: './internal/store',
+    test: 'TestMigrationExecutionLockAndDDLUseTheSamePhysicalSession',
+    oracle: 'REQUIREMENTS.md: loss of execution exclusion must also stop the DDL session',
+  },
+  {
+    name: 'companion-restart-restores-worker-cleanup-fence',
+    source: 'internal/update/companion.go',
+    before:
+      'func (d *dockerDeployment) resumeCompletedHandoff(ctx context.Context, agent *Agent) error {',
+    after:
+      'func (d *dockerDeployment) resumeCompletedHandoff(ctx context.Context, agent *Agent) error { return nil',
+    package: './internal/update',
+    test: 'TestCompanionRestartRebuildsCleanupFenceFromTheDurableReceipt',
+    oracle:
+      'REQUIREMENTS.md: companion restart cannot reopen admission while a completed worker remains',
+  },
+  {
+    name: 'native-rollback-syncs-before-retiring-intent',
+    source: 'internal/update/native.go',
+    before:
+      '// Persist restoration before retiring the intent that makes it repeatable.\n\tif err := syncDirectory(filepath.Dir(n.binary)); err != nil {\n\t\treturn err\n\t}',
+    after: '// Fault: retire rollback intent without persisting the restored rename.',
+    package: './internal/update',
+    test: 'TestNativeRollbackAndAbortRetainAuthorityAcrossDurabilityFailures',
+    oracle: 'REQUIREMENTS.md: failed restoration durability retains automatic recovery authority',
+  },
+  {
+    name: 'capacity-refusal-aborts-prepared-update',
+    source: 'internal/update/agent.go',
+    before: 'if err := a.deployment.Abort(cleanup); err != nil {',
+    after: 'if err := func(context.Context) error { return nil }(cleanup); err != nil {',
+    package: './internal/update',
+    test: 'TestCapacityAbortPermitsHealthyRetryWithoutRestartOrDowntime',
+    oracle:
+      'REQUIREMENTS.md: clearing storage pressure permits UI retry without restarting a healthy installation',
+  },
+  {
+    name: 'production-capabilities-stay-out-of-reflection',
+    source: 'internal/store/api_keys.go',
+    before:
+      'func CreateLocalAPIKey(ctx context.Context, s *Store, user Account, key APIKey, hash string) error {',
+    after:
+      'func (s *Store) CreateLocalAPIKey(ctx context.Context, user Account, key APIKey, hash string) error { return CreateLocalAPIKey(ctx,s,user,key,hash) }\nfunc CreateLocalAPIKey(ctx context.Context, s *Store, user Account, key APIKey, hash string) error {',
+    package: './internal/store',
+    test: 'TestInternalStorageCapabilitiesAreAbsentFromReflectedMethodSets',
+    oracle:
+      'REQUIREMENTS.md: production artifacts exclude internal CLI key issuance despite dependency reflection',
+  },
+  {
+    name: 'storage-pressure-rejects-fresh-admission',
+    source: 'internal/store/admissions.go',
+    before: 'if err := capacity.Check(ctx); err != nil {',
+    after: 'if err := capacity.Check(ctx); false && err != nil {',
+    package: './internal/execution',
+    test: 'TestCapacityStopsNewRunsWithoutBreakingIdempotentAdmissionOrReadiness',
+    oracle:
+      'REQUIREMENTS.md: storage pressure rejects new work while preserving existing admitted request lookup',
+  },
+  {
+    name: 'execution-output-group-commit-bound',
+    source: 'internal/store/executions.go',
+    before: 'if owned {',
+    after: 'if false && owned {',
+    package: './internal/store',
+    test: 'TestConcurrentSmallOutputUsesAtMostTenDurableCommitsForOneHundredPackets',
+    oracle:
+      'REQUIREMENTS.md: preserve durable acknowledgements while bounding synchronous small-write transactions',
+  },
+  {
+    name: 'retention-deletes-bounded-output-pages',
+    source: 'internal/store/retention.go',
+    before: 'LIMIT 128',
+    after: 'LIMIT 1024',
+    package: './internal/store',
+    test: 'TestRetentionCommitsBoundedProgressAndPreservesActiveAndRecentRuns',
+    oracle: 'REQUIREMENTS.md: retention bounds transaction sizes and preserves active runs',
+  },
+  {
+    name: 'release-provenance-binds-repository-owner',
+    source: 'internal/update/provenance.go',
+    before: 'SourceRepositoryOwnerIdentifier:     "51521841",',
+    after: 'SourceRepositoryOwnerIdentifier:     "",',
+    package: './internal/update',
+    test: 'TestProvenanceBindsEveryWorkflowAndRepositoryClaim/owner_ID',
+    oracle:
+      'REQUIREMENTS.md: release provenance binds the immutable repository owner, even if an attacker has a valid Sigstore signature',
+  },
+  {
+    name: 'historical-snapshots-do-not-infer-current-column-positions',
+    source: 'internal/store/snapshot_layout.go',
+    before: 'table, err := selectSnapshotColumns(record.Table, strings.Split(columns, ","))',
+    after:
+      'table, err := selectSnapshotColumns(record.Table, strings.Split(columns, ","))\n\tif err == nil { for _, current := range snapshotTables { if current.name == record.Table { table = current; break } } }',
+    package: './internal/store',
+    test: 'TestHistoricalPositionalAndNamedSnapshotsSurviveAdditiveSchemaEvolution',
+    oracle:
+      'REQUIREMENTS.md: published backups preserve IDs and values after additive schema changes, using the historical column layout',
+  },
+  {
+    name: 'native-update-refreshes-supervisor-before-commit',
+    source: 'internal/update/native.go',
+    before: 'if n.refresh != nil && version != n.supervisorVersion {',
+    after: 'if false && n.refresh != nil && version != n.supervisorVersion {',
+    package: './internal/update',
+    test: 'TestNativeSupervisorMustRefreshBeforeCommittingAndKeepsRecoveryRepeatable',
+    oracle:
+      'REQUIREMENTS.md: native updates refresh the supervisor and retain rollback until its own startup succeeds',
+  },
+  {
+    name: 'schema-migrations-respect-execution-ownership',
+    source: 'internal/store/store.go',
+    before: 'owner, err := s.acquireExecutionOwner(ctx, false)',
+    after:
+      'owner, err := s.acquireExecutionOwner(ctx, false); if err != nil { owner = &ExecutionOwner{release: func() error { return nil }}; err = nil }',
+    package: './internal/store',
+    test: 'TestSchemaChangesRefuseActiveExecutionOwner',
+    oracle: 'REQUIREMENTS.md: schema changes must refuse an active execution owner before DDL',
+  },
+  {
+    name: 'paused-terminal-history-has-a-memory-budget',
+    source: 'web/src/features/executions/execution-output.ts',
+    before: 'buffer.history.bytes + decoded.bytes.length > 1048576',
+    after: 'buffer.history.bytes + decoded.bytes.length > Infinity',
+    file: 'tests/src/features/executions/execution-memory.test.js',
+    test: 'paused terminal output keeps a bounded reading window and preserves its first byte',
+    oracle:
+      'REQUIREMENTS.md: paused terminal windows stay bounded without deleting persisted output',
+  },
+  {
     name: 'companion-cleanup-serializes-updates',
     source: 'internal/update/companion.go',
     before:
@@ -290,13 +734,13 @@ export const faultCases = [
   },
   {
     name: 'update-schema-rollback',
-    source: 'internal/update/native.go',
-    before: 'if metadata.Schema != current.Schema {',
-    after: 'if false && metadata.Schema != current.Schema {',
+    source: 'internal/update/checkpoint.go',
+    before: 'status.TargetSchema != target.Schema',
+    after: 'false',
     package: './internal/update',
-    test: 'TestNativePreparationRejectsUnsafeOrIncompatibleCandidates',
+    test: 'TestCheckpointMaintenanceRepliesRequireExactTransitionAndOperation',
     oracle:
-      'REQUIREMENTS.md: refuse unattended schema changes that cannot safely restore the previous executable',
+      'REQUIREMENTS.md: schema-changing updates bind the recoverable checkpoint to the verified candidate schema',
   },
   {
     name: 'plugin-tls-default-isolation',
@@ -666,6 +1110,15 @@ export const faultCases = [
     oracle: 'docs/PLUGINS.md: the WASI SDK rejects a request above 64 KiB before invoking its host',
   },
   {
+    name: 'nested-build-overlay-propagation',
+    source: 'scripts/test-go/main.go',
+    before: 'if err := mergeOverlayFile(overlay, replacements); err != nil {',
+    after: 'if err := error(nil); err != nil {',
+    package: './scripts/test-go',
+    test: 'TestExplicitOverlayReachesNativeTestsAndNestedBuilds',
+    oracle: 'AGENTS.md: controlled mutations must reach the code exercised by regression tests',
+  },
+  {
     name: 'private-error-disclosure',
     source: 'internal/httpserver/response/response.go',
     before: 'public = &Error{400, "password must contain 8-128 characters"}',
@@ -783,8 +1236,8 @@ export const faultCases = [
   {
     name: 'delete-target',
     source: 'web/src/features/hosts/HostDialog.vue',
-    before: "const path = props.mode === 'create' ? '/hosts' : `/hosts/${props.target.id}`;",
-    after: "const path = '/hosts';",
+    before: "await api(`/hosts/${props.target.id}`, {\n        method: 'DELETE',",
+    after: "await api('/hosts', {\n        method: 'DELETE',",
     file: 'tests/src/resource-pages.test.js',
     test: 'hosts/HostsPage renders data',
     oracle: 'API.md: deleting a host targets its selected resource ID',
@@ -792,8 +1245,8 @@ export const faultCases = [
   {
     name: 'optimistic-version',
     source: 'web/src/features/hosts/HostDialog.vue',
-    before: 'const body: Record<string, unknown> = { version: props.target?.version || 0 };',
-    after: 'const body: Record<string, unknown> = { version: 0 };',
+    before: 'body: { version: props.target.version },',
+    after: 'body: { version: 0 },',
     file: 'tests/src/resource-pages.test.js',
     test: 'hosts/HostsPage renders data',
     oracle: 'API.md: host mutations require the reviewed optimistic version',

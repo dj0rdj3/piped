@@ -264,6 +264,11 @@
                 Configuration
               </a>
               <a
+                href="/piped/docs/maintenance/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+                >Backups and upgrades</a
+              >
+              <a
                 href="/piped/docs/api/"
                 class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
               >
@@ -320,6 +325,11 @@
             >
               Configuration
             </a>
+            <a
+              href="/piped/docs/maintenance/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >Backups and upgrades</a
+            >
             <a
               href="/piped/docs/api/"
               class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
@@ -472,46 +482,54 @@
         >
           <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Connect to Proxmox</h2>
           <p class="my-4 text-base leading-8 text-muted">
-            On the Plugins page, choose Open for Proxmox. Existing settings appear in the Default
-            server tab. Choose New server and enter a name to add another server or cluster; up to
-            32 servers are supported. Each has its own connection, default host values, filters, and
+            Open Proxmox from the Plugins page. Your existing settings appear in the Default server
+            tab. To connect another server or cluster, choose New server and enter a name. You can
+            add up to 32 servers, each with its own connection, host defaults, filters, and
             last-sync status.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            Under Connection, enter the HTTPS origin and port in <strong>Address</strong>, for
-            example
+            In Connection, set Address to the HTTPS origin and port, for example
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >https://pve.example.com:8006</code
-            >. Set <strong>Token username</strong> to
+            >. Enter
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >USER@REALM!TOKEN_NAME</code
             >
-            and <strong>Token</strong> to
+            as Token username and
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >TOKEN_SECRET</code
-            >. Blank unchanged fields keep their saved values; pending removals are honored.
-            Connection changes are saved together with import options when you sync. Saved
-            connection values stay encrypted and write-only.
+            >
+            as Token.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            HTTPS and certificate verification are enabled by default. For a self-signed endpoint,
-            explicitly clear <strong>Verify server certificate</strong> for this connection. Local
-            DNS or a CA is optional. HTTPS remains encrypted, but the server's identity is not
-            verified and an impersonated endpoint could receive the API token. Alternatively,
-            configure
+            Leave saved fields unchanged to keep their values; pending removals are honored. Syncing
+            saves connection changes with the import options. Saved connection values are encrypted
+            and cannot be read back.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            HTTPS connections verify the server certificate by default. To trust your own CA, set
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >PIPED_PLUGIN_CA_FILE</code
             >
-            with a trusted PEM CA and keep verification enabled. Existing configured connections
-            retain their approved policy.
+            to a trusted PEM CA file and leave verification enabled.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            Sync automatically, Sync interval in minutes, and Notify on sync failure are shared
-            across all servers. Manual Sync also runs every configured server; Preview applies to
-            the selected server. Incomplete saved connections are skipped, and one server failing
-            does not stop the others. VM and container IDs may overlap between servers, but an
-            occupied name in Piped is skipped. Use distinct guest names when both should be
-            imported.
+            For a self-signed endpoint, you can explicitly clear Verify server certificate for that
+            connection. You do not need local DNS or a CA to use this option. HTTPS still encrypts
+            the connection, but it no longer verifies the server's identity: an impersonated
+            endpoint could receive your API token. Existing configured connections retain their
+            approved policy.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Sync automatically, Sync interval in minutes, and Notify on sync failure apply to all
+            servers. Manual Sync also runs all configured servers; Preview checks only the selected
+            server. Incomplete saved connections are skipped, and a failure on one server does not
+            stop the others.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Guest IDs can overlap between servers. Host names in Piped must be distinct: if a name
+            is already in use, the plugin skips it. Give guests distinct names if you want to import
+            both.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             The X beside a server tab asks for confirmation before removing it. This clears its
@@ -561,29 +579,35 @@
             Automatic sync stays off until you save the option.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            Choose <strong>Test connection and preview</strong> after changing connection values, or
-            <strong>Preview</strong> otherwise. Testing runs first, and neither step saves drafts.
-            Review the proposed hosts and addresses, adjust Domain if needed, then choose
-            <strong>Save and sync</strong>. This saves the selected server's connection, defaults
-            and filters, saves the shared sync options, and syncs all configured servers. When
-            nothing has changed, the button reads <strong>Sync</strong> and runs with saved settings
-            without saving again. Automatic sync also uses saved settings.
+            After changing connection values, choose Test connection and preview. Otherwise, choose
+            Preview. Testing runs first, and neither step saves your draft. Review the hosts and
+            addresses and adjust Domain if needed.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            The preview's Status column distinguishes <strong>Will import</strong>,
-            <strong>Already exists - skipped</strong>, and
-            <strong>Skipped - no usable address</strong>. Existing imports are recognised even after
-            local renames. Proposed values describe new imports; they do not replace existing host
-            values. Sync checks current hosts again and refreshes the preview afterward. If that
-            refresh fails, <strong>Status unavailable</strong> asks you to preview again without
-            changing the completed sync outcome.
+            Choose Save and sync to save the selected server's connection, host defaults, and
+            filters, plus the shared sync options. It then syncs every configured server. With no
+            unsaved changes, the button reads Sync and uses saved settings without saving again.
+            Automatic sync also uses saved settings.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            Piped checks each selected hostname with its own DNS resolver. Working names are kept.
-            When DNS fails, the plugin looks for a guest-agent IP, then a static LXC network or VM
-            cloud-init IP. It prefers IPv4 over IPv6 and excludes loopback, link-local, multicast,
-            and unspecified addresses. DHCP/auto values and custom cloud-init snippets do not supply
-            a static IP, and a discovered IP is not a reachability test.
+            The preview shows Will import, Already exists - skipped, or Skipped - no usable address
+            in the Status column. It recognizes existing imports even after you rename them in
+            Piped. Proposed values apply to new hosts; they do not replace existing host values.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Sync checks the current hosts again and refreshes the preview afterward. If the refresh
+            fails, Status unavailable asks you to preview again. The completed sync result is
+            unchanged.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Piped first tries to resolve each selected hostname with its own DNS resolver. If that
+            fails, the plugin looks for a guest-agent IP, then a static LXC network or VM cloud-init
+            IP. It prefers IPv4 over IPv6 and rejects loopback, link-local, multicast, and
+            unspecified addresses.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            DHCP/auto values and custom cloud-init snippets do not provide a static IP. A discovered
+            IP is a fallback address, not proof that the guest is reachable.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             A guest with no usable address remains in the preview with a prominent Address warning
@@ -601,11 +625,14 @@
             Host ownership and failures
           </h2>
           <p class="my-4 text-base leading-8 text-muted">
-            The VM/CT type and VMID identify a guest within its server, so renames and node
-            migrations preserve its Piped host ID. New hosts use the guest name, discovered address,
-            configured SSH username and credential, port 22, and guest tags. Later syncs preserve
-            every existing host field, secret and version, including manual edits. A name already in
-            use is skipped without adopting that host or blocking other new imports.
+            The plugin tracks each guest by its VM/CT type and VMID within its server, so renames
+            and node migrations keep the same Piped host ID. New hosts use the guest name,
+            discovered address, configured SSH username and credential, port 22, and guest tags.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            Later syncs keep every existing host field, secret, and version, including your manual
+            edits. A name already in use is skipped without taking ownership of that host or
+            blocking other new imports.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             Only hosts created by this plugin for the same server and connection origin can be
@@ -634,13 +661,14 @@
             Last sync and failure notifications
           </h2>
           <p class="my-4 text-base leading-8 text-muted">
-            <strong>Last sync</strong> appears above the connection fields, starting with
-            <strong>Last sync: never</strong>. After a manual or automatic attempt, it shows the
-            completion time in your local time and the outcome on one line. Successful outcomes are
-            green and failed outcomes are red; unfinished attempts show their start time instead. It
-            refreshes every ten seconds and after manual actions without resetting unsaved options.
-            Timeouts and sandbox traps count as failures, while unfinished work after restart is
-            shown as interrupted. Only the latest attempt is kept.
+            Last sync appears above the connection fields. It starts at Last sync: never, then shows
+            the latest attempt's completion time in your local timezone and its outcome. Successful
+            outcomes are green; failures are red. Unfinished attempts show their start time.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            The status refreshes every ten seconds and after manual actions without resetting your
+            unsaved options. Timeouts and sandbox traps count as failures; work left unfinished by a
+            restart is shown as interrupted. Only the latest attempt is kept.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             To notify on failure, create or enable a target on Piped's Notifications page, select it
@@ -650,33 +678,35 @@
             notifications.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            Failure notifications identify the job as <strong>Proxmox sync</strong> through
+            Failure notifications set
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >$job</code
             >
-            and the affected server by its saved Proxmox HTTPS endpoint, including its port, through
+            to Proxmox sync and
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >$host</code
-            >. In templates,
+            >
+            to the affected server's saved HTTPS endpoint, including its port.
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >$status</code
             >
-            becomes
-            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
-              >failed</code
-            >, while
+            becomes failed, and
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >$output:1</code
             >
-            contains a fixed safe message. Proxmox responses, guest inventory and credentials are
-            never included. A missing or invalid address appears as Unconfigured endpoint. Delivery
-            failures do not change the sync outcome, and there are no retries or restart replay.
+            contains a fixed safe message.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            Schedule and notification permissions are tied to the approved archive. After an update,
-            change an import option and choose <strong>Save and sync</strong> to renew them. Restore
-            the original value and save again if needed; an unchanged form only offers Sync, which
-            does not save configuration.
+            Notifications never include Proxmox responses, guest inventory, or credentials. Missing
+            or invalid addresses appear as Unconfigured endpoint. Delivery failures do not change
+            the sync outcome. Notifications are not retried or replayed after restart.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            After manually replacing and approving an archive, choose
+            <strong>Review and sync</strong>. The confirmation shows its version, fingerprint, and
+            capabilities before renewing the saved schedule and notifications. Your settings can
+            stay unchanged. Verified official replacements installed through Piped's updater
+            preserve their existing approval and do not need this step.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             Before removing the plugin, set <strong>Notify on sync failure</strong> to Disabled and

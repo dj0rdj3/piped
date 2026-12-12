@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -8,6 +9,107 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestExplicitOverlayReachesNativeTestsAndNestedBuilds(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	writeFixture(t, root, "go.mod", "module overlayfixture\n\ngo 1.27.5\n")
+	source := writeFixture(t, root, "internal/example/source.go", "package example\nconst Value = \"original\"\n")
+	writeFixture(t, root, "internal/example/nested/main.go", `package main
+
+import (
+	"fmt"
+	"overlayfixture/internal/example"
+)
+
+func main() {
+	fmt.Print(example.Value)
+}
+`)
+	unit := writeFixture(t, root, "tests/_go/internal/example/source_test.go", `package example
+
+import (
+	"os"
+	"os/exec"
+	"testing"
+)
+
+func TestOverlay(t *testing.T) {
+	want := os.Getenv("PIPED_EXPECTED_OVERLAY_VALUE")
+	if Value != want {
+		t.Fatalf("native source: %q, want %q", Value, want)
+	}
+	output, err := exec.Command("go", "run", "./nested").CombinedOutput()
+	if err != nil || string(output) != want {
+		t.Fatalf("nested source: %q %v, want %q", output, err, want)
+	}
+	if err := os.WriteFile(os.Getenv("PIPED_OVERLAY_RECEIPT"), []byte(want), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+`)
+	receipt := filepath.Join(root, "scenario-receipt")
+	t.Setenv("PIPED_OVERLAY_RECEIPT", receipt)
+	checkReceipt := func(want string) {
+		t.Helper()
+		data, err := os.ReadFile(receipt)
+		if err != nil || string(data) != want {
+			t.Fatalf("native/nested scenario was not completed: %q %v", data, err)
+		}
+		if err := os.Remove(receipt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PIPED_EXPECTED_OVERLAY_VALUE", "original")
+	if err := run([]string{"test", "-count=1", "./internal/example"}); err != nil {
+		t.Fatal("unmodified native/nested control failed", err)
+	}
+	checkReceipt("original")
+	changed := writeFixture(t, root, "mutations/source.go", "package example\nconst Value = \"changed by overlay\"\n")
+	data, err := json.Marshal(map[string]any{"Replace": map[string]string{source: changed, filepath.Join(root, "internal/example/source_test.go"): unit}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	overlay := writeFixture(t, root, "mutation overlay.json", string(data))
+	t.Setenv("PIPED_EXPECTED_OVERLAY_VALUE", "changed by overlay")
+	if err := run([]string{"--overlay=" + overlay, "test", "-count=1", "./internal/example"}); err != nil {
+		t.Fatal("explicit overlay did not reach both test processes", err)
+	}
+	checkReceipt("changed by overlay")
+}
+
+func TestOverlayFilePreservesPrivateTestsAndExplicitOverrides(t *testing.T) {
+	root := t.TempDir()
+	overlay := writeFixture(t, root, "overlay.json", `{"Replace":{"source":"mutated","private-test":"explicit-test"}}`)
+	replacements := map[string]string{"private-test": "default-test", "other-test": "retained"}
+	if err := mergeOverlayFile(overlay, replacements); err != nil || !reflect.DeepEqual(replacements, map[string]string{"source": "mutated", "private-test": "explicit-test", "other-test": "retained"}) {
+		t.Fatal("overlay lost private tests or explicit replacements", replacements, err)
+	}
+}
+
+func TestOverlayFileRejectsUnreadableMalformedOrAmbiguousOptions(t *testing.T) {
+	root := t.TempDir()
+	malformed := writeFixture(t, root, "invalid.json", "not JSON")
+	for _, path := range []string{filepath.Join(root, "missing.json"), malformed} {
+		replacements := map[string]string{"private-test": "preserved"}
+		if err := mergeOverlayFile(path, replacements); err == nil || !reflect.DeepEqual(replacements, map[string]string{"private-test": "preserved"}) {
+			t.Fatal("invalid overlay proceeded or altered private test mappings", replacements, err)
+		}
+	}
+	t.Chdir(root)
+	writeFixture(t, root, "internal/example/source.go", "package example\n")
+	writeFixture(t, root, "tests/_go/internal/example/source_test.go", "package example\n")
+	for _, arguments := range [][]string{
+		{"--overlay=" + malformed, "test"},
+		{"--overlay=", "test"},
+		{"--overlay=" + malformed},
+		{"--source-tree", "--overlay=" + malformed, "test"},
+	} {
+		if err := run(arguments); err == nil {
+			t.Fatal("invalid wrapper overlay executed Go", arguments)
+		}
+	}
+}
 
 func TestRepositoryKeepsTestsOutOfImplementation(t *testing.T) {
 	root, err := filepath.Abs("../..")
@@ -110,7 +212,7 @@ exit "$PIPED_WRAPPER_STATUS"
 				t.Fatal(err)
 			}
 			t.Setenv("TMPDIR", temporary)
-			err := run([]string{"test", "-run", "Test With Spaces", "./internal/example"})
+			err := run([]string{"test", "-run", "-overlay=Test With Spaces", "./internal/example"})
 			if (err != nil) != (status != "0") {
 				t.Fatalf("exit status %s: %v", status, err)
 			}
@@ -120,7 +222,7 @@ exit "$PIPED_WRAPPER_STATUS"
 			}
 			lines := strings.Split(strings.TrimSpace(string(data)), "\n")
 			if len(lines) != 5 || !strings.HasPrefix(lines[0], `-mod=readonly "-overlay=`) ||
-				lines[1] != "test" || lines[2] != "-run" || lines[3] != "Test With Spaces" || lines[4] != "./internal/example" {
+				lines[1] != "test" || lines[2] != "-run" || lines[3] != "-overlay=Test With Spaces" || lines[4] != "./internal/example" {
 				t.Fatalf("arguments or inherited flags changed: %q", data)
 			}
 			entries, err := os.ReadDir(temporary)

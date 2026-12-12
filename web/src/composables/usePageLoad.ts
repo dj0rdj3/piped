@@ -1,9 +1,9 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 
 // Only the latest request may update a page, including its error/loading state.
-// Unmounting invalidates pending requests so they cannot affect another page.
+// Superseding or unmounting also cancels the underlying read.
 export function usePageLoad<T>(
-  request: () => Promise<T>,
+  request: (signal: AbortSignal) => Promise<T>,
   applyResult: (result: T) => void,
   signedOut: () => void,
   { loadOnMount = true } = {},
@@ -11,13 +11,16 @@ export function usePageLoad<T>(
   const loading = ref(false);
   const error = ref('');
   let requestID = 0;
+  let controller: AbortController | undefined;
 
   async function load() {
     const currentRequest = ++requestID;
+    controller?.abort();
+    controller = new AbortController();
     loading.value = true;
     error.value = '';
     try {
-      const result = await request();
+      const result = await request(controller.signal);
       if (currentRequest === requestID) {
         applyResult(result);
       }
@@ -43,6 +46,7 @@ export function usePageLoad<T>(
   }
   onUnmounted(() => {
     requestID++;
+    controller?.abort();
   });
 
   return { load, loading, error };

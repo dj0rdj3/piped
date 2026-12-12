@@ -89,7 +89,8 @@ func TestExecutionRetentionConfiguration(t *testing.T) {
 		days    int
 		valid   bool
 	}{
-		{"", 7, true}, {"PIPED_LOG_RETENTION_DAYS=\n", 7, true}, {"PIPED_LOG_RETENTION_DAYS=30\n", 30, true},
+		{"", 30, true}, {"PIPED_LOG_RETENTION_DAYS=\n", 30, true}, {"PIPED_LOG_RETENTION_DAYS=30\n", 30, true},
+		{"PIPED_LOG_RETENTION_DAYS=7\n", 7, true},
 		{"PIPED_LOG_RETENTION_DAYS=1\n", 1, true}, {"PIPED_LOG_RETENTION_DAYS=36500\n", 36500, true},
 		{"PIPED_LOG_RETENTION_DAYS=0", 0, false}, {"PIPED_LOG_RETENTION_DAYS=-1", 0, false},
 		{"PIPED_LOG_RETENTION_DAYS=secret-value", 0, false}, {"PIPED_LOG_RETENTION_DAYS=36501", 0, false},

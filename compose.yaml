@@ -1,9 +1,16 @@
 services:
   piped:
-    image: ${PIPED_IMAGE:-ghcr.io/dj0rdj3/piped:beta}
+    image: ${PIPED_IMAGE:-ghcr.io/dj0rdj3/piped:latest}
     container_name: piped
     user: '${PIPED_UID:?Set PIPED_UID}:${PIPED_GID:?Set PIPED_GID}'
     restart: unless-stopped
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2
+    pids_limit: 256
+    environment:
+      GOMEMLIMIT: 768MiB
+    stop_grace_period: 1m
     healthcheck:
       test: ['CMD', '/usr/local/bin/piped', 'healthcheck']
       interval: 10s
@@ -28,9 +35,15 @@ services:
         max-file: '3'
   piped-updater:
     container_name: piped-updater
-    image: ${PIPED_IMAGE:-ghcr.io/dj0rdj3/piped:beta}
+    image: ${PIPED_IMAGE:-ghcr.io/dj0rdj3/piped:latest}
     user: '${PIPED_UID:?Set PIPED_UID}:${PIPED_GID:?Set PIPED_GID}'
     restart: unless-stopped
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1
+    pids_limit: 128
+    environment:
+      GOMEMLIMIT: 768MiB
     stop_grace_period: 2m
     depends_on:
       - piped

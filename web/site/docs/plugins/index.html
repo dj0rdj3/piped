@@ -264,6 +264,11 @@
                 Configuration
               </a>
               <a
+                href="/piped/docs/maintenance/"
+                class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+                >Backups and upgrades</a
+              >
+              <a
                 href="/piped/docs/api/"
                 class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
               >
@@ -321,6 +326,11 @@
               Configuration
             </a>
             <a
+              href="/piped/docs/maintenance/"
+              class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
+              >Backups and upgrades</a
+            >
+            <a
               href="/piped/docs/api/"
               class="block rounded-lg px-4 py-2.5 text-sm hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-accent text-muted"
             >
@@ -347,8 +357,8 @@
       <article class="min-w-0 pb-12">
         <h1 class="text-4xl font-medium tracking-tight text-white sm:text-5xl">Plugins</h1>
         <p class="mt-6 text-lg leading-8 text-muted">
-          Add features with local WASI plugins and custom views. Plugins must be approved before
-          they can run. Bundled source examples require the same separate installation and approval.
+          Extend Piped with local WASI plugins and custom views. You choose which packages to
+          install and approve. Source examples follow the same installation and approval process.
         </p>
         <section
           id="packages"
@@ -398,17 +408,18 @@
             </p>
           </aside>
           <p class="my-4 text-base leading-8 text-muted">
-            New HTTPS connections verify server certificates by default. For Proxmox with a
-            self-signed certificate, you may explicitly clear
-            <strong>Verify server certificate</strong>
-            in that connection's settings. HTTPS remains encrypted, but the server's identity is not
-            verified. The exception applies only to that connection. Local DNS is optional.
-            Alternatively, set
+            New HTTPS connections verify certificates by default. To trust your own CA, set
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >PIPED_PLUGIN_CA_FILE</code
             >
-            to an operator-owned PEM CA file and retain verification. Existing approved connections
-            inherit their previous policy once.
+            to an operator-owned PEM CA file and leave verification enabled.
+          </p>
+          <p class="my-4 text-base leading-8 text-muted">
+            For Proxmox with a self-signed certificate, you can explicitly clear Verify server
+            certificate in that connection's settings. Local DNS is optional. HTTPS still encrypts
+            traffic, but the server's identity is no longer checked and an impersonated endpoint
+            could receive your token. The exception applies only to that connection. Existing
+            approved connections inherit their previous policy once.
           </p>
         </section>
         <section
@@ -417,14 +428,17 @@
         >
           <h2 class="mb-5 text-2xl font-medium tracking-tight text-white">Sandboxing</h2>
           <p class="my-4 text-base leading-8 text-muted">
-            WASI backends have no direct access to files, the network, SQL, environment variables,
-            credentials, or subprocesses. Supported host operations go through the SDK and require
-            both a declared capability and the caller's permission.
+            Plugin backends run in a WASI sandbox. They cannot directly access files, the network,
+            SQL, environment variables, credentials, or subprocesses. Every supported host operation
+            goes through the SDK and needs both the package's declared capability and the caller's
+            permission.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            Custom HTML and JavaScript run in isolated iframes. Piped only serves those views when
-            the browser supports native network isolation. Other browsers can still use predefined
-            controls and WASI actions.
+            Custom views work in stock Chrome and Firefox without browser flags. Plugin JavaScript
+            runs in a network-restricted worker, and a trusted renderer displays its UI in an
+            isolated iframe. Plugin code cannot access the application, browser storage, or real
+            document. Every rendered update is validated; actions still need the package's declared
+            capability and your permission.
           </p>
         </section>
         <section

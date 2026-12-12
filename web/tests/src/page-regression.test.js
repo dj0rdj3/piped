@@ -240,7 +240,7 @@ test('host edits preserve omitted secrets and explicitly clear the sudo password
       },
     },
     request(path, options) {
-      if (!options) {
+      if (!options?.method) {
         return Promise.resolve({ credentials: [] });
       }
       writes.push({ path, ...options });

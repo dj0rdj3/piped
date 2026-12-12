@@ -109,7 +109,7 @@ func TestJobDevelopmentAPIAndMCP(t *testing.T) {
 	expect(t, h.bearerRequest("DELETE", "/api/development/v1/hosts/"+host.ID, token, map[string]any{"version": 1}, nil), 204)
 	expect(t, h.bearerRequest("DELETE", "/api/development/v1/hosts/"+excluded.ID, token, map[string]any{"version": 1}, nil), 204)
 	key, revokedToken := h.issueKey(t, store.ScopeJobsWrite)
-	if err := h.store.RevokeLocalAPIKey(context.Background(), key.ID); err != nil {
+	if err := store.RevokeLocalAPIKey(context.Background(), h.store, key.ID); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, h.bearerRequest("POST", "/api/development/v1/jobs", revokedToken, input, nil), 401)

@@ -15,21 +15,29 @@ type outputBuffer struct {
 	data   []byte
 	err    error
 	closed bool
+	wake   chan struct{}
 	stop   chan struct{}
 	done   chan struct{}
 }
 
 func newOutputBuffer(target io.Writer) *outputBuffer {
-	writer := &outputBuffer{data: make([]byte, 0, 64*1024), target: target, stop: make(chan struct{}), done: make(chan struct{})}
+	writer := &outputBuffer{data: make([]byte, 0, 64*1024), target: target, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
 	go func() {
 		defer close(writer.done)
-		ticker := time.NewTicker(10 * time.Millisecond)
-		defer ticker.Stop()
+		timer := time.NewTimer(time.Hour)
+		timer.Stop()
+		defer timer.Stop()
 		for {
 			select {
 			case <-writer.stop:
 				return
-			case <-ticker.C:
+			case <-writer.wake:
+			}
+			timer.Reset(10 * time.Millisecond)
+			select {
+			case <-writer.stop:
+				return
+			case <-timer.C:
 				writer.mu.Lock()
 				writer.flush()
 				writer.mu.Unlock()
@@ -48,6 +56,12 @@ func (w *outputBuffer) Write(data []byte) (int, error) {
 	written := 0
 	for len(data) > 0 && w.err == nil {
 		size := min(len(data), 64*1024-len(w.data))
+		if len(w.data) == 0 {
+			select {
+			case w.wake <- struct{}{}:
+			default:
+			}
+		}
 		w.data = append(w.data, data[:size]...)
 		data = data[size:]
 		written += size

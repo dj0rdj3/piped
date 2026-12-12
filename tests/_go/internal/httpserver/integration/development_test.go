@@ -26,7 +26,7 @@ func (h *harness) issueKey(t *testing.T, scopes ...string) (store.APIKey, string
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.store.CreateLocalAPIKey(context.Background(), user, key, auth.TokenHash(token)); err != nil {
+	if err := store.CreateLocalAPIKey(context.Background(), h.store, user, key, auth.TokenHash(token)); err != nil {
 		t.Fatal(err)
 	}
 	return key, token
@@ -135,7 +135,7 @@ func TestDevelopmentCredentialWritesAndLocalRevocation(t *testing.T) {
 	expect(t, h.bearerRequest("PATCH", path, token, map[string]string{"name": "Renamed"}, nil), 204)
 	expect(t, h.bearerRequest("DELETE", path, token, map[string]string{}, nil), 204)
 	expect(t, h.bearerRequest("POST", "/api/development/v1/users", token, map[string]string{"username": "denied", "password": "long-password"}, nil), 403)
-	if err := h.store.RevokeLocalAPIKey(context.Background(), key.ID); err != nil {
+	if err := store.RevokeLocalAPIKey(context.Background(), h.store, key.ID); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, h.bearerRequest("GET", "/api/development/v1/me", token, nil, nil), 401)

@@ -119,7 +119,7 @@ func composeDeploymentFixture(t *testing.T) (*dockerDeployment, *composeEngineFi
 			return 200, encodeFixture(t, map[string]any{"Id": composeOldImage, "RepoDigests": []string{composeOldDigest}})
 		case "POST /images/create":
 			return 200, `{"status":"downloaded"}`
-		case "GET /images/ghcr.io/dj0rdj3/piped:v1.0.1/json", "GET /images/" + imageID + "/json":
+		case "GET /images/" + composeNewDigest + "/json", "GET /images/" + imageID + "/json":
 			return 200, encodeFixture(t, map[string]any{"Id": imageID, "RepoDigests": []string{composeNewDigest}})
 		case "POST /containers/" + oldContainerID + "/stop":
 			engine.old.State.Running = false
@@ -152,7 +152,7 @@ func composeDeploymentFixture(t *testing.T) (*dockerDeployment, *composeEngineFi
 
 func prepareComposeFixture(t *testing.T, deployment *dockerDeployment) {
 	t.Helper()
-	if err := deployment.Prepare(context.Background(), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err != nil {
+	if err := deployment.Prepare(preparedFixtureContext(t, context.Background(), deployment, "v1.0.1"), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -366,7 +366,7 @@ func TestComposePreparationRejectsUnmanagedProjectsAndUnsafeOverridesBeforeStopp
 					t.Fatal(err)
 				}
 			case "new digest unavailable":
-				engine.failure = "/images/" + imageID + "/json"
+				engine.failure = "/images/" + composeNewDigest + "/json"
 			}
 			encoded, err := json.Marshal(labels)
 			if err != nil {
@@ -377,7 +377,7 @@ func TestComposePreparationRejectsUnmanagedProjectsAndUnsafeOverridesBeforeStopp
 				engine.old.Config["Labels"] = json.RawMessage(`[]`)
 			}
 			before, _ := os.ReadFile(pin)
-			err = d.Prepare(context.Background(), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)})
+			err = d.Prepare(preparedFixtureContext(t, context.Background(), d, "v1.0.1"), Release{Version: "v1.0.1"}, Metadata{Version: "v1.0.0", Schema: strings.Repeat("a", 64)})
 			if err == nil || !engine.old.State.Running || engine.renamed || engine.created || engine.deleted {
 				t.Fatal("unsafe Compose preparation affected the running service", err)
 			}
@@ -436,7 +436,8 @@ func TestComposeRepeatedUpdatesAndStateErrorsKeepRecoveryIntent(t *testing.T) {
 	}
 	labels["com.docker.compose.project.config_files"] += "," + path
 	engine.old.Config["Labels"] = json.RawMessage(encodeFixture(t, labels))
-	engine.old.Mounts = []containerMount{{Type: "volume", Source: "private-data", Destination: "/var/lib/piped"}, {Type: "bind", Source: "/var/lib/piped", Destination: "/var/lib/piped"}}
+	engine.old.Mounts = []containerMount{{Type: "volume", Name: "private-data", Source: "/var/lib/docker/volumes/private-data/_data", Destination: "/var/lib/piped", RW: true}}
+	engine.old.HostConfig["Binds"] = json.RawMessage(`["private-data:/var/lib/piped"]`)
 	prepareComposeFixture(t, d)
 	if err := os.Chmod(path, 0644); err != nil {
 		t.Fatal(err)

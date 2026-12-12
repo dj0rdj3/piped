@@ -67,7 +67,7 @@ func TestHostTransactionsRecheckAPIKeyScopesAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := APIKey{ID: "key", UserID: user.ID, Name: "test", Scopes: []string{ScopeHostsWrite}, CreatedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := db.CreateLocalAPIKey(ctx, user, key, "keyhash"); err != nil {
+	if err := CreateLocalAPIKey(ctx, db, user, key, "keyhash"); err != nil {
 		t.Fatal(err)
 	}
 	actor, err := db.ResolveAPIKey(ctx, "keyhash", time.Now().Unix())
@@ -91,7 +91,7 @@ func TestHostTransactionsRecheckAPIKeyScopesAndRevocation(t *testing.T) {
 	if err := db.DeleteHost(ctx, actor, host.ID, host.Version); !errors.Is(err, ErrForbidden) {
 		t.Fatal("stale scopes accepted by delete")
 	}
-	if err := db.RevokeLocalAPIKey(ctx, key.ID); err != nil {
+	if err := RevokeLocalAPIKey(ctx, db, key.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.SaveHost(ctx, actor, host, nil, nil, false); !errors.Is(err, ErrUnauthorized) {

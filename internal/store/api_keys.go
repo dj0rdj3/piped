@@ -56,7 +56,9 @@ func (s *Store) ResolveAPIKey(ctx context.Context, hash string, now int64) (Acto
 
 // CreateLocalAPIKey is exclusively for the CLI, whose authority is access to the
 // configured database credentials or private SQLite file. It still checks the owner.
-func (s *Store) CreateLocalAPIKey(ctx context.Context, user Account, key APIKey, hash string) error {
+// Keep internal capabilities off reflected method sets so production linking can
+// omit them even when a dependency uses dynamic method lookup.
+func CreateLocalAPIKey(ctx context.Context, s *Store, user Account, key APIKey, hash string) error {
 	if key.UserID != user.ID {
 		return ErrUnauthorized
 	}
@@ -84,7 +86,7 @@ func (s *Store) CreateLocalAPIKey(ctx context.Context, user Account, key APIKey,
 
 // RevokeLocalAPIKey is CLI-only; authority comes from access to the private
 // database configuration or SQLite file. Browser management excludes these keys.
-func (s *Store) RevokeLocalAPIKey(ctx context.Context, id string) error {
+func RevokeLocalAPIKey(ctx context.Context, s *Store, id string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

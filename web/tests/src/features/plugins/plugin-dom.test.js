@@ -304,8 +304,13 @@ test('plugin controls convert field types and render escaped scalar and tabular 
     request,
   });
   assert.match(view.element.textContent, /No results/);
-  assert.match(view.element.textContent, /cannot enforce plugin network isolation/);
-  assert.equal(view.element.querySelector('iframe'), null);
+  const frame = view.element.querySelector('iframe');
+  assert.equal(frame.getAttribute('sandbox'), 'allow-scripts');
+  assert.equal(frame.getAttribute('referrerpolicy'), 'no-referrer');
+  assert.match(
+    frame.getAttribute('src'),
+    /^\/api\/plugins\/fixture\/views\/main\/custom#[0-9a-f-]{36}$/,
+  );
   await enter(view.element.querySelector('#main-form-name'), '<script>fixture</script>');
   await enter(view.element.querySelector('#main-form-count'), '42');
   await click(view.element.querySelector('#main-form-enabled'));

@@ -26,7 +26,11 @@ func Run(t *testing.T, helper, scenario string) {
 	if testing.CoverMode() != "" && os.Getenv("GOCOVERDIR") != "" {
 		command.Args = append(command.Args, "-test.gocoverdir="+os.Getenv("GOCOVERDIR"))
 	}
-	command.Env = append(os.Environ(), "PIPED_TEST_SYSCALL_FAULT="+scenario, "PIPED_TEST_SYSCALL_DIRECTORY="+t.TempDir())
+	// Each helper finishes its assertions and stops injection before exiting.
+	// Keep race detection and caller options, without its default one-second
+	// main-goroutine exit sleep for every disposable fault process.
+	// https://go.dev/doc/articles/race_detector#Options
+	command.Env = append(os.Environ(), "PIPED_TEST_SYSCALL_FAULT="+scenario, "PIPED_TEST_SYSCALL_DIRECTORY="+t.TempDir(), "GORACE="+os.Getenv("GORACE")+" atexit_sleep_ms=0")
 	output, err := command.CombinedOutput()
 	if err != nil {
 		t.Fatalf("kernel fault contract %s failed: %v: %s", scenario, err, output)
@@ -120,6 +124,16 @@ func (m *Monitor) Stop() { m.stopped.Store(true) }
 // calls to execute normally. A separate unfiltered thread answers notifications.
 // before runs at the selected boundary, allowing a controlled fixture rename.
 func Notify(t *testing.T, number uintptr, at int, errno unix.Errno, before func() error) *Monitor {
+	return notify(t, number, at, errno, before, nil)
+}
+
+// NotifyWhen fails the first syscall selected by an observable fixture state or
+// descriptor. It avoids depending on unrelated setup syscall counts.
+func NotifyWhen(t *testing.T, number uintptr, when func([6]uint64) bool, errno unix.Errno) *Monitor {
+	return notify(t, number, 0, errno, nil, when)
+}
+
+func notify(t *testing.T, number uintptr, at int, errno unix.Errno, before func() error, when func([6]uint64) bool) *Monitor {
 	t.Helper()
 	var sizes notificationSizes
 	_, _, sizeError := unix.Syscall(unix.SYS_SECCOMP, unix.SECCOMP_GET_NOTIF_SIZES, 0, uintptr(unsafe.Pointer(&sizes)))
@@ -185,7 +199,7 @@ func Notify(t *testing.T, number uintptr, at int, errno unix.Errno, before func(
 			}
 			response := notificationResponse{ID: request.ID, Flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE}
 			call := monitor.calls.Add(1)
-			if int(call) == at && !monitor.stopped.Load() {
+			if !monitor.stopped.Load() && !monitor.hit.Load() && (int(call) == at || when != nil && when(request.Data.Arguments)) {
 				monitor.hit.Store(true)
 				if before != nil {
 					if err := before(); err != nil {

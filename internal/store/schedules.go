@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"piped/internal/capacity"
 	"piped/internal/cron"
 )
 
@@ -76,6 +77,9 @@ func (s *Store) CreateScheduledRun(ctx context.Context, id, jobID string, versio
 			return CreatedRun{}, err
 		}
 		return CreatedRun{}, ErrScheduleSkipped
+	}
+	if err := capacity.Check(ctx); err != nil {
+		return CreatedRun{}, err
 	}
 	run, connections, err := snapshotRun(ctx, tx, id, job, "schedule", minute)
 	if err != nil {

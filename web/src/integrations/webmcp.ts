@@ -1,3 +1,4 @@
+import type { APIPath } from '../lib/api-contracts.d.ts';
 import type { APIClient, RequestedAction } from '../lib/contracts.d.ts';
 export interface ToolOptions {
   signal?: AbortSignal;
@@ -58,7 +59,7 @@ export async function registerWebMCP(
     options?.signal?.throwIfAborted();
   }
 
-  async function read(path: string, options?: ToolOptions) {
+  async function read(path: APIPath<'GET'>, options?: ToolOptions) {
     ensureActive(options);
     try {
       const result = await request(path, { signal: controller.signal });

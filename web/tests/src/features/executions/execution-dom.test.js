@@ -4,6 +4,80 @@ import { deferred, mountView, settle } from '../../../support/component.js';
 import { click, enter, installTerminalLayout, submit } from '../../../support/dom.js';
 import { job } from '../../../support/resources.js';
 
+test('a bounded reading window offers newer output without losing terminal controls', async () => {
+  installTerminalLayout();
+  const sockets = [];
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      static OPEN = 1;
+      readyState = 0;
+      constructor() {
+        sockets.push(this);
+      }
+      send() {}
+      close() {
+        this.readyState = 3;
+      }
+    },
+  );
+  const later = deferred();
+  const run = {
+    id: 'window-run',
+    finished_at: 0,
+    hosts: [{ host_id: 'host', name: 'Host', status: 'running' }],
+  };
+  const view = await mountView('features/executions/ExecutionDialog.vue', {
+    props: { job, initialRun: run },
+    request: async (path) => {
+      if (path.includes('after=265')) {
+        return later.promise;
+      }
+      if (path.endsWith('/runs')) {
+        return { runs: [run] };
+      }
+      if (path.includes('/output')) {
+        return { chunks: [{ id: 10, data: btoa('tail\n') }], truncated: true };
+      }
+      return { run, host_keys: [] };
+    },
+  });
+  for (const socket of sockets) {
+    socket.readyState = 1;
+    socket.onopen();
+  }
+  const terminal = view.element.querySelector('[aria-label="Host terminal output"]');
+  terminal.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  let id = 10;
+  for (let page = 0; page < 17; page++) {
+    await sockets[1].onmessage({
+      data: JSON.stringify({
+        type: 'output',
+        chunks: Array.from({ length: 16 }, () => ({ id: ++id, data: btoa('x'.repeat(4096)) })),
+      }),
+    });
+  }
+  await new Promise((resolve) => window.requestAnimationFrame(resolve));
+  await settle();
+  const newer = [...view.element.querySelectorAll('button')].find(
+    (button) => button.textContent.trim() === 'Load newer output',
+  );
+  assert.ok(newer);
+  await click(newer);
+  assert.equal(newer.disabled, true);
+  assert.equal(newer.textContent.trim(), 'Loading...');
+  assert.ok(view.element.querySelector('#terminal-input'));
+  later.resolve({
+    chunks: Array.from({ length: 16 }, (_, index) => ({
+      id: 266 + index,
+      data: btoa('x'.repeat(4096)),
+    })),
+  });
+  await settle();
+  assert.equal(newer.disabled, false);
+  assert.ok(view.element.querySelector('[aria-label="Jump to latest"]'));
+});
+
 test('execution dialog renders live controls, verified host-key decisions and selectable history', async () => {
   installTerminalLayout();
   const sockets = [];

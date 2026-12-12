@@ -127,7 +127,7 @@ func (m *maintenanceWorker) start(ctx context.Context, logger *slog.Logger, recl
 	}()
 	go func() {
 		defer workers.Done()
-		ticker := time.NewTicker(time.Hour)
+		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
 		for {
 			retention, cancel := context.WithTimeout(ctx, persistenceTimeout)

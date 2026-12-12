@@ -23,6 +23,8 @@ type executionOwnerContextKey struct{}
 // and ordinary transactions do not take this lock. A pinned server connection
 // must never return to the pool while it might still hold a session lock.
 type ExecutionOwner struct {
+	outputMu   sync.Mutex
+	output     *outputBatcher
 	database   *database
 	token      string
 	sessionID  int64
@@ -37,6 +39,10 @@ type ExecutionOwner struct {
 }
 
 func (s *Store) AcquireExecutionOwner(ctx context.Context) (*ExecutionOwner, error) {
+	return s.acquireExecutionOwner(ctx, true)
+}
+
+func (s *Store) acquireExecutionOwner(ctx context.Context, checkUpdate bool) (*ExecutionOwner, error) {
 	ctx, cancel := context.WithTimeout(ctx, lifecycle.StorageTimeout)
 	defer cancel()
 	if err := ctx.Err(); err != nil {
@@ -51,7 +57,14 @@ func (s *Store) AcquireExecutionOwner(ctx context.Context) (*ExecutionOwner, err
 		if err != nil {
 			return nil, err
 		}
-		return &ExecutionOwner{database: s.db, release: release, lost: make(chan struct{})}, nil
+		owner := &ExecutionOwner{database: s.db, release: release, lost: make(chan struct{})}
+		if checkUpdate {
+			if err := s.db.checkUpdateGuard(ctx, s.db.DB); err != nil {
+				_ = owner.Close()
+				return nil, err
+			}
+		}
+		return owner, nil
 	}
 	conn, err := s.db.DB.Conn(ctx)
 	if err != nil {
@@ -80,6 +93,10 @@ func (s *Store) AcquireExecutionOwner(ctx context.Context) (*ExecutionOwner, err
 	if err := conn.QueryRowContext(ctx, protocol.identity).Scan(&owner.sessionID); err != nil {
 		_ = owner.Close()
 		return nil, errors.New("read execution ownership session failed")
+	}
+	if err := s.db.checkUpdateGuard(ctx, conn); err != nil {
+		_ = owner.Close()
+		return nil, err
 	}
 	return owner, nil
 }
@@ -216,6 +233,12 @@ func discardOwnershipConnection(connection *sql.Conn) error {
 func (o *ExecutionOwner) close(discard bool) error {
 	o.once.Do(func() {
 		o.closed.Store(true)
+		o.outputMu.Lock()
+		batcher := o.output
+		o.outputMu.Unlock()
+		if batcher != nil {
+			batcher.close()
+		}
 		if discard && o.connection != nil {
 			o.err = discardOwnershipConnection(o.connection)
 		} else {

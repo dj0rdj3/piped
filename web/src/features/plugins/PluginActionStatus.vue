@@ -11,7 +11,7 @@ const props = defineProps({
   refresh: { type: Number, required: true },
   label: { type: String, default: 'Last sync' },
 });
-const emit = defineEmits(['signed-out']);
+const emit = defineEmits(['signed-out', 'review-required']);
 const report = ref<PluginReport | null>(null);
 const timestamp = computed(() => {
   const value = report.value?.finished_at || report.value?.started_at;
@@ -39,6 +39,7 @@ async function load() {
     });
     if (!controller.signal.aborted) {
       report.value = value;
+      emit('review-required', value.review_required === true);
       error.value = '';
     }
   } catch (caught) {

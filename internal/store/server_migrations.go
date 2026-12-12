@@ -39,7 +39,14 @@ func (s *Store) migrateServer(ctx context.Context) error {
 		_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 		return errors.New("acquire database migration lock failed")
 	}
+	executionLocked := false
 	defer func() {
+		if executionLocked {
+			// Closing this physical session releases both locks. DDL and its
+			// execution exclusion must never have independent lifetimes.
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			return
+		}
 		cleanup, cancel := context.WithTimeout(context.Background(), lifecycle.StorageTimeout)
 		defer cancel()
 		query := "SELECT pg_advisory_unlock(7069706564)"
@@ -51,6 +58,24 @@ func (s *Store) migrateServer(ctx context.Context) error {
 			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 		}
 	}()
+	if err := s.db.checkMigrationGuard(ctx, conn); err != nil {
+		return err
+	}
+	pending, err := s.migrationRequired(ctx, conn, migrations)
+	if err != nil {
+		return err
+	}
+	if pending {
+		var acquired bool
+		if err := conn.QueryRowContext(ctx, s.db.adapter().owner.acquire).Scan(&acquired); err != nil {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			return errors.New("acquire migration execution ownership failed")
+		}
+		if !acquired {
+			return ErrExecutionOwned
+		}
+		executionLocked = true
+	}
 	if s.db.dialect == "postgres" {
 		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
@@ -97,8 +122,14 @@ func (s *Store) applyMigrationFiles(ctx context.Context, conn migrationConnectio
 		_, err := conn.ExecContext(ctx, s.db.query(query), args...)
 		return err
 	}
-	if err := exec(history); err != nil {
-		return errors.New("create database migration history failed")
+	exists, err := s.hasMigrationHistory(ctx, conn)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		if err := exec(history); err != nil {
+			return errors.New("create database migration history failed")
+		}
 	}
 	entries, err := fs.ReadDir(files, directory)
 	if err != nil {

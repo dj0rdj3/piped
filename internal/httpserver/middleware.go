@@ -53,6 +53,11 @@ func (s *Server) protect(next http.Handler) http.Handler {
 				return
 			}
 		}
+		if s.config.UpgradeGate != nil && !s.config.UpgradeGate.AllowRequest(r.Method, r.URL.Path, r.Header.Get("X-Piped-Upgrade-Probe")) {
+			w.Header().Set("Retry-After", "1")
+			response.JSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Piped is finishing an update. Try again shortly."})
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
