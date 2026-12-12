@@ -2931,3 +2931,15 @@ Update current binary downloads and installer defaults to v1.0.0 and use the sta
 fixtures and explicit historical installer-container pins unchanged. Publication
 retains the complete exact-commit verification gate, signed release provenance,
 checksums, CGO-free artifacts and matching Pages deployment.
+
+## 2026-12-12 - Full-quota storage verification
+
+Hosted verification exposed a disk-throughput assumption in the 1 GiB plugin SDK
+fixture: its write could exceed the existing five-second action deadline. That
+deadline intentionally also applies on slow storage; the public SDK documentation
+already distinguishes quotas from throughput guarantees. Keep production limits,
+all transferred bytes, atomic replacement, readback and overflow assertions intact.
+Run this fixture on real memory-backed storage in CI through the test-only
+`PIPED_TEST_FILE_STREAM_DIRECTORY` override. Other storage tests continue to use
+their ordinary filesystems and syscall fault fixtures. This also avoids repeatedly
+writing gigabytes to SSDs during correctness verification.

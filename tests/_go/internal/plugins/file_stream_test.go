@@ -85,6 +85,18 @@ func TestPreviewStreamingAllowsReadsAndDeniesWrites(t *testing.T) {
 
 func TestOneGiBFileStreamsThroughSDK(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "data")
+	if parent := os.Getenv("PIPED_TEST_FILE_STREAM_DIRECTORY"); parent != "" {
+		root, err := os.MkdirTemp(parent, "piped-file-stream-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.RemoveAll(root); err != nil {
+				t.Error(err)
+			}
+		})
+		directory = filepath.Join(root, "data")
+	}
 	m := fixtureManager(t, storageManifest(), guest(t), Config{DataDirectory: directory})
 	input, _ := json.Marshal(map[string]any{"operation": "stream-write", "name": "whole-quota.bin", "size": int64((1024 * 1024 * 1024))})
 	result, err := m.Invoke(context.Background(), store.Actor{}, "fixture", "files", input)

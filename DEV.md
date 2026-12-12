@@ -210,6 +210,13 @@ The Makefile supplies these defaults; override `GOFLAGS`, `GOMAXPROCS`, `GOMEMLI
 `NODE_OPTIONS` when needed. Race tests have a thirty-minute budget per package for the
 process-isolated kernel fault cases.
 
+The full-quota plugin storage test transfers real 1 GiB files through the SDK, including
+replacement and overflow checks. Set `PIPED_TEST_FILE_STREAM_DIRECTORY` to a fast scratch directory
+when the default temporary filesystem cannot sustain that transfer within the unchanged five-second
+action deadline. CI uses `/dev/shm` so this correctness test does not depend on hosted disk
+throughput or repeatedly write gigabytes to SSDs. Allow at least 2 GiB of space for atomic replacement.
+Keep the ordinary `TMPDIR` executable for Go tooling; this override affects only the file fixture.
+
 Docker commands require Docker Engine with Buildx/BuildKit. Container checks clean up their
 disposable resources. Setup reports go to `test-results/setup-containers.json`; the database matrix
 writes `.cache/database-checks.json`. Use

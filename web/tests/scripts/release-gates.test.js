@@ -122,6 +122,10 @@ function assertReleaseGate(release, verification) {
   assert.match(suites, /max-parallel: 3/);
   assert.match(suites, /timeout-minutes: 120/);
   assert.match(suites, /run: \$\{\{ matrix\.command \}\}/);
+  assert.match(
+    suites,
+    /name: Run the required suite\n {8}env:\n {10}PIPED_TEST_FILE_STREAM_DIRECTORY: \/dev\/shm\n {8}run: \$\{\{ matrix\.command \}\}/,
+  );
   assert.match(suites, /run: make frontend\n/);
   assert.match(checks, /^ {4}needs: suites$/m);
   assert.match(checks, /^ {4}if: \$\{\{ always\(\) \}\}$/m);

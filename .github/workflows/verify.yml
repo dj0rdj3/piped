@@ -66,6 +66,8 @@ jobs:
         run: make frontend
 
       - name: Run the required suite
+        env:
+          PIPED_TEST_FILE_STREAM_DIRECTORY: /dev/shm
         run: ${{ matrix.command }}
 
       - name: Record the checked input
