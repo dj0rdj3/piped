@@ -151,7 +151,9 @@ main() (
     [ ! -L "$directory" ] || fail 'Installation directories cannot be symlinks.'
   done
   target=$bin_directory/piped
-  [ ! -e "$target" ] && [ ! -L "$target" ] || fail 'Executable already exists; use the update guide.'
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    fail 'Executable already exists; use the update guide.'
+  fi
   owner=$(id -u):$(id -g)
   umask 077
   temporary=$(mktemp -d "${TMPDIR:-/tmp}/piped-install.XXXXXXXX")

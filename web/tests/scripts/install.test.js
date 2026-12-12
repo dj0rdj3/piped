@@ -6,6 +6,7 @@ import {
   mkdtemp,
   open,
   readFile,
+  readlink,
   readdir,
   rm,
   stat,
@@ -210,6 +211,16 @@ test.each(['file', 'symlink'])('does not replace an existing executable %s', asy
   expect(await readFile(destination, 'utf8')).toBe(
     kind === 'file' ? 'keep existing executable' : payload,
   );
+  await expect(readFile(f.env.PIPED_INSTALL_TEST_CALLS, 'utf8')).resolves.not.toContain('curl ');
+});
+
+test('refuses a dangling executable symlink before downloading', async () => {
+  const f = await fixture();
+  const destination = path.join(f.bin, 'piped');
+  const missing = path.join(f.directory, 'missing-binary');
+  await symlink(missing, destination);
+  await expect(f.invoke()).rejects.toThrow(/Executable already exists/);
+  expect(await readlink(destination)).toBe(missing);
   await expect(readFile(f.env.PIPED_INSTALL_TEST_CALLS, 'utf8')).resolves.not.toContain('curl ');
 });
 
