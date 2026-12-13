@@ -3013,3 +3013,23 @@ changing metadata fails closed. Image tag promotion runs after asset publication
 in its own job, so a registry failure can be retried without recreating the release.
 Keep artifacts for 14 days and require a new build when they expire. No runtime
 application feature or security policy changes, and no new release is authorized.
+
+## 2026-12-13 - Split coverage collection, keep one strict result
+
+The measured coverage pass spent about 21 minutes on native production, 17 on
+development, two on frontend coverage, and 55 on three serial database families.
+The delay comes mainly from serial execution, so keep the test commands and
+resource limits and move independent producers onto separate runners.
+
+Use six parts under the existing three-suite concurrency cap. Both native parts
+retain their SDK and dependency-fixture profiles; each database part runs both
+profiles. A separate collector requires the exact six artifacts, all 14 backend
+profiles, the checked commit and successful unfiltered database results. It keeps
+the existing Go instrumentation/100% gate and frontend source-inventory check.
+
+Transport checks fail on a digest mismatch. Keep artifact directories separate to
+prevent profile overwrites between producers. Same-run retries replace the failed
+part's artifact only after its checks pass; no old-run or foreign-source fallback
+is allowed. This reduces the critical path at the cost of extra runner setup and
+transfers, with no increase in per-runner memory or test parallelism. Publication
+still requires the complete selected verification, and no release is authorized.

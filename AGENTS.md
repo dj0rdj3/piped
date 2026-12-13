@@ -5,6 +5,7 @@ Every push to `main` must deploy the matching website through the Pages workflow
 When publishing a new release, update current installation links to that release.
 The release and website may deploy in parallel. This is standing approval
 for Pages deployments accompanying published project updates.
+Use simple, lowercase commit messages.
 
 Read `REQUIREMENTS.md` before making changes. It records the effective scope,
 security requirements and dependency approvals. Historical rationale is in

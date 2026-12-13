@@ -183,6 +183,20 @@ profiles with SQLite coverage in `go-all.out` and `go-all.txt`. Uncovered blocks
 merged denominator. CLI subprocesses share Go's coverage directory so startup, shutdown and real
 process exits count.
 
+CI collects coverage in six independent parts: the full production and development suites,
+PostgreSQL, MariaDB, MySQL, and frontend coverage. Each database part still runs both build
+profiles. At most three suite jobs run at once, on separate runners with the existing memory
+and test-parallelism limits. The final job requires all six parts and all 14 backend profiles,
+checks their source commit and database results, and runs the same strict merge and frontend
+inventory checks. Missing or failed parts cannot satisfy the verification or release gate.
+
+This replaces a serial coverage pass that took about 95 minutes in the last measured run.
+It adds runner setup and artifact transfers; queueing and cold compiler caches affect the
+actual saving. Successful parts remain available for 14 days when retrying a failed job in the
+same run. After they expire, rerun all jobs.
+`make coverage-all` still runs the complete check locally. Individual `coverage-production`,
+`coverage-development`, `coverage-frontend` and `coverage-databases` targets use the same tests.
+
 The database pass uses `--database-packages`: every database-dependent package and all HTTP
 integrations run on each family. Pure runtime, SDK, crypto and parser unit tests run in the full
 native suite, avoiding redundant heavy guest transfers. Database checks default to one package at a

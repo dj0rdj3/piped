@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.scope.outputs.matrix }}
+      coverage: ${{ steps.scope.outputs.coverage }}
     steps:
       - name: Check out verification inputs and their parent
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,6 +91,16 @@ jobs:
           mkdir -p test-results
           git rev-parse HEAD > "test-results/checked-$SUITE.txt"
 
+      - name: Save a complete coverage shard
+        if: ${{ success() && startsWith(matrix.suite, 'coverage-') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ github.sha }}-${{ matrix.suite }}
+          path: ${{ matrix.coverage_paths }}
+          retention-days: 14
+          if-no-files-found: error
+          overwrite: true
+
       - name: Retain bounded verification reports
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -109,10 +120,58 @@ jobs:
             test-results/install-containers.json
             test-results/test-contracts.json
 
+  coverage:
+    name: Require complete combined coverage
+    needs: [prepare, suites]
+    if: ${{ always() && needs.prepare.result == 'success' && needs.suites.result == 'success' && needs.prepare.outputs.coverage == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the exact coverage source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install the pinned development toolchain
+        run: sh scripts/setup.sh
+
+      - name: Build embedded production assets before Go tooling
+        run: make frontend
+
+      - name: Download only this run's coverage shards
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: coverage-${{ github.sha }}-coverage-*
+          path: test-results/coverage-shards
+          merge-multiple: false
+          digest-mismatch: error
+
+      - name: Require every shard and its exact checked commit
+        run: node web/scripts/coverage-shards-cli.mjs test-results/coverage-shards
+
+      - name: Require all executable source and 100 percent coverage
+        run: |
+          make coverage-merge
+          node web/scripts/check-coverage.mjs
+
+      - name: Retain combined coverage reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-coverage-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: ignore
+          path: |
+            test-results/coverage/go-all.out
+            test-results/coverage/go-all.txt
+            test-results/coverage/databases.json
+            test-results/coverage/web/coverage-summary.json
+
   checks:
     name: Require every verification suite
     if: ${{ always() }}
-    needs: [prepare, suites]
+    needs: [prepare, suites, coverage]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -126,6 +185,16 @@ jobs:
           SUITES_RESULT: ${{ needs.suites.result }}
           PREPARE_RESULT: ${{ needs.prepare.result }}
         run: test "$SUITES_RESULT" = success && test "$PREPARE_RESULT" = success
+
+      - name: Require the selected coverage gate
+        env:
+          COVERAGE_REQUIRED: ${{ needs.prepare.outputs.coverage }}
+          COVERAGE_RESULT: ${{ needs.coverage.result }}
+        run: |
+          case "$COVERAGE_REQUIRED:$COVERAGE_RESULT" in
+            true:success|false:skipped) ;;
+            *) exit 1 ;;
+          esac
 
       - name: Check out the exact verified commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

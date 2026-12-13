@@ -956,3 +956,24 @@ rerunning the build; do not substitute an unsigned or differently versioned buil
 
 Add regression tests and scope checks to this release-tooling change. Do not publish
 another release during this work.
+
+## 2026-12-13 - Parallel coverage collection
+
+Speed up coverage orchestration without reducing coverage, excluding source or
+weakening tests, assertions, deadlines or security checks. Keep both complete
+native build profiles, native/WASI SDK and dependency-fixture measurements,
+frontend line coverage, and both database profiles for PostgreSQL 18, MariaDB 11.8
+and MySQL 8.4. Keep 100% combined backend statements and 100% frontend executable
+lines, including the existing complete source inventory and instrumentation checks.
+
+Split independent coverage producers across separate CI runners, keeping the
+three-suite concurrency cap and existing per-runner resource limits. Require all
+six producers and all 14 backend profiles from the current workflow run and exact
+source commit. Reject missing, extra, mismatched, symlinked, filtered or failed
+inputs before merging. Validate artifact transport digests and keep the final
+combined gate mandatory whenever complete coverage is selected. Failed-job retries
+may replace only the same run's corresponding shard; successful parts remain
+reusable. Preserve read-only verification permissions and tag/source release gates.
+
+Keep the complete local `make coverage-all` entry point. Add meaningful regression
+tests and retain caches. No new dependencies or release publication are authorized.

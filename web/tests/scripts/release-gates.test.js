@@ -207,7 +207,7 @@ function assertReleaseGate(release, verification, matrix = fullVerificationMatri
     /name: Run the required suite\n {8}env:\n {10}PIPED_TEST_FILE_STREAM_DIRECTORY: \/dev\/shm\n {8}run: \$\{\{ matrix\.command \}\}/,
   );
   assert.match(suites, /run: make frontend\n/);
-  assert.match(checks, /^ {4}needs: \[prepare, suites\]$/m);
+  assert.match(checks, /^ {4}needs: \[prepare, suites, coverage\]$/m);
   assert.match(checks, /^ {4}if: \$\{\{ always\(\) \}\}$/m);
   assert.match(checks, /SUITES_RESULT: \$\{\{ needs\.suites\.result \}\}/);
   assert.match(checks, /PREPARE_RESULT: \$\{\{ needs\.prepare\.result \}\}/);
@@ -235,6 +235,28 @@ function assertReleaseGate(release, verification, matrix = fullVerificationMatri
       `required check missing: ${command}`,
     );
   }
+  const coverage = job(verification, 'coverage');
+  assert.match(coverage, /^ {4}needs: \[prepare, suites\]$/m);
+  assert.ok(
+    coverage.includes(
+      "needs.suites.result == 'success' && needs.prepare.outputs.coverage == 'true'",
+    ),
+  );
+  assert.match(coverage, /pattern: coverage-\$\{\{ github\.sha \}\}-coverage-\*/);
+  assert.match(coverage, /merge-multiple: false/);
+  assert.match(coverage, /digest-mismatch: error/);
+  assert.doesNotMatch(coverage, /run-id:|repository:|github-token:/);
+  assert.match(
+    coverage,
+    /node web\/scripts\/coverage-shards-cli\.mjs test-results\/coverage-shards/,
+  );
+  assert.match(coverage, /make coverage-merge\n {10}node web\/scripts\/check-coverage\.mjs/);
+  assert.match(suites, /name: coverage-\$\{\{ github\.sha \}\}-\$\{\{ matrix\.suite \}\}/);
+  assert.match(suites, /path: \$\{\{ matrix\.coverage_paths \}\}/);
+  assert.match(suites, /overwrite: true/);
+  assert.match(checks, /COVERAGE_REQUIRED: \$\{\{ needs\.prepare\.outputs\.coverage \}\}/);
+  assert.match(checks, /COVERAGE_RESULT: \$\{\{ needs\.coverage\.result \}\}/);
+  assert.match(checks, /true:success\|false:skipped\) ;;/);
   assert.match(checks, /commit: \$\{\{ steps\.verified\.outputs\.commit \}\}/);
   assert.match(verification, /value: \$\{\{ jobs\.checks\.outputs\.commit \}\}/);
   assert.match(suites, /retention-days: 14/);
@@ -249,7 +271,7 @@ function assertReleaseGate(release, verification, matrix = fullVerificationMatri
   );
   assert.deepEqual(
     [...suites.matchAll(/^ {8}if: (.+)$/gm)].map((entry) => entry[1]),
-    ['${{ always() }}'],
+    ["${{ success() && startsWith(matrix.suite, 'coverage-') }}", '${{ always() }}'],
   );
   assert.doesNotMatch(suites, /^ {4}if:/m);
   assert.doesNotMatch(checks, /^ {8}if:/m);
@@ -274,7 +296,7 @@ test('release publication requires scoped verification of the same commit and re
   await format(verification, { parser: 'yaml' });
   assertReleaseGate(release, verification);
   for (const replacement of [
-    ['needs: [prepare, suites]', 'needs: []'],
+    ['needs: [prepare, suites, coverage]', 'needs: []'],
     ['test "$SUITES_RESULT" = success', 'true'],
     ['test "$PREPARE_RESULT" = success', 'true'],
     ['fail-fast: false', 'fail-fast: true'],
@@ -578,5 +600,25 @@ test('image tags publish only after signed release assets and preserve stable an
     );
     assert.notEqual(result.status, 0);
     assert.equal(result.stdout, '', 'invalid image input must not reach Docker');
+  }
+});
+
+test('the final coverage gate rejects missing, failed or unexpected collection results', async () => {
+  const source = job(await workflow('verify.yml'), 'checks');
+  const body = source
+    .match(/case "\$COVERAGE_REQUIRED:\$COVERAGE_RESULT" in[\s\S]*?esac/)[0]
+    .replace(/^ {10}/gm, '');
+  for (const required of ['true', 'false', '', 'true\nfalse']) {
+    for (const result of ['success', 'failure', 'cancelled', 'skipped', '']) {
+      const checked = spawnSync('sh', ['-c', body], {
+        encoding: 'utf8',
+        env: { ...process.env, COVERAGE_REQUIRED: required, COVERAGE_RESULT: result },
+      });
+      assert.equal(
+        checked.status === 0,
+        (required === 'true' && result === 'success') ||
+          (required === 'false' && result === 'skipped'),
+      );
+    }
   }
 });
