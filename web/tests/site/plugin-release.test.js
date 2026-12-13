@@ -108,34 +108,60 @@ test('the release builds all portable plugin packages into one checked bundle an
 
 test('GitHub releases publish one official-plugin bundle with outer checksums', async () => {
   const workflow = await readFile(path.join(root, '../.github/workflows/release.yml'), 'utf8');
-  assert.match(workflow, /--target plugins\s+\\\n\s+--output type=local,dest=dist/);
+  const bake = await readFile(path.join(root, '../release.bake.hcl'), 'utf8');
+  assert.match(workflow, /docker buildx bake --file release\.bake\.hcl[^\n]+ release/);
+  const group = bake.match(/group "release"\s*\{\s*targets\s*=\s*(\[[^\]]+\])/)[1];
+  assert.ok(JSON.parse(group).includes('plugins'), 'the shared build must export plugins');
+  const plugins = bake.match(/target "plugins"\s*\{([\s\S]*?)\n\}/)[1];
+  assert.match(plugins, /target\s*=\s*"plugins"/);
+  assert.match(plugins, /output\s*=\s*\["type=local,dest=dist"\]/);
   assert.match(
     workflow,
-    /dist\/piped-amd64 dist\/piped-arm64 dist\/piped-plugins.tar.gz dist\/SHA256SUMS/,
+    /dist\/prepared\/piped-amd64 dist\/prepared\/piped-arm64 dist\/prepared\/piped-plugins.tar.gz dist\/prepared\/SHA256SUMS/,
   );
   assert.doesNotMatch(workflow, /\.piped-plugin/);
   const fixture = await mkdtemp(path.join(root, '.tooling-check-release-'));
   onTestFinished(() => rm(fixture, { recursive: true, force: true }));
-  for (const name of ['amd64', 'arm64']) {
-    await mkdir(path.join(fixture, 'dist/binaries/linux_' + name), { recursive: true });
-    await writeFile(path.join(fixture, 'dist/binaries/linux_' + name + '/piped'), name);
+  const prepared = path.join(fixture, 'dist/prepared');
+  await mkdir(prepared, { recursive: true });
+  const expected = {
+    'piped-amd64': 'amd64',
+    'piped-arm64': 'arm64',
+    'piped-plugins.tar.gz': 'one plugin bundle',
+    'dependency-inventory.spdx.json': 'dependency inventory',
+    'release-manifest.json': 'canonical manifest',
+    'release-manifest.sigstore.json': 'signed provenance',
+  };
+  for (const [name, value] of Object.entries(expected)) {
+    if (name !== 'release-manifest.sigstore.json') {
+      await writeFile(path.join(prepared, name), value);
+    }
   }
-  await writeFile(path.join(fixture, 'dist/piped-plugins.tar.gz'), 'one plugin bundle');
-  const step = workflow.split('- name: Package release assets\n')[1].split('\n      - name:')[0];
-  const script = step
-    .split('run: |\n')[1]
-    .split('\n')
-    .map((line) => line.slice(10))
-    .join('\n');
-  await run('/bin/sh', ['-ec', script], { cwd: fixture });
-  const checksums = await readFile(path.join(fixture, 'dist/SHA256SUMS'), 'utf8');
-  assert.equal(checksums.trim().split('\n').length, 3);
-  for (const [name, value] of [
-    ['piped-amd64', 'amd64'],
-    ['piped-arm64', 'arm64'],
-    ['piped-plugins.tar.gz', 'one plugin bundle'],
-  ]) {
-    assert.ok(checksums.includes(createHash('sha256').update(value).digest('hex') + '  ' + name));
-  }
-  await run('sha256sum', ['-c', 'SHA256SUMS'], { cwd: path.join(fixture, 'dist') });
+  const bundle = path.join(fixture, 'signed-bundle.json');
+  await writeFile(bundle, expected['release-manifest.sigstore.json']);
+  const scripts = [...workflow.matchAll(/^ {8}run: \|\n((?: {10}[^\n]*\n)+)/gm)].map((match) =>
+    match[1].replace(/^ {10}/gm, ''),
+  );
+  const script = scripts.find((value) => value.includes('> SHA256SUMS'));
+  assert.ok(script, 'publication must generate outer release checksums');
+  await run('/bin/sh', ['-ec', script], {
+    cwd: fixture,
+    env: { ...process.env, BUNDLE_PATH: bundle },
+  });
+  const checksums = await readFile(path.join(prepared, 'SHA256SUMS'), 'utf8');
+  const actual = checksums.trim().split('\n');
+  assert.equal(actual.length, 6);
+  assert.deepEqual(
+    actual.sort(),
+    Object.entries(expected)
+      .map(([name, value]) => createHash('sha256').update(value).digest('hex') + '  ' + name)
+      .sort(),
+  );
+  await run('sha256sum', ['-c', 'SHA256SUMS'], { cwd: prepared });
+  assert.equal(
+    await readFile(path.join(prepared, 'release-manifest.sigstore.json'), 'utf8'),
+    'signed provenance',
+  );
+  await writeFile(path.join(prepared, 'piped-plugins.tar.gz'), 'changed bundle');
+  await assert.rejects(run('sha256sum', ['-c', 'SHA256SUMS'], { cwd: prepared }));
 });
