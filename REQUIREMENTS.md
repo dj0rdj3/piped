@@ -1,6 +1,6 @@
 # Piped - current requirements
 
-Updated: 2026-12-12 (Europe/Belgrade). This is the effective contract. Historical
+Updated: 2026-12-13 (Europe/Belgrade). This is the effective contract. Historical
 requests and architectural decisions are in [docs/DECISIONS.md](docs/DECISIONS.md);
 procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md). [API.md](API.md) specifies
 transport payloads and [AGENTS.md](AGENTS.md) specifies working rules. Update this
@@ -762,7 +762,21 @@ Refresh native supervisor code during successful updates, with durable handoff,
 repeatable interruption recovery and consecutive-update coverage. Align Compose
 application shutdown grace with the complete bounded shutdown path.
 
-Gate releases on complete successful verification for the exact tagged commit.
+Gate releases on successful verification of the exact tagged commit. Reuse an
+existing successful official main Verification for that SHA, waiting when it is
+still running, instead of repeating its checks inside Release. Tags without a
+matching main run retain their own read-only verification fallback. A failed,
+cancelled or skipped matching run blocks publication.
+
+Select required checks against a successful verified first parent, recording the
+parent run, exact candidate commit and complete changed-path list. Backend,
+database, dependencies, deployment/build inputs and unknown changes require the
+full suite. Frontend, release-tooling and documentation-only changes use their
+affected checks without repeating unchanged backend/database tests. Without a
+trusted baseline, require full verification. Reuse only official push-to-main
+results bound to the exact SHA, workflow path and immutable repository/owner IDs;
+never accept fork or PR results. Retain strict coverage thresholds, failed-check
+handling, fresh CGO-free release builds, binary scans and signed provenance.
 Preserve real beta7 artifacts and recovery fixtures; exercise historical upgrades,
 restore and additive schema evolution across all database families. Document the
 stable API, plugin, database and recovery compatibility promises.
@@ -904,3 +918,13 @@ its meaning and security guarantees. Keep internal development rules and histori
 decisions separate. Do not publish. After implementation and required checks, review
 and simplify the change without weakening its guarantees, then review the entire
 project again for production readiness. Report each review and its evidence.
+
+## 2026-12-13 - Avoid duplicate and unrelated verification
+
+The user explicitly requested releasing and debugging v1 without redundant checks.
+Use one successful exact-commit main verification for a normal main-and-tag push.
+Keep a safe standalone-tag fallback and conservative full verification for unknown
+or backend inputs. Record scoped reuse against a verified parent; do not label
+unchanged backend results as freshly executed. Metadata and CI-only fixes must
+receive fresh tooling, lint, formatting, type and coverage checks. Keep all current
+features, security guarantees and artifact verification before publication.

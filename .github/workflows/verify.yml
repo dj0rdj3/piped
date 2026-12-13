@@ -12,43 +12,55 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: verify-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.scope.outputs.matrix }}
+    steps:
+      - name: Check out verification inputs and their parent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up the pinned scope toolchain
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.2'
+
+      - name: Select checks against a verified parent
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node web/scripts/verification-scope-cli.mjs scope
+
+      - name: Retain the verification scope proof
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-scope-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: ignore
+          path: test-results/verification-scope.json
+
   suites:
+    needs: prepare
     name: Verify ${{ matrix.suite }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       max-parallel: 3
-      matrix:
-        include:
-          - suite: quality
-            command: make check-static test-frontend
-          - suite: production
-            command: make test-production
-          - suite: development
-            command: make test-development
-          - suite: race-production
-            command: make test-race-production
-          - suite: race-development
-            command: make test-race-development
-          - suite: coverage
-            command: make coverage-all
-          - suite: browsers
-            command: make check-plugin-browser
-          - suite: updates
-            command: make check-update-integration
-          - suite: capacity
-            command: make check-capacity
-          - suite: artifacts
-            command: make build build-dev lint-docker && npm --prefix web run site:build
-          - suite: install
-            command: make check-install
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     defaults:
       run:
         shell: bash
@@ -100,7 +112,7 @@ jobs:
   checks:
     name: Require every verification suite
     if: ${{ always() }}
-    needs: suites
+    needs: [prepare, suites]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -112,7 +124,8 @@ jobs:
       - name: Require all matrix jobs to succeed
         env:
           SUITES_RESULT: ${{ needs.suites.result }}
-        run: test "$SUITES_RESULT" = success
+          PREPARE_RESULT: ${{ needs.prepare.result }}
+        run: test "$SUITES_RESULT" = success && test "$PREPARE_RESULT" = success
 
       - name: Check out the exact verified commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

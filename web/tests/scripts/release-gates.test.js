@@ -5,6 +5,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { format } from 'prettier';
 import { test } from 'vitest';
+import { fullVerificationMatrix } from '../../scripts/verification-scope.js';
 
 const root = path.resolve('..');
 const workflow = (name) => readFile(path.join(root, '.github/workflows', name), 'utf8');
@@ -103,12 +104,29 @@ function job(source, name) {
   return match[1];
 }
 
-function assertReleaseGate(release, verification) {
+function assertReleaseGate(release, verification, matrix = fullVerificationMatrix()) {
   const publishing = job(release, 'release');
-  assert.match(job(release, 'verify'), /^ {4}uses: \.\/\.github\/workflows\/verify\.yml$/m);
-  assert.match(publishing, /^ {4}needs: verify$/m);
-  assert.doesNotMatch(publishing, /^ {4}if:/m);
-  assert.match(publishing, /VERIFIED_SHA: \$\{\{ needs\.verify\.outputs\.commit \}\}/);
+  const lookup = job(release, 'verification');
+  const fallback = job(release, 'verify');
+  assert.match(lookup, /actions: read/);
+  assert.doesNotMatch(lookup, /(?:contents|actions|packages): write/);
+  assert.match(lookup, /run: node web\/scripts\/verification-scope-cli\.mjs release/);
+  assert.match(lookup, /ref: \$\{\{ github\.sha \}\}/);
+  assert.match(lookup, /reuse: \$\{\{ steps\.lookup\.outputs\.reuse \}\}/);
+  assert.match(lookup, /commit: \$\{\{ steps\.lookup\.outputs\.commit \}\}/);
+  assert.match(fallback, /^ {4}needs: verification$/m);
+  assert.match(fallback, /if: \$\{\{ needs\.verification\.outputs\.reuse != 'true' \}\}/);
+  assert.match(fallback, /^ {4}uses: \.\/\.github\/workflows\/verify\.yml$/m);
+  assert.match(publishing, /^ {4}needs: \[verification, verify\]$/m);
+  assert.ok(
+    publishing.includes(
+      "if: ${{ always() && needs.verification.result == 'success' && (needs.verification.outputs.reuse == 'true' || needs.verify.result == 'success') }}",
+    ),
+  );
+  assert.match(
+    publishing,
+    /VERIFIED_SHA: \$\{\{ needs\.verification\.outputs\.commit \|\| needs\.verify\.outputs\.commit \}\}/,
+  );
   assert.ok(
     publishing.indexOf('Require successful verification of this exact commit') <
       publishing.indexOf('Sign in to GHCR'),
@@ -116,8 +134,16 @@ function assertReleaseGate(release, verification) {
   assert.match(verification, /^ {2}pull_request:$/m);
   assert.match(verification, /^ {2}workflow_call:$/m);
   assert.match(verification, /^ {4}branches: \[main\]$/m);
+  const prepare = job(verification, 'prepare');
   const checks = job(verification, 'checks');
   const suites = job(verification, 'suites');
+  assert.match(prepare, /fetch-depth: 2/);
+  assert.match(prepare, /run: node web\/scripts\/verification-scope-cli\.mjs scope/);
+  assert.match(prepare, /path: test-results\/verification-scope\.json/);
+  assert.match(prepare, /if-no-files-found: ignore/);
+  assert.match(prepare, /matrix: \$\{\{ steps\.scope\.outputs\.matrix \}\}/);
+  assert.match(suites, /^ {4}needs: prepare$/m);
+  assert.match(suites, /matrix: \$\{\{ fromJSON\(needs\.prepare\.outputs\.matrix\) \}\}/);
   assert.match(suites, /fail-fast: false/);
   assert.match(suites, /max-parallel: 3/);
   assert.match(suites, /timeout-minutes: 120/);
@@ -127,10 +153,13 @@ function assertReleaseGate(release, verification) {
     /name: Run the required suite\n {8}env:\n {10}PIPED_TEST_FILE_STREAM_DIRECTORY: \/dev\/shm\n {8}run: \$\{\{ matrix\.command \}\}/,
   );
   assert.match(suites, /run: make frontend\n/);
-  assert.match(checks, /^ {4}needs: suites$/m);
+  assert.match(checks, /^ {4}needs: \[prepare, suites\]$/m);
   assert.match(checks, /^ {4}if: \$\{\{ always\(\) \}\}$/m);
   assert.match(checks, /SUITES_RESULT: \$\{\{ needs\.suites\.result \}\}/);
-  assert.match(checks, /run: test "\$SUITES_RESULT" = success/);
+  assert.match(checks, /PREPARE_RESULT: \$\{\{ needs\.prepare\.result \}\}/);
+  assert.ok(
+    checks.includes('run: test "$SUITES_RESULT" = success && test "$PREPARE_RESULT" = success'),
+  );
   assert.match(checks, /ref: \$\{\{ github\.sha \}\}/);
   assert.match(checks, /persist-credentials: false/);
   for (const command of [
@@ -147,10 +176,10 @@ function assertReleaseGate(release, verification) {
     'npm --prefix web run site:build',
     'make check-install',
   ]) {
-    const commands = [...suites.matchAll(/^ {12}command: (.+)$/gm)].flatMap((entry) =>
-      entry[1].split(' && '),
+    assert.ok(
+      matrix.flatMap((item) => item.command.split(' && ')).includes(command),
+      `required check missing: ${command}`,
     );
-    assert.ok(commands.includes(command), `required check missing: ${command}`);
   }
   assert.match(checks, /commit: \$\{\{ steps\.verified\.outputs\.commit \}\}/);
   assert.match(verification, /value: \$\{\{ jobs\.checks\.outputs\.commit \}\}/);
@@ -170,7 +199,7 @@ function assertReleaseGate(release, verification) {
   );
   assert.doesNotMatch(suites, /^ {4}if:/m);
   assert.doesNotMatch(checks, /^ {8}if:/m);
-  assert.match(verification, /permissions:\n {2}contents: read\n/);
+  assert.match(verification, /permissions:\n {2}contents: read\n {2}actions: read\n/);
   for (const source of [release, verification]) {
     assert.doesNotMatch(source, /continue-on-error:/);
     for (const action of source.matchAll(/^\s+uses: ([^\n]+)$/gm)) {
@@ -183,7 +212,7 @@ function assertReleaseGate(release, verification) {
   }
 }
 
-test('release publication requires full verification of the same commit and retains bounded reports', async () => {
+test('release publication requires scoped verification of the same commit and retains bounded reports', async () => {
   const release = await workflow('release.yml');
   const verification = await workflow('verify.yml');
   // The approved formatter supplies YAML syntax validation without another parser dependency.
@@ -191,46 +220,32 @@ test('release publication requires full verification of the same commit and reta
   await format(verification, { parser: 'yaml' });
   assertReleaseGate(release, verification);
   for (const replacement of [
-    ['needs: suites', 'needs: []'],
+    ['needs: [prepare, suites]', 'needs: []'],
     ['test "$SUITES_RESULT" = success', 'true'],
+    ['test "$PREPARE_RESULT" = success', 'true'],
     ['fail-fast: false', 'fail-fast: true'],
     ['max-parallel: 3', 'max-parallel: 20'],
     ['if-no-files-found: ignore', 'if-no-files-found: error'],
   ]) {
     assert.throws(() => assertReleaseGate(release, verification.replace(...replacement)));
   }
-  for (const target of [
-    'check-static test-frontend',
-    'test-production',
-    'test-development',
-    'test-race-production',
-    'test-race-development',
-  ]) {
+  for (const target of fullVerificationMatrix()) {
     assert.throws(() =>
-      assertReleaseGate(release, verification.replace(`command: make ${target}`, 'command: true')),
+      assertReleaseGate(
+        release,
+        verification,
+        fullVerificationMatrix().filter((item) => item.suite !== target.suite),
+      ),
     );
   }
-  assert.throws(() =>
-    assertReleaseGate(release.replace('needs: verify', 'needs: []'), verification),
-  );
-  assert.throws(() =>
-    assertReleaseGate(release, verification.replace('command: make coverage-all', 'command: true')),
-  );
-  assert.throws(() =>
-    assertReleaseGate(
-      release,
-      verification.replace('command: make check-install', 'command: true'),
-    ),
-  );
-  assert.throws(() =>
-    assertReleaseGate(
-      release,
-      verification.replace(
-        'command: make check',
-        'continue-on-error: true\n            command: make check',
-      ),
-    ),
-  );
+  for (const replacement of [
+    ['needs: [verification, verify]', 'needs: []'],
+    ["needs.verification.result == 'success'", 'true'],
+    ["needs.verify.result == 'success'", 'true'],
+    ['needs.verification.outputs.commit || needs.verify.outputs.commit', 'github.sha'],
+  ]) {
+    assert.throws(() => assertReleaseGate(release.replace(...replacement), verification));
+  }
   const makefile = await readFile(path.join(root, 'Makefile'), 'utf8');
   const target = makefile.match(/^check-update-integration: docker-image\n(\t[^\n]+)\n/m);
   assert.ok(target, 'integration checks must build their local fixture base image');
@@ -310,17 +325,21 @@ test('separate CI profiles execute the complete local check recipe without omitt
 
 test('the aggregate gate refuses failed, skipped, cancelled and missing matrix results', async () => {
   const source = job(await workflow('verify.yml'), 'checks');
-  const guard = source.match(/run: (test "\$SUITES_RESULT" = success)/);
+  const guard = source.match(
+    /run: (test "\$SUITES_RESULT" = success && test "\$PREPARE_RESULT" = success)/,
+  );
   assert.ok(guard, 'aggregate gate must check the matrix result');
   for (const result of ['success', 'failure', 'cancelled', 'skipped', '', 'success\nfailure']) {
-    const checked = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', guard[1]], {
-      cwd: root,
-      env: { ...process.env, SUITES_RESULT: result },
-      encoding: 'utf8',
-      timeout: 5000,
-    });
-    assert.equal(checked.error, undefined);
-    assert.equal(checked.status === 0, result === 'success');
+    for (const prepared of ['success', 'failure', 'cancelled', 'skipped', '']) {
+      const checked = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', guard[1]], {
+        cwd: root,
+        env: { ...process.env, SUITES_RESULT: result, PREPARE_RESULT: prepared },
+        encoding: 'utf8',
+        timeout: 5000,
+      });
+      assert.equal(checked.error, undefined);
+      assert.equal(checked.status === 0, result === 'success' && prepared === 'success');
+    }
   }
 });
 

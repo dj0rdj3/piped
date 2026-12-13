@@ -2973,3 +2973,22 @@ filesystem fault selection. Keep application file faults, exact hit assertions,
 race detection, the ten-second subprocess watchdog and the original coverage
 package timeout. Do not solve runtime interference by extending test timeouts.
 Verify the corrected boundary on GitHub before resuming release publication.
+
+## 2026-12-13 - Bundled inventory entries and verification reuse
+
+The first publication attempt reached metadata generation after all eleven exact-
+commit verification suites passed. npm's real lockfile includes six dependencies
+bundled inside the authenticated Tailwind WASI archive; they correctly omit their
+own download URLs and integrity fields. Inventory these entries with an enclosing-
+archive relationship and no invented individual checksum. Keep strict HTTPS and
+integrity checks for independently downloaded packages and their bundle owners.
+Exercise the actual project lockfile before publication, not only a synthetic tree.
+
+The user requested eliminating duplicate and unrelated checks. Release now reuses
+successful official main verification for the same commit, waits for pending main
+checks and retains a standalone-tag fallback. Verification selects affected suites
+only after finding a trusted successful first-parent baseline. The complete Git
+diff is recorded; backend, build, dependency and unknown paths still require every
+suite. Frontend/tooling/docs changes receive fresh checks for those inputs. This
+avoids repeating unchanged Go/database tests while preserving failure gates, exact
+source identity, coverage thresholds and fresh signed/scanned release artifacts.

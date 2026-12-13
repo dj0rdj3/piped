@@ -136,6 +136,81 @@ test('release inventory records actual architecture graphs and canonical signed 
   assert.deepEqual(releaseMetadata(input), { manifest, inventory });
 });
 
+test('the complete project lockfile retains authenticated bundled dependencies in the inventory', async () => {
+  const input = inputFixture();
+  input.lock = JSON.parse(await readFile(path.join(root, 'web/package-lock.json'), 'utf8'));
+  const document = JSON.parse(releaseMetadata(input).inventory);
+  const bundled = document.packages.filter((item) => item.sourceInfo?.startsWith('Bundled in '));
+  assert.deepEqual(
+    bundled.map((item) => `${item.name}@${item.versionInfo}`).sort(),
+    [
+      '@emnapi/core@1.11.3',
+      '@emnapi/runtime@1.11.3',
+      '@emnapi/wasi-threads@1.2.3',
+      '@napi-rs/wasm-runtime@1.2.2',
+      '@tybys/wasm-util@0.10.3',
+      'tslib@2.8.1',
+    ].sort(),
+  );
+  const parent = document.packages.find((item) => item.name === '@tailwindcss/oxide-wasm32-wasi');
+  assert.equal(parent.checksums[0].algorithm, 'SHA512');
+  for (const dependency of bundled) {
+    assert.equal(dependency.downloadLocation, 'NOASSERTION');
+    assert.equal(dependency.checksums, undefined);
+    assert.equal(
+      dependency.sourceInfo,
+      "Bundled in node_modules/@tailwindcss/oxide-wasm32-wasi; contents are authenticated by that package archive's SHA512 checksum.",
+    );
+    assert.ok(
+      document.relationships.some(
+        (relation) =>
+          relation.spdxElementId === parent.SPDXID &&
+          relation.relatedSpdxElement === dependency.SPDXID &&
+          relation.relationshipType === 'CONTAINS',
+      ),
+    );
+  }
+});
+
+test('nested bundled packages bind to an authenticated enclosing archive and reject missing or unsafe parents', () => {
+  const input = inputFixture();
+  const parent = 'node_modules/@scope/tool';
+  const child = `${parent}/node_modules/bundled`;
+  const grandchild = `${child}/node_modules/nested`;
+  input.lock.packages[parent].inBundle = false;
+  input.lock.packages[child] = { version: '2.3.4', inBundle: true, dev: true };
+  input.lock.packages[grandchild] = { version: '5.6.7', inBundle: true, dev: true };
+  const document = JSON.parse(releaseMetadata(input).inventory);
+  assert.equal(
+    document.packages.find((item) => item.name === 'nested').sourceInfo,
+    "Bundled in node_modules/@scope/tool; contents are authenticated by that package archive's SHA512 checksum.",
+  );
+  for (const mutate of [
+    (value) => {
+      delete value.lock.packages[parent];
+    },
+    (value) => {
+      value.lock.packages[parent].link = true;
+    },
+    (value) => {
+      delete value.lock.packages[parent].integrity;
+    },
+    (value) => {
+      value.lock.packages[parent].resolved = 'http://registry.example/package';
+    },
+    (value) => {
+      value.lock.packages[parent].inBundle = true;
+    },
+    (value) => {
+      value.lock.packages[child].inBundle = 'true';
+    },
+  ]) {
+    const broken = JSON.parse(JSON.stringify(input));
+    mutate(broken);
+    assert.throws(() => releaseMetadata(broken));
+  }
+});
+
 test('release metadata refuses ambiguous sources, unsupported builds and incomplete inventories', () => {
   const mutations = [
     (input) => {
@@ -268,6 +343,7 @@ test('release metadata CLI hashes real files, bounds inputs and refuses to overw
   const directory = await mkdtemp(path.join(os.tmpdir(), 'piped-release-metadata-'));
   try {
     const input = inputFixture();
+    input.lock = JSON.parse(await readFile(path.join(root, 'web/package-lock.json'), 'utf8'));
     const lockfile = path.join(directory, 'package-lock.json');
     await writeFile(lockfile, JSON.stringify(input.lock));
     for (const architecture of ['amd64', 'arm64']) {
@@ -308,6 +384,13 @@ test('release metadata CLI hashes real files, bounds inputs and refuses to overw
     assert.equal(result.status, 0, result.stderr);
     const manifestPath = path.join(directory, 'release-manifest.json');
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    const inventory = JSON.parse(
+      await readFile(path.join(directory, 'dependency-inventory.spdx.json'), 'utf8'),
+    );
+    assert.equal(
+      inventory.packages.filter((item) => item.sourceInfo?.startsWith('Bundled in ')).length,
+      6,
+    );
     assert.equal(
       manifest.assets['piped-amd64'],
       createHash('sha256').update('piped-amd64 fixture').digest('hex'),

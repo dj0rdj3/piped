@@ -13,11 +13,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.lookup.outputs.reuse }}
+      commit: ${{ steps.lookup.outputs.commit }}
+    steps:
+      - name: Check out the exact release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up the pinned verification lookup toolchain
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.2'
+
+      - name: Reuse or wait for exact-commit main verification
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node web/scripts/verification-scope-cli.mjs release
+
   verify:
+    needs: verification
+    if: ${{ needs.verification.outputs.reuse != 'true' }}
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/verify.yml
 
   release:
-    needs: verify
+    needs: [verification, verify]
+    if: ${{ always() && needs.verification.result == 'success' && (needs.verification.outputs.reuse == 'true' || needs.verify.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -39,7 +72,7 @@ jobs:
 
       - name: Require successful verification of this exact commit
         env:
-          VERIFIED_SHA: ${{ needs.verify.outputs.commit }}
+          VERIFIED_SHA: ${{ needs.verification.outputs.commit || needs.verify.outputs.commit }}
         run: |
           test "$VERIFIED_SHA" = "$(git rev-parse HEAD)"
           test "$VERIFIED_SHA" = "$(git rev-parse "$GITHUB_SHA^{commit}")"

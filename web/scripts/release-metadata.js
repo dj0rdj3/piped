@@ -56,6 +56,22 @@ function inspectBuild(info, architecture) {
   return [...dependencies].sort(([left], [right]) => left.localeCompare(right, 'en'));
 }
 
+function npmArchive(packages, location) {
+  let archive = location;
+  while (packages[archive].inBundle !== undefined && packages[archive].inBundle !== false) {
+    assert.equal(packages[archive].inBundle, true, 'invalid bundled dependency marker');
+    const separator = archive.lastIndexOf('/node_modules/');
+    assert.ok(separator > 0, 'bundled dependency has no enclosing archive');
+    archive = archive.slice(0, separator);
+    assert.ok(packages[archive] && !packages[archive].link, 'missing bundled dependency archive');
+  }
+  const dependency = packages[archive];
+  const resolved = new URL(dependency.resolved);
+  assert.ok(resolved.protocol === 'https:' && !resolved.username && !resolved.password);
+  assert.match(dependency.integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
+  return { location: archive, resolved, integrity: dependency.integrity };
+}
+
 export function releaseMetadata({
   version,
   commit,
@@ -175,17 +191,32 @@ export function releaseMetadata({
       'unsupported npm dependency',
     );
     const name = location.slice(location.lastIndexOf('node_modules/') + 'node_modules/'.length);
-    const resolved = new URL(dependency.resolved);
-    assert.ok(resolved.protocol === 'https:' && !resolved.username && !resolved.password);
-    assert.match(dependency.integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
+    const archive = npmArchive(lock.packages, location);
     const id = `SPDXRef-Npm-${sha256(location)}`;
-    addDependency(id, name, dependency.version, resolved.href, dependency.dev === true);
-    packages.at(-1).checksums = [
-      {
-        algorithm: 'SHA512',
-        checksumValue: Buffer.from(dependency.integrity.slice(7), 'base64').toString('hex'),
-      },
-    ];
+    const bundled = archive.location !== location;
+    addDependency(
+      id,
+      name,
+      dependency.version,
+      bundled ? 'NOASSERTION' : archive.resolved.href,
+      dependency.dev === true,
+    );
+    if (bundled) {
+      packages.at(-1).sourceInfo =
+        `Bundled in ${archive.location}; contents are authenticated by that package archive's SHA512 checksum.`;
+      relationships.push({
+        spdxElementId: `SPDXRef-Npm-${sha256(archive.location)}`,
+        relationshipType: 'CONTAINS',
+        relatedSpdxElement: id,
+      });
+    } else {
+      packages.at(-1).checksums = [
+        {
+          algorithm: 'SHA512',
+          checksumValue: Buffer.from(archive.integrity.slice(7), 'base64').toString('hex'),
+        },
+      ];
+    }
     packages.at(-1).externalRefs = [
       {
         referenceCategory: 'PACKAGE-MANAGER',

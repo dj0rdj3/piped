@@ -415,14 +415,24 @@ resources are removed when the test exits; keep the pre-existing base image and 
 
 ### Verification and release gating
 
-The `Verification` workflow runs on pull requests and `main`, and is reused by the release workflow
-for the exact tag commit. Publication waits for `make check`, `make coverage-all`, native browser
-isolation, update/recovery integration, production/development artifact checks, Dockerfile checks
-and the documentation build. Reports are retained for 14 days. A successful run on another commit
-does not satisfy the release gate. Repository branch protection is configured separately.
+The `Verification` workflow runs on pull requests and `main`. It compares the complete Git diff
+with a successful verified first parent and records that source/run relationship. Backend,
+database, dependency, deployment/build and unknown changes run the full matrix: `make check`,
+`make coverage-all`, browser isolation, update/recovery integration, capacity, artifact and
+installation checks. A missing or untrusted baseline also requires the full matrix.
 
-CI runs normal and race tests for each backend build profile in separate jobs, alongside static
-checks and frontend tests, coverage, browser checks, updates, capacity, artifacts and installation.
-At most three matrix jobs run at once. Every job must succeed before the aggregate gate returns
-the verified commit. Local `make check` still runs the complete set; recipe-equivalence and gate
-regressions prevent the split from omitting a check or accepting a skipped/failed profile.
+Frontend-only changes run frontend lint, type checks, coverage, browser and artifact checks.
+Release-metadata and verification-tooling changes run fresh frontend/tooling checks. Documentation
+changes run the site checks. These scopes preserve the existing results for unchanged inputs;
+they do not report that skipped backend suites were freshly run. Reports are retained for 14 days.
+
+Release waits for the successful official main verification of its exact tag commit and reuses it.
+If no main run exists for that SHA, it runs the reusable verification itself. Failed main checks
+block publication. Workflow, event, source and immutable repository identities must match;
+a result from another commit or a fork cannot satisfy the gate. All required selected jobs and
+the scope preparation must succeed before verification returns the checked commit.
+
+Release always rebuilds and scans both CGO-free architecture artifacts, checks production
+isolation and signs the canonical manifest before publishing. At most three verification matrix
+jobs run at once. Local `make check` still runs the complete recipe. Branch protection is
+configured separately.
