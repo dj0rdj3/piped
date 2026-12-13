@@ -222,6 +222,12 @@ creating reports, the empty upload is skipped without adding another error. Only
 suite records its checked commit, and publication still requires every suite to succeed.
 `test-results/` stays ignored by Git.
 
+Filesystem fault tests leave standard I/O and Go's poller descriptors available. Their
+kernel filters exempt these descriptors before user notification; trapping a scheduler
+wakeup can deadlock the process, and injecting an error there can crash the runtime.
+Application file operations still receive the selected errors. Keep the existing fault
+watchdog, race detection, kernel-fault assertions and strict coverage requirements.
+
 Docker commands require Docker Engine with Buildx/BuildKit. Container checks clean up their
 disposable resources. Setup reports go to `test-results/setup-containers.json`; the database matrix
 writes `.cache/database-checks.json`. Use

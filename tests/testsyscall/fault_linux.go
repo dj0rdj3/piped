@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -40,10 +41,62 @@ func Run(t *testing.T, helper, scenario string) {
 	}
 }
 
+func runtimeDescriptorGuards(t *testing.T, number uintptr) []unix.SockFilter {
+	t.Helper()
+	if number != unix.SYS_READ && number != unix.SYS_WRITE {
+		return nil
+	}
+	// Initialize Go's poller before identifying its permanent descriptors.
+	// Trapping its wakeup eventfd can stop the runtime before the notification
+	// listener can answer. These descriptors must bypass the filter in-kernel.
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal("initialize fault fixture poller", err)
+	}
+	if err := errors.Join(reader.Close(), writer.Close()); err != nil {
+		t.Fatal("close poller initialization pipes", err)
+	}
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		t.Fatal("inspect fault fixture descriptors", err)
+	}
+	descriptors := []uint32{0, 1, 2}
+	for _, entry := range entries {
+		target, err := os.Readlink("/proc/self/fd/" + entry.Name())
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			t.Fatal("identify fault fixture descriptor", err)
+		}
+		if target != "anon_inode:[eventfd]" && target != "anon_inode:[eventpoll]" {
+			continue
+		}
+		descriptor, err := strconv.ParseUint(entry.Name(), 10, 32)
+		if err != nil {
+			t.Fatal("invalid fault fixture descriptor", err)
+		}
+		descriptors = append(descriptors, uint32(descriptor))
+	}
+	guards := []unix.SockFilter{
+		{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: uint32(number), Jt: 1},
+		{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_ALLOW},
+		{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: 16},
+	}
+	for _, descriptor := range descriptors {
+		guards = append(guards,
+			unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: descriptor, Jf: 1},
+			unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_ALLOW},
+		)
+	}
+	return append(guards, unix.SockFilter{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: 0})
+}
+
 // Deny attaches a stateless errno filter to this locked test thread. It never
 // changes the parent process and cannot relax an inherited sandbox. The thread
 // exits with its test goroutine; do not unlock or reuse it for other work.
 // argument=-1 matches the syscall; otherwise match one 32-bit argument too.
+// Read/write faults preserve standard I/O and Go's poller descriptors.
 func Deny(t *testing.T, number uintptr, errno unix.Errno, argument int, value uint32) {
 	t.Helper()
 	var arch uint32
@@ -55,6 +108,7 @@ func Deny(t *testing.T, number uintptr, errno unix.Errno, argument int, value ui
 	default:
 		t.Fatalf("unsupported fault-test architecture %s", runtime.GOARCH)
 	}
+	guards := runtimeDescriptorGuards(t, number)
 	runtime.LockOSThread()
 	program := []unix.SockFilter{
 		{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: 4},
@@ -62,6 +116,7 @@ func Deny(t *testing.T, number uintptr, errno unix.Errno, argument int, value ui
 		{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_KILL_PROCESS},
 		{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: 0},
 	}
+	program = append(program, guards...)
 	skip := uint8(1)
 	if argument >= 0 {
 		skip = 3
@@ -123,6 +178,7 @@ func (m *Monitor) Stop() { m.stopped.Store(true) }
 // Notify rejects one selected syscall occurrence, allowing earlier and later
 // calls to execute normally. A separate unfiltered thread answers notifications.
 // before runs at the selected boundary, allowing a controlled fixture rename.
+// Read/write faults preserve standard I/O and Go's poller descriptors.
 func Notify(t *testing.T, number uintptr, at int, errno unix.Errno, before func() error) *Monitor {
 	return notify(t, number, at, errno, before, nil)
 }
@@ -152,16 +208,20 @@ func notify(t *testing.T, number uintptr, at int, errno unix.Errno, before func(
 	default:
 		t.Fatalf("unsupported fault-test architecture %s", runtime.GOARCH)
 	}
+	guards := runtimeDescriptorGuards(t, number)
 	runtime.LockOSThread()
 	program := []unix.SockFilter{
 		{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: 4},
 		{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: arch, Jt: 1},
 		{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_KILL_PROCESS},
 		{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS},
-		{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: uint32(number), Jf: 1},
-		{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_USER_NOTIF},
-		{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_ALLOW},
 	}
+	program = append(program, guards...)
+	program = append(program,
+		unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: uint32(number), Jf: 1},
+		unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_USER_NOTIF},
+		unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_ALLOW},
+	)
 	filter := unix.SockFprog{Len: uint16(len(program)), Filter: &program[0]}
 	monitor := &Monitor{joined: make(chan struct{})}
 	started := make(chan struct{})

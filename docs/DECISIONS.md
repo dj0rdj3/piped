@@ -2957,3 +2957,19 @@ Give compilation five minutes without changing application deadlines or assertio
 The real Docker update fixture must explicitly configure its subnet before choosing
 a static address. Recreate the engine-allocated empty network with that subnet to
 avoid hardcoded address ranges while retaining static-address preservation checks.
+
+## 2026-12-13 - Runtime-safe filesystem fault injection
+
+A dedicated GitHub reproduction exposed an injected EIO reaching Go's own poller
+wakeup (`runtime: netpollBreak write failed with 5`). The syscall notification
+filter also trapped scheduler eventfd writes before its Go listener could answer,
+leaving some checkpoint fault helpers stuck until their watchdog killed them. The
+local scheduler did not reproduce those intermittent runtime interactions. A
+controlled eventfd regression rejects the old injector deterministically.
+
+Initialize the poller before installing read/write fault filters. Allow standard
+I/O and the process's eventfd/eventpoll descriptors in the kernel before applying
+filesystem fault selection. Keep application file faults, exact hit assertions,
+race detection, the ten-second subprocess watchdog and the original coverage
+package timeout. Do not solve runtime interference by extending test timeouts.
+Verify the corrected boundary on GitHub before resuming release publication.
