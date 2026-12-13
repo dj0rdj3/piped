@@ -53,7 +53,7 @@ export function verificationMatrix(paths, verifiedParent) {
       selected.add('browsers');
       selected.add('artifacts');
     } else if (
-      /^web\/(?:scripts\/(?:release-metadata|verification-scope)(?:-cli)?\.(?:js|mjs)|tests\/scripts\/(?:release-metadata|release-gates|verification-scope)\.test\.js)$|^\.github\/workflows\/(?:release|verify)\.yml$/.test(
+      /^web\/(?:scripts\/(?:release-artifacts|release-metadata|verification-scope)(?:-cli)?\.(?:js|mjs)|tests\/scripts\/(?:release-artifacts|release-metadata|release-gates|verification-scope)\.test\.js)$|^\.github\/workflows\/(?:release|verify)\.yml$/.test(
         file,
       )
     ) {

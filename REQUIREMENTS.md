@@ -34,8 +34,8 @@ the image's latest tag; prereleases do not. Beta releases (beta, beta1, beta.1,
 and subsequent beta versions) also update the image's beta tag.
 The first stable release is v1.0.0. Publish it as a stable release, with the latest
 image tag. Earlier beta releases remain prereleases.
-Require production integration-exclusion checks and fresh binary vulnerability scans
-before publishing. Use the built-in GITHUB_TOKEN with only contents/packages writes for publication.
+Require production integration-exclusion checks and binary vulnerability checks against
+the current vulnerability database before publishing. Use the built-in GITHUB_TOKEN with only contents/packages writes for publication.
 The release job additionally needs id-token and attestations writes for workflow-bound
 Sigstore provenance; verification jobs remain read-only.
 
@@ -776,7 +776,7 @@ affected checks without repeating unchanged backend/database tests. Without a
 trusted baseline, require full verification. Reuse only official push-to-main
 results bound to the exact SHA, workflow path and immutable repository/owner IDs;
 never accept fork or PR results. Retain strict coverage thresholds, failed-check
-handling, fresh CGO-free release builds, binary scans and signed provenance.
+handling, verified CGO-free release artifacts, current binary scans and signed provenance.
 Preserve real beta7 artifacts and recovery fixtures; exercise historical upgrades,
 restore and additive schema evolution across all database families. Document the
 stable API, plugin, database and recovery compatibility promises.
@@ -928,3 +928,31 @@ or backend inputs. Record scoped reuse against a verified parent; do not label
 unchanged backend results as freshly executed. Metadata and CI-only fixes must
 receive fresh tooling, lint, formatting, type and coverage checks. Keep all current
 features, security guarantees and artifact verification before publication.
+
+## 2026-12-13 - Build tagged releases once and promote verified artifacts
+
+Keep versions tag-driven; do not add a release version file. Build the exact tagged
+AMD64/ARM64 binaries, container image and official plugins in one shared build
+graph. Retain all production-isolation, CGO-free, source-security and binary-scan
+checks. Export the same verified binaries used by the runtime image, pushing only
+an untagged immutable image during preparation.
+
+Separate building, asset publication and image tag promotion so failed-job retries
+can reuse successful upstream outputs. Retain a bounded immutable prepared artifact
+for 14 days, selected by its exact artifact ID and workflow run. Fail on download
+digest mismatch. Authenticate a signed build receipt binding every prepared file
+to the tag, source commit, official repository/owner, hosted workflow and original
+build run/attempt. Reject missing, extra, changed, oversized or symlinked files.
+Keep the existing signed release-manifest format and updater verification identity.
+
+Reuse a successful binary scan only when its observed canonical database revision
+and pinned scanner still match. Compare revisions, including subsecond precision,
+against the live official database, not wall-clock age. If data changed, rescan the
+retained binaries without rebuilding the application. Unavailable freshness data,
+scanner failures and database changes during rescanning block publication. Sign
+and publish only after the final freshness gate; promote version/latest/beta image
+tags only after successful signed asset publication. Expired artifacts require
+rerunning the build; do not substitute an unsigned or differently versioned build.
+
+Add regression tests and scope checks to this release-tooling change. Do not publish
+another release during this work.

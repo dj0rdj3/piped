@@ -432,7 +432,22 @@ block publication. Workflow, event, source and immutable repository identities m
 a result from another commit or a fork cannot satisfy the gate. All required selected jobs and
 the scope preparation must succeed before verification returns the checked commit.
 
-Release always rebuilds and scans both CGO-free architecture artifacts, checks production
-isolation and signs the canonical manifest before publishing. At most three verification matrix
-jobs run at once. Local `make check` still runs the complete recipe. Branch protection is
-configured separately.
+Versions still come from tags. Release builds both CGO-free architectures, the runtime image
+and official plugins together through `release.bake.hcl`. Shared build stages run once, including
+production isolation and security checks. The exported binaries are the ones copied into the
+container. Preparation pushes an immutable image without assigning release or channel tags.
+
+The build uploads a prepared artifact for 14 days. Publication downloads its exact artifact ID,
+checks the transport digest and authenticates a signed receipt covering every file, tag, commit,
+repository and original workflow run/attempt. It reuses scans only while the pinned scanner and
+the observed Go vulnerability database revision still match. Changed data triggers scans of the
+existing binaries; unavailable or changing data blocks publication. Release then signs the existing
+canonical manifest and publishes the assets. A separate job promotes the verified image digest.
+
+Use GitHub's **Re-run failed jobs** to retry publication or image promotion without repeating a
+successful build. Rerunning the build itself intentionally rebuilds and rescans. If its retained
+artifact expired, rerun the build rather than substituting another run's artifacts. A published
+release is never overwritten by a retry.
+
+At most three verification matrix jobs run at once. Local `make check` still runs the complete
+recipe. Branch protection is configured separately.

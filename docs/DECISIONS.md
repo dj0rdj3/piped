@@ -2992,3 +2992,24 @@ diff is recorded; backend, build, dependency and unknown paths still require eve
 suite. Frontend/tooling/docs changes receive fresh checks for those inputs. This
 avoids repeating unchanged Go/database tests while preserving failure gates, exact
 source identity, coverage thresholds and fresh signed/scanned release artifacts.
+
+## 2026-12-13 - Promote the exact verified tagged build
+
+Keep release versions tag-driven. Main's development binaries cannot be promoted
+unchanged because they embed a different version. A separate version file would
+move release work into ordinary main pushes and add another value to maintain.
+
+Build the binaries, plugin bundle and runtime image in a single Bake graph, sharing
+the checked stages. Preserve scanner exit status while retaining its actual
+database/version metadata. Preparation pushes only an immutable image and signs a
+receipt over every handoff file. Publication selects the artifact by immutable ID,
+checks its download digest and requires the exact repository, tag, source and
+original build invocation. Its existing release-manifest provenance stays unchanged.
+
+Failed publication retries reuse the prepared bytes. Database revision changes
+require fresh scans of those bytes, without recompilation. Compare the canonical
+database revision rather than its age, preserving nanoseconds; unavailable or
+changing metadata fails closed. Image tag promotion runs after asset publication
+in its own job, so a registry failure can be retried without recreating the release.
+Keep artifacts for 14 days and require a new build when they expire. No runtime
+application feature or security policy changes, and no new release is authorized.

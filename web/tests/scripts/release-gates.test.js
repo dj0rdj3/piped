@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
+import { runInNewContext } from 'node:vm';
 import { format } from 'prettier';
 import { test } from 'vitest';
 import { fullVerificationMatrix } from '../../scripts/verification-scope.js';
@@ -106,6 +109,8 @@ function job(source, name) {
 
 function assertReleaseGate(release, verification, matrix = fullVerificationMatrix()) {
   const publishing = job(release, 'release');
+  const build = job(release, 'build');
+  const images = job(release, 'images');
   const lookup = job(release, 'verification');
   const fallback = job(release, 'verify');
   assert.match(lookup, /actions: read/);
@@ -117,10 +122,22 @@ function assertReleaseGate(release, verification, matrix = fullVerificationMatri
   assert.match(fallback, /^ {4}needs: verification$/m);
   assert.match(fallback, /if: \$\{\{ needs\.verification\.outputs\.reuse != 'true' \}\}/);
   assert.match(fallback, /^ {4}uses: \.\/\.github\/workflows\/verify\.yml$/m);
-  assert.match(publishing, /^ {4}needs: \[verification, verify\]$/m);
+  assert.match(build, /^ {4}needs: \[verification, verify\]$/m);
+  assert.match(publishing, /^ {4}needs: \[verification, verify, build\]$/m);
+  assert.match(images, /^ {4}needs: release$/m);
+  assert.doesNotMatch(images, /^ {4}if:/m);
+  assert.ok(
+    build.includes(
+      "if: ${{ always() && needs.verification.result == 'success' && (needs.verification.outputs.reuse == 'true' || needs.verify.result == 'success') }}",
+    ),
+  );
+  assert.match(
+    build,
+    /VERIFIED_SHA: \$\{\{ needs\.verification\.outputs\.commit \|\| needs\.verify\.outputs\.commit \}\}/,
+  );
   assert.ok(
     publishing.includes(
-      "if: ${{ always() && needs.verification.result == 'success' && (needs.verification.outputs.reuse == 'true' || needs.verify.result == 'success') }}",
+      "if: ${{ always() && needs.build.result == 'success' && needs.verification.result == 'success' && (needs.verification.outputs.reuse == 'true' || needs.verify.result == 'success') }}",
     ),
   );
   assert.match(
@@ -129,8 +146,45 @@ function assertReleaseGate(release, verification, matrix = fullVerificationMatri
   );
   assert.ok(
     publishing.indexOf('Require successful verification of this exact commit') <
-      publishing.indexOf('Sign in to GHCR'),
+      publishing.indexOf("Download this run's immutable prepared artifact"),
   );
+  assert.match(build, /run: node web\/scripts\/release-artifacts-cli\.mjs prepare dist/);
+  assert.match(
+    build,
+    /docker buildx bake --file release\.bake\.hcl --metadata-file dist\/bake-metadata\.json release/,
+  );
+  assert.equal((build.match(/docker buildx bake /g) || []).length, 1);
+  assert.doesNotMatch(publishing, /docker buildx (?:build|bake)|go build|--target /);
+  assert.match(build, /artifact: \$\{\{ steps\.prepared\.outputs\.artifact-id \}\}/);
+  assert.match(build, /attempt: \$\{\{ github\.run_attempt \}\}/);
+  assert.match(build, /if-no-files-found: error/);
+  assert.match(build, /subject-path: dist\/prepared\/build-receipt\.json/);
+  for (const binding of [
+    'artifact-ids: ${{ needs.build.outputs.artifact }}',
+    'run-id: ${{ github.run_id }}',
+    'repository: dj0rdj3/piped',
+    'digest-mismatch: error',
+    'BUILD_ATTEMPT: ${{ needs.build.outputs.attempt }}',
+  ]) {
+    assert.ok(publishing.includes(binding), binding);
+  }
+  const authenticate = publishing.indexOf(
+    'run: node web/scripts/release-artifacts-cli.mjs verify dist/prepared',
+  );
+  const freshness = publishing.indexOf(
+    'run: node web/scripts/release-artifacts-cli.mjs freshness dist/prepared',
+  );
+  const signing = publishing.indexOf('name: Attest the exact release manifest');
+  const publish = publishing.indexOf('name: Publish the GitHub release');
+  assert.ok(
+    authenticate >= 0 && authenticate < freshness && freshness < signing && signing < publish,
+  );
+  assert.equal(
+    (publishing.match(/if: \$\{\{ steps\.prepared\.outputs\.rescan == 'true' \}\}/g) || []).length,
+    2,
+  );
+  assert.match(publishing, /-show=version -mode=binary "dist\/prepared\/piped-\$architecture"/);
+  assert.match(images, /RELEASE_IMAGE: \$\{\{ needs\.release\.outputs\.image \}\}/);
   assert.match(verification, /^ {2}pull_request:$/m);
   assert.match(verification, /^ {2}workflow_call:$/m);
   assert.match(verification, /^ {4}branches: \[main\]$/m);
@@ -239,10 +293,14 @@ test('release publication requires scoped verification of the same commit and re
     );
   }
   for (const replacement of [
-    ['needs: [verification, verify]', 'needs: []'],
+    ['needs: [verification, verify, build]', 'needs: []'],
+    ["needs.build.result == 'success'", 'true'],
     ["needs.verification.result == 'success'", 'true'],
     ["needs.verify.result == 'success'", 'true'],
     ['needs.verification.outputs.commit || needs.verify.outputs.commit', 'github.sha'],
+    ['digest-mismatch: error', 'digest-mismatch: warn'],
+    ['artifact-ids: ${{ needs.build.outputs.artifact }}', 'artifact-ids: 1'],
+    ['run-id: ${{ github.run_id }}', 'run-id: 1'],
   ]) {
     assert.throws(() => assertReleaseGate(release.replace(...replacement), verification));
   }
@@ -343,6 +401,66 @@ test('the aggregate gate refuses failed, skipped, cancelled and missing matrix r
   }
 });
 
+test('build and publication gates reject every unsuccessful dependency combination', async () => {
+  const source = await workflow('release.yml');
+  const condition = (name) => job(source, name).match(/^ {4}if: \$\{\{ (.+) \}\}$/m)[1];
+  for (const verification of ['success', 'failure', 'cancelled', 'skipped', '']) {
+    for (const reuse of ['true', 'false', '']) {
+      for (const fallback of ['success', 'failure', 'cancelled', 'skipped', '']) {
+        for (const build of ['success', 'failure', 'cancelled', 'skipped', '']) {
+          const needs = {
+            verification: { result: verification, outputs: { reuse } },
+            verify: { result: fallback },
+            build: { result: build },
+          };
+          const verified =
+            verification === 'success' && (reuse === 'true' || fallback === 'success');
+          assert.equal(
+            runInNewContext(condition('build'), { needs, always: () => true }),
+            verified,
+          );
+          assert.equal(
+            runInNewContext(condition('release'), { needs, always: () => true }),
+            verified && build === 'success',
+          );
+        }
+      }
+    }
+  }
+});
+
+test('publication rescans fail closed, retain failure output and do not continue after a failed architecture', async () => {
+  const source = await workflow('release.yml');
+  const block = source
+    .match(/name: Rescan the existing binaries[\s\S]*? {8}run: \|\n((?: {10}[^\n]*\n)+)/)[1]
+    .replace(/^ {10}/gm, '');
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'piped-publication-rescan-'));
+  try {
+    await mkdir(path.join(directory, 'scripts'));
+    await writeFile(path.join(directory, 'scripts/govulncheck.version'), 'v1.10.0\n');
+    for (const status of [0, 1, 3]) {
+      const script = `go() { printf '%s\\n' "$5"; return ${status}; }\n${block}`;
+      const result = spawnSync('bash', ['-e', '-u', '-o', 'pipefail', '-c', script], {
+        cwd: directory,
+        encoding: 'utf8',
+        timeout: 5000,
+      });
+      assert.equal(result.status === 0, status === 0);
+      const expected =
+        status === 0
+          ? 'dist/prepared/piped-amd64\ndist/prepared/piped-arm64\n'
+          : 'dist/prepared/piped-amd64\n';
+      assert.equal(result.stdout, expected);
+      assert.equal(
+        await readFile(path.join(directory, 'test-results/release-scans/amd64.txt'), 'utf8'),
+        'dist/prepared/piped-amd64\n',
+      );
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('the publication identity guard rejects another verified commit, missing proof and mismatched tag identity', async () => {
   const release = await workflow('release.yml');
   const guard = release.match(
@@ -375,17 +493,21 @@ test('the publication identity guard rejects another verified commit, missing pr
 test('image tags publish only after signed release assets and preserve stable and beta channels', async () => {
   const release = await workflow('release.yml');
   const assertOrder = (source) => {
-    const build = source.indexOf('name: Build and push the untagged immutable container image');
-    const attest = source.indexOf('name: Attest the exact release manifest');
-    const publish = source.indexOf('name: Publish the GitHub release');
-    const tags = source.indexOf('name: Publish image tags after signed release assets exist');
-    assert.ok(build >= 0 && build < attest && attest < publish && publish < tags);
-    const beforeSigned = source.slice(build, attest);
-    assert.ok(beforeSigned.includes('push-by-digest=true,name-canonical=true,push=true'));
-    assert.ok(!beforeSigned.includes('--tag'));
+    const build = job(source, 'build');
+    const publishing = job(source, 'release');
+    const images = job(source, 'images');
+    assert.match(build, /docker buildx bake --file release\.bake\.hcl/);
+    assert.match(publishing, /^ {4}needs: \[verification, verify, build\]$/m);
+    assert.match(images, /^ {4}needs: release$/m);
+    assert.ok(
+      publishing.indexOf('name: Attest the exact release manifest') <
+        publishing.indexOf('name: Publish the GitHub release'),
+    );
+    assert.match(images, /name: Publish image tags after signed release assets exist/);
+    assert.doesNotMatch(build, /imagetools create|--tag /);
   };
   assertOrder(release);
-  assert.throws(() => assertOrder(release.replace('push-by-digest=true', 'push-by-digest=false')));
+  assert.throws(() => assertOrder(release.replace('needs: release', 'needs: build')));
   assert.throws(() =>
     assertOrder(
       release.replace(
@@ -415,7 +537,12 @@ test('image tags publish only after signed release assets and preserve stable an
       {
         cwd: root,
         encoding: 'utf8',
-        env: { ...process.env, RELEASE_TAG: tag, IMAGE: 'ghcr.io/dj0rdj3/piped' },
+        env: {
+          ...process.env,
+          RELEASE_TAG: tag,
+          IMAGE: 'ghcr.io/dj0rdj3/piped',
+          RELEASE_IMAGE: digest,
+        },
       },
     );
     assert.equal(result.error, undefined);
@@ -427,5 +554,29 @@ test('image tags publish only after signed release assets and preserve stable an
       ...expected,
       digest,
     ]);
+  }
+  for (const invalid of [
+    '',
+    'ghcr.io/attacker/piped@sha256:' + 'a'.repeat(64),
+    'ghcr.io/dj0rdj3/piped:latest',
+    `${digest}\n`,
+    `${digest}a`,
+  ]) {
+    const result = spawnSync(
+      'bash',
+      ['--noprofile', '--norc', '-e', '-u', '-o', 'pipefail', '-c', fixture + script],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          RELEASE_TAG: 'v1.2.3',
+          IMAGE: 'ghcr.io/dj0rdj3/piped',
+          RELEASE_IMAGE: invalid,
+        },
+      },
+    );
+    assert.notEqual(result.status, 0);
+    assert.equal(result.stdout, '', 'invalid image input must not reach Docker');
   }
 });

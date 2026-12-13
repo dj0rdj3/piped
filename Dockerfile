@@ -56,7 +56,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     sh scripts/check-gosec.sh ./bundled-plugins/... ./cmd/... ./internal/... ./pluginapi/... ./web
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    go run golang.org/x/vuln/cmd/govulncheck@$(cat scripts/govulncheck.version) -mode=binary /out/piped
+    scan_status=0; \
+    go run "golang.org/x/vuln/cmd/govulncheck@$(cat scripts/govulncheck.version)" -show=version -mode=binary /out/piped > /out/piped-scan.txt || scan_status=$?; \
+    cat /out/piped-scan.txt || exit 1; \
+    exit "$scan_status"
 
 # Verify the final binary with the same production checks as make build.
 FROM frontend AS verified
@@ -95,6 +98,7 @@ COPY --from=verified /out/piped /piped
 COPY --from=build /out/piped-version.json /piped-version.json
 COPY --from=build /out/piped-build.json /piped-build.json
 COPY --from=build /runtime-packages.txt /runtime-packages.txt
+COPY --from=checked /out/piped-scan.txt /piped-scan.txt
 
 # The default build produces the production runtime image.
 FROM scratch AS runtime
