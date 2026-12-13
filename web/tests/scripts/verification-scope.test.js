@@ -331,7 +331,7 @@ test('scope CLI records real Git input equivalence, fails closed and preserves e
     assert.match(await readFile(output, 'utf8'), /\ncoverage=true\n$/);
     assert.equal(
       JSON.parse((await readFile(output, 'utf8')).split('\n')[0].slice(7)).include.length,
-      16,
+      20,
       'an initial commit needs complete verification',
     );
     await mkdir(path.join(directory, 'web/scripts'), { recursive: true });
@@ -361,25 +361,25 @@ test('scope CLI records real Git input equivalence, fails closed and preserves e
     assert.equal(result.status, 0, result.stderr);
     assert.equal(
       JSON.parse((await readFile(output, 'utf8')).split('\n')[0].slice(7)).include.length,
-      16,
+      20,
     );
     result = await invoke('scope', [{ ...receipt(parent), conclusion: 'failure' }]);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(
       JSON.parse((await readFile(output, 'utf8')).split('\n')[0].slice(7)).include.length,
-      16,
+      20,
     );
     result = await invoke('scope', [receipt(parent)], { GITHUB_REPOSITORY: 'attacker/fork' });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(
       JSON.parse((await readFile(output, 'utf8')).split('\n')[0].slice(7)).include.length,
-      16,
+      20,
     );
     result = await invoke('scope', null);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(
       JSON.parse((await readFile(output, 'utf8')).split('\n')[0].slice(7)).include.length,
-      16,
+      20,
     );
     result = await invoke('release', [receipt(current)]);
     assert.equal(result.status, 0, result.stderr);

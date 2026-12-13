@@ -4,6 +4,7 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import process from 'node:process';
 import { setTimeout } from 'node:timers/promises';
 import { expandCoverage } from './coverage-shards.js';
+import { expandRace } from './race-shards.js';
 import {
   awaitMainVerification,
   trustedMainVerification,
@@ -76,7 +77,7 @@ if (mode === 'release') {
     console.log('A verified parent could not be established; requiring complete verification.');
   }
   const matrix = verificationMatrix(paths, verified !== null);
-  const execution = expandCoverage(matrix);
+  const execution = expandRace(expandCoverage(matrix));
   await mkdir('test-results', { recursive: true });
   await writeFile(
     'test-results/verification-scope.json',

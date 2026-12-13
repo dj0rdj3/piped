@@ -1,6 +1,6 @@
 # Piped - current requirements
 
-Updated: 2026-12-13 (Europe/Belgrade). This is the effective contract. Historical
+Updated: 2026-12-14 (Europe/Belgrade). This is the effective contract. Historical
 requests and architectural decisions are in [docs/DECISIONS.md](docs/DECISIONS.md);
 procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md). [API.md](API.md) specifies
 transport payloads and [AGENTS.md](AGENTS.md) specifies working rules. Update this
@@ -979,3 +979,25 @@ reusable. Preserve read-only verification permissions and tag/source release gat
 
 Keep the complete local `make coverage-all` entry point. Add meaningful regression
 tests and retain caches. No new dependencies or release publication are authorized.
+
+## 2026-12-14 - Parallel race suites
+
+Speed up both race build profiles using separate standard GitHub-hosted runners,
+within the free account's 20-job concurrency limit. Partition whole packages into
+store, plugins/recovery, and remaining packages. Keep each package's complete tests,
+TestMain, subtests, fuzz seeds and race instrumentation together. Preserve the
+30-minute package deadline, scheduler and memory limits, and all assertions and
+security checks. Enable CGO only for race tests.
+
+Discover each profile's complete race-enabled package inventory from the unchanged
+Makefile patterns through `scripts/test-go`, retaining its private-test overlays
+and isolated test environment. Reject invalid or duplicate packages and empty
+groups. Every discovered package must run in exactly one group per profile; future
+packages belong to the remaining group. Do not filter test cases or relax race
+failures. Require all six jobs through the existing exact-source verification and
+release gates. Retain successful package inventories with bounded CI reports;
+failed discovery or execution must not retain an earlier success report.
+
+Keep full local `test-race-production`, `test-race-development` and `make check`
+entry points unchanged. Add regressions, including a real detectable data race,
+and run the affected checks. Do not add dependencies or publish another release.

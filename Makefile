@@ -1,6 +1,7 @@
 .PHONY: setup frontend frontend-dev web-dev site site-preview build install build-dev docker-binary docker-image plugins lint-docker dev test lint format check check-vuln check-gosec check-setup check-install check-databases check-plugin-browser check-update-integration check-capacity check-test-contracts coverage coverage-all clean clean-cache
 .PHONY: coverage-production coverage-development coverage-frontend coverage-databases coverage-merge
 .PHONY: test-production test-development test-race-production test-race-development test-frontend check-static
+.PHONY: test-race-shard
 
 export GOCACHE := $(CURDIR)/.cache/go-build
 export GOPATH := $(CURDIR)/.cache/go
@@ -86,6 +87,9 @@ test-race-production: frontend
 
 test-race-development: frontend
 	CGO_ENABLED=1 $(GO_TEST) test -tags development -race -timeout=30m $(GO_PACKAGES)
+
+test-race-shard: frontend
+	CGO_ENABLED=1 node web/scripts/race-shards-cli.mjs "$(RACE_PROFILE)" "$(RACE_SHARD)" $(GO_PACKAGES)
 
 test-frontend: frontend
 	npm --prefix web test

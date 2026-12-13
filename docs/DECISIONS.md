@@ -3051,3 +3051,27 @@ that run, repeating its checks. Preserve the exact-source gates and avoid runnin
 both versions concurrently. Do not publish another release.
 Sources: GitHub's [Actions limits](https://docs.github.com/en/actions/reference/limits)
 and [runner billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+
+## 2026-12-14 - Partition race suites by whole package
+
+The last successful parallel run spent about 42 minutes on production race checks
+and 43 on development race checks. Each profile ran packages serially: store took
+about 16 minutes, plugins/recovery 13, and the remaining packages about ten. Use
+three independent runners per profile to overlap that work. This makes 20 suite
+jobs in total, matching the free account's standard-runner concurrency limit;
+other workflows and runner availability may still cause queueing.
+
+Keep each package's tests in one process. Splitting individual test names could
+change package setup or state, whereas Go already executes packages in separate
+test binaries. Discover the complete package set using the original Makefile
+patterns, race tag and profile tags through the existing private-test wrapper.
+Route store and plugins/recovery explicitly, and every other package to the
+remaining group so future packages cannot silently lose race checks. Validate the
+partition and require every group to succeed through the existing matrix gate.
+
+Preserve race instrumentation, the 30-minute package deadline and all per-runner
+resource limits. Keep full local entry points unchanged. Add regression tests for
+both profiles, private overlays, nested tests, future packages, discovery failures
+and actual race findings, including rejection of stale success reports. The cost
+is extra runner setup and compilation; the longest package still sets a lower
+bound. No new dependencies or release publication are authorized.

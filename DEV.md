@@ -186,7 +186,7 @@ process exits count.
 CI collects coverage in six independent parts: the full production and development suites,
 PostgreSQL, MariaDB, MySQL, and frontend coverage. Each database part still runs both build
 profiles. CI allows up to 20 suite jobs at once, matching GitHub Free's standard-runner limit;
-all 16 current jobs can run on separate runners with the existing memory and test-parallelism
+all 20 current jobs can run on separate runners with the existing memory and test-parallelism
 limits. Other account activity and runner availability can still cause queueing.
 The final job requires all six parts and all 14 backend profiles,
 checks their source commit and database results, and runs the same strict merge and frontend
@@ -226,6 +226,13 @@ fixture.
 The Makefile supplies these defaults; override `GOFLAGS`, `GOMAXPROCS`, `GOMEMLIMIT`, or
 `NODE_OPTIONS` when needed. Race tests have a thirty-minute budget per package for the
 process-isolated kernel fault cases.
+
+CI splits each race build profile into three jobs: store, plugins/recovery, and all remaining
+packages. Each job discovers the full package inventory with the same race and build tags, then
+runs its assigned packages through `scripts/test-go`. Every package stays together, including its
+private tests, `TestMain` and subtests; new packages automatically join the remaining group. All six
+jobs must pass. Successful jobs retain their inventories in the bounded verification artifacts.
+The local `test-race-production` and `test-race-development` targets still run their full profiles.
 
 The full-quota plugin storage test transfers real 1 GiB files through the SDK, including
 replacement and overflow checks. Set `PIPED_TEST_FILE_STREAM_DIRECTORY` to a fast scratch directory

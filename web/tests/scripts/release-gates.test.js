@@ -208,6 +208,7 @@ function assertReleaseGate(release, verification, matrix = fullVerificationMatri
     /name: Run the required suite\n {8}env:\n {10}PIPED_TEST_FILE_STREAM_DIRECTORY: \/dev\/shm\n {8}run: \$\{\{ matrix\.command \}\}/,
   );
   assert.match(suites, /run: make frontend\n/);
+  assert.match(suites, /test-results\/race-\*\.json/);
   assert.match(checks, /^ {4}needs: \[prepare, suites, coverage\]$/m);
   assert.match(checks, /^ {4}if: \$\{\{ always\(\) \}\}$/m);
   assert.match(checks, /SUITES_RESULT: \$\{\{ needs\.suites\.result \}\}/);
