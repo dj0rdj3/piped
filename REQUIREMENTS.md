@@ -966,8 +966,10 @@ frontend line coverage, and both database profiles for PostgreSQL 18, MariaDB 11
 and MySQL 8.4. Keep 100% combined backend statements and 100% frontend executable
 lines, including the existing complete source inventory and instrumentation checks.
 
-Split independent coverage producers across separate CI runners, keeping the
-three-suite concurrency cap and existing per-runner resource limits. Require all
+Split independent coverage producers across separate CI runners. Use the available
+GitHub Free concurrency: up to 20 standard-runner jobs, without paid runners or
+changes to existing per-runner resource limits. Keep account-wide runner availability
+and other workflows within GitHub's enforced limits. Require all
 six producers and all 14 backend profiles from the current workflow run and exact
 source commit. Reject missing, extra, mismatched, symlinked, filtered or failed
 inputs before merging. Validate artifact transport digests and keep the final

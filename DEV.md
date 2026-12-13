@@ -185,8 +185,10 @@ process exits count.
 
 CI collects coverage in six independent parts: the full production and development suites,
 PostgreSQL, MariaDB, MySQL, and frontend coverage. Each database part still runs both build
-profiles. At most three suite jobs run at once, on separate runners with the existing memory
-and test-parallelism limits. The final job requires all six parts and all 14 backend profiles,
+profiles. CI allows up to 20 suite jobs at once, matching GitHub Free's standard-runner limit;
+all 16 current jobs can run on separate runners with the existing memory and test-parallelism
+limits. Other account activity and runner availability can still cause queueing.
+The final job requires all six parts and all 14 backend profiles,
 checks their source commit and database results, and runs the same strict merge and frontend
 inventory checks. Missing or failed parts cannot satisfy the verification or release gate.
 
@@ -463,5 +465,8 @@ successful build. Rerunning the build itself intentionally rebuilds and rescans.
 artifact expired, rerun the build rather than substituting another run's artifacts. A published
 release is never overwritten by a retry.
 
-At most three verification matrix jobs run at once. Local `make check` still runs the complete
-recipe. Branch protection is configured separately.
+Verification uses standard Ubuntu runners, which are free for this public repository, with a
+20-job cap matching GitHub Free. The account-wide limit also covers other workflows and
+repositories. Local `make check` still runs the complete recipe. Branch protection is configured
+separately. See GitHub's [concurrency limits](https://docs.github.com/en/actions/reference/limits)
+and [runner billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions).

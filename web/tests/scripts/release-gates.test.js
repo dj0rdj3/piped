@@ -199,7 +199,8 @@ function assertReleaseGate(release, verification, matrix = fullVerificationMatri
   assert.match(suites, /^ {4}needs: prepare$/m);
   assert.match(suites, /matrix: \$\{\{ fromJSON\(needs\.prepare\.outputs\.matrix\) \}\}/);
   assert.match(suites, /fail-fast: false/);
-  assert.match(suites, /max-parallel: 3/);
+  assert.match(suites, /^ {6}max-parallel: 20$/m);
+  assert.match(suites, /^ {4}runs-on: ubuntu-24\.04$/m);
   assert.match(suites, /timeout-minutes: 120/);
   assert.match(suites, /run: \$\{\{ matrix\.command \}\}/);
   assert.match(
@@ -300,7 +301,12 @@ test('release publication requires scoped verification of the same commit and re
     ['test "$SUITES_RESULT" = success', 'true'],
     ['test "$PREPARE_RESULT" = success', 'true'],
     ['fail-fast: false', 'fail-fast: true'],
-    ['max-parallel: 3', 'max-parallel: 20'],
+    ['max-parallel: 20', 'max-parallel: 3'],
+    ['max-parallel: 20', 'max-parallel: 21'],
+    [
+      'name: Verify ${{ matrix.suite }}\n    runs-on: ubuntu-24.04',
+      'name: Verify ${{ matrix.suite }}\n    runs-on: ubuntu-24.04-large',
+    ],
     ['if-no-files-found: ignore', 'if-no-files-found: error'],
   ]) {
     assert.throws(() => assertReleaseGate(release, verification.replace(...replacement)));

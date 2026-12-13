@@ -3033,3 +3033,20 @@ part's artifact only after its checks pass; no old-run or foreign-source fallbac
 is allowed. This reduces the critical path at the cost of extra runner setup and
 transfers, with no increase in per-runner memory or test parallelism. Publication
 still requires the complete selected verification, and no release is authorized.
+
+## 2026-12-13 - Use the available free runner concurrency
+
+The user requested as much parallelism as GitHub Free permits. The repository is
+public, standard Ubuntu runners are free, and GitHub Free allows up to 20 concurrent
+standard-runner jobs across the account. Raise the matrix cap from three to 20 so
+all 16 current jobs can start independently when runners are available. GitHub
+still enforces account-wide availability, including Pages and other repositories.
+Keep per-runner memory and test parallelism unchanged; separate machines do not
+share the local development machine's memory budget. No paid runners, new tests
+or reduced verification are needed for this concurrency change.
+
+The already-running workflow retains its original cap. Let it finish so its work
+can establish the verified parent, then allow scope selection to check this small
+follow-up without repeating the backend matrix. Do not publish another release.
+Sources: GitHub's [Actions limits](https://docs.github.com/en/actions/reference/limits)
+and [runner billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
