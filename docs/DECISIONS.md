@@ -3045,8 +3045,9 @@ Keep per-runner memory and test parallelism unchanged; separate machines do not
 share the local development machine's memory budget. No paid runners, new tests
 or reduced verification are needed for this concurrency change.
 
-The already-running workflow retains its original cap. Let it finish so its work
-can establish the verified parent, then allow scope selection to check this small
-follow-up without repeating the backend matrix. Do not publish another release.
+Changing the cap affects future workflow runs. An already-running workflow keeps
+its original cap; using the new limit immediately requires cancelling and replacing
+that run, repeating its checks. Preserve the exact-source gates and avoid running
+both versions concurrently. Do not publish another release.
 Sources: GitHub's [Actions limits](https://docs.github.com/en/actions/reference/limits)
 and [runner billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions).

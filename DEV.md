@@ -192,9 +192,10 @@ The final job requires all six parts and all 14 backend profiles,
 checks their source commit and database results, and runs the same strict merge and frontend
 inventory checks. Missing or failed parts cannot satisfy the verification or release gate.
 
-This replaces a serial coverage pass that took about 95 minutes in the last measured run.
-It adds runner setup and artifact transfers; queueing and cold compiler caches affect the
-actual saving. Successful parts remain available for 14 days when retrying a failed job in the
+The first parallel run collected all six parts in 22 minutes 45 seconds, compared with
+95 minutes 41 seconds for the earlier serial job. The final merge waits for the other suites.
+Runner setup, artifact transfers, queueing and cold compiler caches affect the actual saving.
+Successful parts remain available for 14 days when retrying a failed job in the
 same run. After they expire, rerun all jobs.
 `make coverage-all` still runs the complete check locally. Individual `coverage-production`,
 `coverage-development`, `coverage-frontend` and `coverage-databases` targets use the same tests.
