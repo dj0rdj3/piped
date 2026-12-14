@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -138,7 +138,7 @@ function assertReleaseGate(release, verification, matrix = fullVerificationMatri
   assert.match(build, /^ {4}needs: \[verification, verify\]$/m);
   assert.match(publishing, /^ {4}needs: \[verification, verify, build\]$/m);
   assert.match(images, /^ {4}needs: release$/m);
-  assert.doesNotMatch(images, /^ {4}if:/m);
+  assert.match(images, /^ {4}if: \$\{\{ always\(\) && needs\.release\.result == 'success' \}\}$/m);
   assert.ok(
     build.includes(
       "if: ${{ always() && needs.verification.result == 'success' && (needs.verification.outputs.reuse == 'true' || needs.verify.result == 'success') }}",
@@ -343,6 +343,8 @@ test('release publication requires scoped verification of the same commit and re
     ['digest-mismatch: error', 'digest-mismatch: warn'],
     ['artifact-ids: ${{ needs.build.outputs.artifact }}', 'artifact-ids: 1'],
     ['run-id: ${{ github.run_id }}', 'run-id: 1'],
+    ["always() && needs.release.result == 'success'", "needs.release.result == 'success'"],
+    ["always() && needs.release.result == 'success'", 'always()'],
   ]) {
     assert.throws(() => assertReleaseGate(release.replace(...replacement), verification));
   }
@@ -450,6 +452,15 @@ test('the aggregate gate refuses failed, skipped, cancelled and missing matrix r
 test('build and publication gates reject every unsuccessful dependency combination', async () => {
   const source = await workflow('release.yml');
   const condition = (name) => job(source, name).match(/^ {4}if: \$\{\{ (.+) \}\}$/m)[1];
+  for (const result of ['success', 'failure', 'cancelled', 'skipped', '']) {
+    assert.equal(
+      runInNewContext(condition('images'), {
+        needs: { release: { result } },
+        always: () => true,
+      }),
+      result === 'success',
+    );
+  }
   for (const verification of ['success', 'failure', 'cancelled', 'skipped', '']) {
     for (const reuse of ['true', 'false', '']) {
       for (const fallback of ['success', 'failure', 'cancelled', 'skipped', '']) {
@@ -742,3 +753,262 @@ const commit = '1234567890abcdef1234567890abcdef12345678';
     }
   },
 );
+
+function promotionStep(source, name) {
+  const block = source.split(`      - name: ${name}\n`)[1]?.split(/^ {6}- /m)[0];
+  assert.ok(block, `missing promotion step ${name}`);
+  const script = block.match(/^ {8}run: \|\n((?: {10}[^\n]*\n)+)/m);
+  assert.ok(script, `missing promotion script ${name}`);
+  return script[1].replace(/^ {10}/gm, '');
+}
+
+test('image recovery validates tags and authenticates published provenance before registry access', async () => {
+  const source = await workflow('promote-release-image.yml');
+  assert.match(source, /workflow_dispatch:/);
+  assert.doesNotMatch(source, /^ {2}(push|pull_request):/m);
+  assert.match(source, /if: \$\{\{ github\.repository == 'dj0rdj3\/piped' \}\}/);
+  assert.match(source, /ref: refs\/tags\/\$\{\{ inputs\.tag \}\}/);
+  assert.match(source, /persist-credentials: false/);
+  assert.match(source, /contents: read\n {6}packages: write/);
+  assert.doesNotMatch(
+    source,
+    /contents: write|id-token: write|attestations: write|gh release create/,
+  );
+  assert.ok(
+    source.indexOf('Validate the published release tag') <
+      source.indexOf('Check out the published tag'),
+  );
+  assert.ok(
+    source.indexOf('Authenticate the published image digest') < source.indexOf('Sign in to GHCR'),
+  );
+  const script = promotionStep(source, 'Validate the published release tag');
+  for (const [tag, allowed] of [
+    ['v1.1.0', true],
+    ['v0.0.0', true],
+    ['v1.2.3-beta.1', true],
+    ['v1.2.3-' + 'a'.repeat(121), true],
+    ['v1.2.3-' + 'a'.repeat(122), false],
+    ['', false],
+    ['main', false],
+    ['refs/tags/v1.1.0', false],
+    ['v01.1.0', false],
+    ['v1.1.0\n', false],
+    ['v1.1.0; echo unsafe', false],
+  ]) {
+    const result = spawnSync('bash', ['-e', '-u', '-o', 'pipefail', '-c', script], {
+      env: { ...process.env, RELEASE_TAG: tag },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status === 0, allowed, tag);
+  }
+  const promote = promotionStep(source, 'Promote only the authenticated release image');
+  for (const [tag, channel] of [
+    ['v1.1.0', 'latest'],
+    ['v1.2.0-beta1', 'beta'],
+    ['v1.2.0-rc.1', null],
+  ]) {
+    const result = spawnSync(
+      'bash',
+      ['-e', '-u', '-o', 'pipefail', '-c', 'docker() { printf "%s\\0" "$@"; }\n' + promote],
+      {
+        env: {
+          ...process.env,
+          RELEASE_TAG: tag,
+          RELEASE_IMAGE: 'ghcr.io/dj0rdj3/piped@sha256:' + 'a'.repeat(64),
+        },
+        encoding: 'utf8',
+        timeout: 5000,
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.stdout.split('\0').filter(Boolean), [
+      'buildx',
+      'imagetools',
+      'create',
+      '--tag',
+      `ghcr.io/dj0rdj3/piped:${tag}`,
+      ...(channel ? ['--tag', `ghcr.io/dj0rdj3/piped:${channel}`] : []),
+      'ghcr.io/dj0rdj3/piped@sha256:' + 'a'.repeat(64),
+    ]);
+  }
+});
+
+for (const scenario of [
+  'success',
+  'draft',
+  'missing-asset',
+  'uploading-asset',
+  'empty-asset',
+  'asset-list',
+  'release-tag',
+  'format',
+  'version',
+  'commit',
+  'source',
+  'image-repository',
+  'mutable-image',
+  'image-newline',
+  'json',
+  'symlink',
+  'oversize',
+  'live-proof',
+  'bundled-proof',
+]) {
+  test(`image recovery authentication rejects unsafe publication: ${scenario}`, async (t) => {
+    const source = await workflow('promote-release-image.yml');
+    const script = promotionStep(source, 'Authenticate the published image digest');
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'piped-image-promotion-'));
+    t.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const mocks = path.join(directory, 'mocks');
+    await mkdir(mocks);
+    const commit = '1234567890abcdef1234567890abcdef12345678';
+    const image = 'ghcr.io/dj0rdj3/piped@sha256:' + 'a'.repeat(64);
+    const manifest = { format: 1, version: 'v1.1.0', commit, image };
+    if (scenario === 'format') {
+      manifest.format = 2;
+    }
+    if (scenario === 'version') {
+      manifest.version = 'v1.0.0';
+    }
+    if (scenario === 'commit') {
+      manifest.commit = 'b'.repeat(40);
+    }
+    if (scenario === 'image-repository') {
+      manifest.image = 'ghcr.io/attacker/piped@sha256:' + 'a'.repeat(64);
+    }
+    if (scenario === 'mutable-image') {
+      manifest.image = 'ghcr.io/dj0rdj3/piped:latest';
+    }
+    if (scenario === 'image-newline') {
+      manifest.image += '\nRELEASE_IMAGE=unsafe';
+    }
+    await writeFile(
+      path.join(mocks, 'git'),
+      '#!/bin/sh\n[ "$1 $2" = "rev-parse HEAD" ] || exit 99\nprintf "%s\\n" "$PIPED_PROMOTION_SOURCE"\n',
+      { mode: 0o700 },
+    );
+    await writeFile(
+      path.join(mocks, 'gh'),
+      `#!/usr/bin/env node
+import {appendFileSync, writeFileSync, symlinkSync, statSync} from 'node:fs';
+const args = process.argv.slice(2);
+appendFileSync(process.env.PIPED_PROMOTION_CALLS, JSON.stringify(args) + '\\n');
+writeFileSync(process.env.PIPED_PROMOTION_WORK, JSON.stringify({directory: process.cwd(), mode: statSync('.').mode & 0o777}));
+const scenario = process.env.PIPED_PROMOTION_SCENARIO;
+if (args[0] === 'release' && args[1] === 'view') {
+  const assets = ['piped-amd64', 'piped-arm64', 'piped-plugins.tar.gz', 'dependency-inventory.spdx.json', 'release-manifest.json', 'release-manifest.sigstore.json', 'SHA256SUMS'].map((name) => ({name, state: 'uploaded', size: 1}));
+  if (scenario === 'missing-asset') assets.shift();
+  if (scenario === 'uploading-asset') assets[0].state = 'uploading';
+  if (scenario === 'empty-asset') assets[0].size = 0;
+  console.log(JSON.stringify({tagName: scenario === 'release-tag' ? 'v1.0.0' : 'v1.1.0', isDraft: scenario === 'draft', assets: scenario === 'asset-list' ? null : assets}));
+} else if (args[0] === 'release' && args[1] === 'download') {
+  const filename = 'dist/published/release-manifest.json';
+  writeFileSync(filename, scenario === 'json' ? '{' : process.env.PIPED_PROMOTION_MANIFEST);
+  if (scenario === 'symlink') {
+    symlinkSync('release-manifest.json', 'dist/published/release-manifest.sigstore.json');
+  } else {
+    writeFileSync('dist/published/release-manifest.sigstore.json', '{}');
+  }
+  if (scenario === 'oversize') writeFileSync(filename, ' '.repeat(1048577));
+} else if (args[0] === 'attestation' && args[1] === 'verify') {
+  if ((scenario === 'live-proof' && !args.includes('--bundle')) || (scenario === 'bundled-proof' && args.includes('--bundle'))) {
+    console.error('fixture proof rejected'); process.exit(1);
+  }
+} else { console.error('unexpected fixture request'); process.exit(99); }
+`,
+      { mode: 0o700 },
+    );
+    const exported = path.join(directory, 'environment');
+    const result = spawnSync('bash', ['-e', '-u', '-o', 'pipefail', '-c', script], {
+      cwd: directory,
+      encoding: 'utf8',
+      timeout: 5000,
+      env: {
+        ...process.env,
+        PATH: mocks + path.delimiter + process.env.PATH,
+        RELEASE_TAG: 'v1.1.0',
+        GITHUB_ENV: exported,
+        RUNNER_TEMP: directory,
+        PIPED_PROMOTION_CALLS: path.join(directory, 'calls.jsonl'),
+        PIPED_PROMOTION_WORK: path.join(directory, 'work.json'),
+        PIPED_PROMOTION_SOURCE: scenario === 'source' ? 'invalid' : commit,
+        PIPED_PROMOTION_SCENARIO: scenario,
+        PIPED_PROMOTION_MANIFEST: JSON.stringify(manifest),
+      },
+    });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status === 0, scenario === 'success', result.stderr);
+    const work = JSON.parse(await readFile(path.join(directory, 'work.json'), 'utf8'));
+    assert.notEqual(work.directory, directory);
+    assert.equal(work.mode, 0o700);
+    await assert.rejects(lstat(work.directory), { code: 'ENOENT' });
+    const calls = (await readFile(path.join(directory, 'calls.jsonl'), 'utf8'))
+      .trim()
+      .split('\n')
+      .map(JSON.parse);
+    assert.deepEqual(calls[0], [
+      'release',
+      'view',
+      'v1.1.0',
+      '--repo',
+      'dj0rdj3/piped',
+      '--json',
+      'tagName,isDraft,assets',
+    ]);
+    assert.deepEqual(calls[1], [
+      'release',
+      'download',
+      'v1.1.0',
+      '--repo',
+      'dj0rdj3/piped',
+      '--dir',
+      'dist/published',
+      '--pattern',
+      'release-manifest.json',
+      '--pattern',
+      'release-manifest.sigstore.json',
+    ]);
+    if (['success', 'live-proof', 'bundled-proof'].includes(scenario)) {
+      const policy = [
+        '--repo',
+        'dj0rdj3/piped',
+        '--cert-identity',
+        'https://github.com/dj0rdj3/piped/.github/workflows/release.yml@refs/tags/v1.1.0',
+        '--source-digest',
+        commit,
+        '--signer-digest',
+        commit,
+        '--source-ref',
+        'refs/tags/v1.1.0',
+        '--deny-self-hosted-runners',
+      ];
+      assert.deepEqual(calls[2], [
+        'attestation',
+        'verify',
+        'dist/published/release-manifest.json',
+        ...policy,
+      ]);
+      if (scenario !== 'live-proof') {
+        assert.deepEqual(calls[3], [
+          'attestation',
+          'verify',
+          'dist/published/release-manifest.json',
+          '--bundle',
+          'dist/published/release-manifest.sigstore.json',
+          ...policy,
+        ]);
+      }
+      assert.equal(calls.length, scenario === 'live-proof' ? 3 : 4);
+    } else {
+      assert.equal(calls.length, 2);
+      assert.match(result.stderr, /AssertionError|SyntaxError/);
+    }
+    if (scenario === 'success') {
+      assert.equal(await readFile(exported, 'utf8'), `RELEASE_IMAGE=${image}\n`);
+    } else {
+      await assert.rejects(readFile(exported), { code: 'ENOENT' });
+    }
+  });
+}

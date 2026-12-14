@@ -106,6 +106,7 @@ test('verified unchanged backend inputs permit only the appropriate fresh fronte
     'web/tests/scripts/verification-scope.test.js',
     '.github/workflows/verify.yml',
     '.github/workflows/release.yml',
+    '.github/workflows/promote-release-image.yml',
   ]) {
     assert.deepEqual(suites(verificationMatrix([file], true)), ['frontend'], file);
   }

@@ -256,6 +256,7 @@ jobs:
 
   images:
     needs: release
+    if: ${{ always() && needs.release.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

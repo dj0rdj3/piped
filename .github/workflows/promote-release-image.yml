@@ -1,0 +1,119 @@
+name: Promote release image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag to promote
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-image-promotion
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: ${{ github.repository == 'dj0rdj3/piped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Validate the published release tag
+        shell: bash
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$ ]] || (( ${#RELEASE_TAG} > 128 )); then
+            echo 'Invalid release tag.' >&2
+            exit 1
+          fi
+
+      - name: Check out the published tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Set up the pinned metadata toolchain
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.2'
+
+      - name: Authenticate the published image digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_COMMIT=$(git rev-parse HEAD)
+          export SOURCE_COMMIT
+          verification_directory=$(mktemp -d "${RUNNER_TEMP:-/tmp}/piped-release-image.XXXXXX")
+          trap 'rm -rf "$verification_directory"' EXIT
+          cd "$verification_directory"
+          mkdir -p dist/published
+          gh release view "$RELEASE_TAG" --repo dj0rdj3/piped --json tagName,isDraft,assets > dist/published/release.json
+          gh release download "$RELEASE_TAG" --repo dj0rdj3/piped --dir dist/published --pattern release-manifest.json --pattern release-manifest.sigstore.json
+          RELEASE_IMAGE=$(node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { lstat, readFile } from 'node:fs/promises';
+          for (const name of ['release.json', 'release-manifest.json', 'release-manifest.sigstore.json']) {
+            const file = await lstat(`dist/published/${name}`);
+            assert.ok(file.isFile() && file.size <= 1024 * 1024);
+          }
+          const release = JSON.parse(await readFile('dist/published/release.json', 'utf8'));
+          assert.equal(release.tagName, process.env.RELEASE_TAG);
+          assert.equal(release.isDraft, false);
+          assert.ok(Array.isArray(release.assets));
+          for (const name of [
+            'piped-amd64',
+            'piped-arm64',
+            'piped-plugins.tar.gz',
+            'dependency-inventory.spdx.json',
+            'release-manifest.json',
+            'release-manifest.sigstore.json',
+            'SHA256SUMS',
+          ]) {
+            assert.ok(release.assets.some((asset) =>
+              asset.name === name && asset.state === 'uploaded' && asset.size > 0));
+          }
+          assert.match(process.env.SOURCE_COMMIT, /^[a-f0-9]{40}$(?![\s\S])/);
+          const manifest = JSON.parse(await readFile('dist/published/release-manifest.json', 'utf8'));
+          assert.equal(manifest.format, 1);
+          assert.equal(manifest.version, process.env.RELEASE_TAG);
+          assert.equal(manifest.commit, process.env.SOURCE_COMMIT);
+          assert.match(manifest.image, /^ghcr\.io\/dj0rdj3\/piped@sha256:[a-f0-9]{64}$(?![\s\S])/);
+          console.log(manifest.image);
+          NODE
+          )
+          gh attestation verify dist/published/release-manifest.json --repo dj0rdj3/piped --cert-identity "https://github.com/dj0rdj3/piped/.github/workflows/release.yml@refs/tags/$RELEASE_TAG" --source-digest "$SOURCE_COMMIT" --signer-digest "$SOURCE_COMMIT" --source-ref "refs/tags/$RELEASE_TAG" --deny-self-hosted-runners
+          gh attestation verify dist/published/release-manifest.json --bundle dist/published/release-manifest.sigstore.json --repo dj0rdj3/piped --cert-identity "https://github.com/dj0rdj3/piped/.github/workflows/release.yml@refs/tags/$RELEASE_TAG" --source-digest "$SOURCE_COMMIT" --signer-digest "$SOURCE_COMMIT" --source-ref "refs/tags/$RELEASE_TAG" --deny-self-hosted-runners
+          printf 'RELEASE_IMAGE=%s\n' "$RELEASE_IMAGE" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Sign in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Promote only the authenticated release image
+        shell: bash
+        run: |
+          tags=(--tag "ghcr.io/dj0rdj3/piped:$RELEASE_TAG")
+          if [[ "$RELEASE_TAG" != *-* ]]; then
+            tags+=(--tag ghcr.io/dj0rdj3/piped:latest)
+          elif [[ "${RELEASE_TAG#*-}" =~ ^beta([0-9]+)?([.-][a-zA-Z0-9]+)*$ ]]; then
+            tags+=(--tag ghcr.io/dj0rdj3/piped:beta)
+          fi
+          docker buildx imagetools create "${tags[@]}" "$RELEASE_IMAGE"
+
+      - name: Sign out of GHCR
+        if: always()
+        run: docker logout ghcr.io

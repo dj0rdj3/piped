@@ -3170,3 +3170,12 @@ Publish the reviewed changes as stable `v1.1.0`. Update the installer default an
 current binary/checksum links together. Use the existing exact-commit verification,
 signed release workflow and matching Pages deployment; retain additive migrations
 and the established upgrade and recovery protections.
+
+GitHub skipped image promotion when the reused-verification path skipped its
+fallback job. Use an explicit always-evaluated condition requiring successful
+asset publication, so a skipped ancestor cannot suppress promotion. Keep failed,
+cancelled and skipped publication blocked. Provide a manual image-promotion
+recovery workflow for already published releases. Bind both live and bundled
+provenance to the official hosted release workflow, the requested tag and its
+checked-out source commit, then promote only the signed immutable digest. Retain
+published tags and binaries unchanged during recovery.

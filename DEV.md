@@ -342,6 +342,11 @@ leave `:latest` unchanged. The workflow uses the built-in `GITHUB_TOKEN`; no add
 are needed. GitHub Actions must be allowed to write repository contents and packages and issue
 workflow-bound attestations. Set the GHCR package visibility to public if anonymous pulls are wanted.
 
+If signed assets are published but image promotion did not finish, run the
+`Promote release image` workflow with the published tag. It authenticates the
+published manifest against the tag's source commit and official hosted workflow
+before promoting its existing image digest. It does not rebuild release assets.
+
 ## Docker build and startup
 
 Docker builds need no local Go or Node installation. Run `make docker-image`, or
