@@ -234,6 +234,11 @@ private tests, `TestMain` and subtests; new packages automatically join the rema
 jobs must pass. Successful jobs retain their inventories in the bounded verification artifacts.
 The local `test-race-production` and `test-race-development` targets still run their full profiles.
 
+The release graph test renders the current Bake file using Docker's `--print` mode.
+That setup has a 20-second limit; the graph assertions keep the normal five-second
+test limit. This accommodates tool startup while preserving the bounded command and
+all release checks. Regressions cover delayed startup, unsafe graphs and process timeouts.
+
 The full-quota plugin storage test transfers real 1 GiB files through the SDK, including
 replacement and overflow checks. Set `PIPED_TEST_FILE_STREAM_DIRECTORY` to a fast scratch directory
 when the default temporary filesystem cannot sustain that transfer within the unchanged five-second

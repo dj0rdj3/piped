@@ -629,3 +629,99 @@ test('the final coverage gate rejects missing, failed or unexpected collection r
     }
   }
 });
+
+test(
+  'Bake setup tolerates valid six-second startup but rejects unsafe graphs and enforces the existing process deadline',
+  { timeout: 60000 },
+  async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'piped-bake-timeout-'));
+    try {
+      const source = await readFile(
+        path.join(root, 'web/tests/scripts/release-artifacts.test.js'),
+        'utf8',
+      );
+      const start = source.indexOf("describe('the real release Bake graph'");
+      const end = source.indexOf("\ntest('binary and container exports", start);
+      assert.ok(start >= 0 && end > start);
+      const specification = source.slice(start, end);
+      const graph = await readFile(path.join(root, 'release.bake.hcl'), 'utf8');
+      const docker = spawnSync('sh', ['-c', 'command -v docker'], { encoding: 'utf8' });
+      assert.equal(docker.status, 0, docker.stderr);
+      const bin = path.join(directory, 'bin');
+      await mkdir(bin);
+      await writeFile(
+        path.join(bin, 'docker'),
+        `#!${process.execPath}
+const { spawnSync } = require('node:child_process');
+setTimeout(() => {
+  const result = spawnSync(process.env.BAKE_REAL_DOCKER, process.argv.slice(2), { stdio: 'inherit' });
+  process.exit(result.status === null ? 1 : result.status);
+}, Number(process.env.BAKE_TOOL_DELAY_MS));
+`,
+        { mode: 0o700 },
+      );
+      await writeFile(
+        path.join(directory, 'vitest.config.mjs'),
+        "export default { test: { include: ['bake.test.mjs'], environment: 'node', maxWorkers: 1, testTimeout: 5000, hookTimeout: 5000 } };\n",
+      );
+      const prefix = `import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import process from 'node:process';
+import { beforeAll, describe, test } from ${JSON.stringify(path.join(root, 'web/node_modules/vitest/dist/index.js'))};
+const root = ${JSON.stringify(directory)};
+const commit = '1234567890abcdef1234567890abcdef12345678';
+`;
+      const invoke = async (spec, hcl, delay) => {
+        await writeFile(path.join(directory, 'bake.test.mjs'), prefix + spec);
+        await writeFile(path.join(directory, 'release.bake.hcl'), hcl);
+        return spawnSync(
+          process.execPath,
+          [
+            path.join(root, 'web/node_modules/vitest/vitest.mjs'),
+            'run',
+            '--config',
+            'vitest.config.mjs',
+          ],
+          {
+            cwd: directory,
+            encoding: 'utf8',
+            timeout: 30000,
+            maxBuffer: 2 * 1024 * 1024,
+            env: {
+              ...process.env,
+              PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+              BAKE_REAL_DOCKER: docker.stdout.trim(),
+              BAKE_TOOL_DELAY_MS: String(delay),
+            },
+          },
+        );
+      };
+      let result = await invoke(specification, graph, 6000);
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.match(result.stdout, /1 passed/);
+
+      const shortSetup = specification.replace('}, 20000);', '}, 5000);');
+      assert.notEqual(shortSetup, specification, 'the setup-bound mutation must apply');
+      result = await invoke(shortSetup, graph, 6000);
+      assert.equal(result.error, undefined);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stdout + result.stderr, /Hook timed out in 5000ms/);
+
+      const unsafe = graph.replaceAll('no-cache-filter = ["checked"]', 'no-cache-filter = []');
+      assert.notEqual(unsafe, graph, 'the unchecked-stage mutation must apply');
+      result = await invoke(specification, unsafe, 0);
+      assert.equal(result.error, undefined);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stdout + result.stderr, /AssertionError/);
+      assert.match(result.stdout + result.stderr, /checked/);
+
+      result = await invoke(specification, graph, 21000);
+      assert.equal(result.error, undefined);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stdout + result.stderr, /ETIMEDOUT/);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);

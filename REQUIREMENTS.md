@@ -1001,3 +1001,19 @@ failed discovery or execution must not retain an earlier success report.
 Keep full local `test-race-production`, `test-race-development` and `make check`
 entry points unchanged. Add regressions, including a real detectable data race,
 and run the affected checks. Do not add dependencies or publish another release.
+
+## 2026-12-14 - Bound Docker graph setup separately from assertions
+
+Fix the Docker tooling timeout without weakening tests or security guarantees.
+Keep the real `docker buildx bake --print` check mandatory. Render the current
+release graph in a setup hook bounded to the existing 20-second command limit;
+keep graph assertions under the unchanged five-second test limit. Preserve every
+existing assertion, global test defaults, application deadlines and release gate.
+Do not use automatic retries, cached graph output or mocked output for the real
+check. Failed setup must fail verification.
+
+Add regressions using the real renderer with controlled six-second startup, an
+unsafe graph and an operation exceeding the 20-second process limit. Show that
+the five-second setup-budget mutation fails. Scope checks to frontend/tooling and
+docs; runtime code and backend test selection are unchanged. Do not add dependencies
+or publish another release.

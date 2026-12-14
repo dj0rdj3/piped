@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, symlink, truncate } from 'node
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
-import { test } from 'vitest';
+import { beforeAll, describe, test } from 'vitest';
 import {
   currentDatabase,
   databaseRevision,
@@ -490,35 +490,45 @@ test('database freshness reads are bounded, fail closed and cannot redirect to a
   );
 });
 
-test('the actual Bake graph shares checked release stages and cannot tag public images during preparation', () => {
-  const result = spawnSync(
-    'docker',
-    ['buildx', 'bake', '--file', 'release.bake.hcl', '--print', 'release'],
-    {
-      cwd: root,
-      encoding: 'utf8',
-      timeout: 20000,
-      env: { ...process.env, RELEASE_TAG: 'v1.2.3', SOURCE_COMMIT: commit },
-    },
-  );
-  assert.equal(result.status, 0, result.stderr);
-  const bake = JSON.parse(result.stdout);
-  assert.deepEqual(bake.group.release.targets.sort(), ['binaries', 'image', 'plugins']);
-  for (const name of ['binaries', 'image']) {
-    const target = bake.target[name];
-    assert.equal(target.context, '.');
-    assert.equal(target.dockerfile, 'Dockerfile');
-    assert.deepEqual(target.platforms, ['linux/amd64', 'linux/arm64']);
-    assert.deepEqual(target['no-cache-filter'], ['checked']);
-    assert.equal(target.args.PIPED_VERSION, 'v1.2.3');
-  }
-  assert.equal(bake.target.binaries.target, 'binary');
-  assert.equal(bake.target.image.target, 'runtime');
-  assert.equal(bake.target.image.labels['org.opencontainers.image.revision'], commit);
-  assert.equal(bake.target.image.output[0].type, 'image');
-  assert.equal(bake.target.image.output[0].name, 'ghcr.io/dj0rdj3/piped');
-  assert.equal(bake.target.image.output[0]['push-by-digest'], 'true');
-  assert.equal(bake.target.image.output[0].push, 'true');
+describe('the real release Bake graph', () => {
+  let rendered;
+
+  // Docker setup has its own existing bound; graph assertions use the normal test deadline.
+  beforeAll(() => {
+    const result = spawnSync(
+      'docker',
+      ['buildx', 'bake', '--file', 'release.bake.hcl', '--print', 'release'],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: 20000,
+        env: { ...process.env, RELEASE_TAG: 'v1.2.3', SOURCE_COMMIT: commit },
+      },
+    );
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 0, result.stderr);
+    rendered = result.stdout;
+  }, 20000);
+
+  test('the actual Bake graph shares checked release stages and cannot tag public images during preparation', () => {
+    const bake = JSON.parse(rendered);
+    assert.deepEqual(bake.group.release.targets.sort(), ['binaries', 'image', 'plugins']);
+    for (const name of ['binaries', 'image']) {
+      const target = bake.target[name];
+      assert.equal(target.context, '.');
+      assert.equal(target.dockerfile, 'Dockerfile');
+      assert.deepEqual(target.platforms, ['linux/amd64', 'linux/arm64']);
+      assert.deepEqual(target['no-cache-filter'], ['checked']);
+      assert.equal(target.args.PIPED_VERSION, 'v1.2.3');
+    }
+    assert.equal(bake.target.binaries.target, 'binary');
+    assert.equal(bake.target.image.target, 'runtime');
+    assert.equal(bake.target.image.labels['org.opencontainers.image.revision'], commit);
+    assert.equal(bake.target.image.output[0].type, 'image');
+    assert.equal(bake.target.image.output[0].name, 'ghcr.io/dj0rdj3/piped');
+    assert.equal(bake.target.image.output[0]['push-by-digest'], 'true');
+    assert.equal(bake.target.image.output[0].push, 'true');
+  });
 });
 
 test('binary and container exports use the same verified executable and keep the runtime non-root', async () => {

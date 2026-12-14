@@ -3075,3 +3075,20 @@ both profiles, private overlays, nested tests, future packages, discovery failur
 and actual race findings, including rejection of stale success reports. The cost
 is extra runner setup and compilation; the longest package still sets a lower
 bound. No new dependencies or release publication are authorized.
+
+## 2026-12-14 - Separate bounded Docker setup from graph assertions
+
+One frontend coverage job spent 6.002 seconds rendering and checking the real Bake
+graph. The command succeeded and its graph assertions passed, but Vitest's default
+five-second test deadline marked the test as failed. The Docker subprocess already
+had an explicit 20-second limit. The log does not identify why that runner's command
+took six seconds; the harness incorrectly put that bounded operation inside the
+shorter assertion deadline.
+
+Render the real graph in a `beforeAll` hook with the existing 20-second command and
+setup bound. Keep every graph assertion under the default five-second test deadline.
+Setup failure still fails the test. No retries, cached graph output, global timeout
+changes or relaxed release checks are needed. Exercise the actual renderer with a
+six-second startup delay, a five-second setup-bound mutation, an unchecked-stage
+graph mutation and a command exceeding its 20-second limit. This isolates tooling
+startup from assertion time while keeping both existing bounds explicit.
