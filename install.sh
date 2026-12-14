@@ -14,7 +14,7 @@ Usage: sh install.sh [options]
 Download and verify an official Linux binary, then install it without overwriting
 an existing executable. Existing configuration and data are never changed.
 
-  --version VERSION          Release to install (default: v1.0.0).
+  --version VERSION          Release to install (default: v1.1.0).
   --bin-directory DIRECTORY  Executable directory (default: /usr/local/bin).
   --data-directory DIRECTORY Private data directory (default: /var/lib/piped).
   -h, --help                 Show this help.
@@ -106,7 +106,7 @@ PUBLISH
 }
 
 main() (
-  version=v1.0.0
+  version=v1.1.0
   bin_directory=/usr/local/bin
   data_directory=/var/lib/piped
   while [ "$#" -gt 0 ]; do

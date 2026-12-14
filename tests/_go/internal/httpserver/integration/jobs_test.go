@@ -46,12 +46,16 @@ func TestJobHTTPCRUDAndSharedAccess(t *testing.T) {
 	if strings.Contains(w.Body.String(), testPassword) {
 		t.Fatal("password returned")
 	}
+	input["notification_policy"] = "non_success"
 	input["name"], input["version"] = "Updated", job.Version
 	input["execution_mode"], input["stop_on_failure"], input["run_as_sudo"] = "parallel", false, false
 	path := "/api/jobs/" + job.ID
 	w = h.request("PUT", path, input, other)
 	expect(t, w, 200)
 	updated := responseJob(t, w)
+	if updated.NotificationPolicy != "non_success" {
+		t.Fatal("HTTP notification policy lost")
+	}
 	if updated.RunAsSudo || updated.Version != 2 || updated.ExecutionMode != "parallel" || updated.StopOnFailure {
 		t.Fatalf("update failed: %+v", updated)
 	}

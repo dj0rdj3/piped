@@ -502,7 +502,9 @@ df -h /</code></pre>
             Output and run history
           </h2>
           <p class="my-4 text-base leading-8 text-muted">
-            Open a run and select a host to view its terminal. You can respond to prompts, send
+            Open a run to view its terminal. Sequential runs select the active host as execution
+            advances; you can also select a host to review its output. You can respond to prompts,
+            send
             <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
               >Ctrl+C</code
             >
@@ -532,9 +534,11 @@ df -h /</code></pre>
             include the host, job, status, output, and named notification secrets.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
-            Piped attempts delivery once when each host finishes, with a ten-second timeout. A
-            notification failure does not change the job result. Notifications are not queued for
-            later delivery or retried automatically.
+            Piped attempts delivery once when each host finishes, with a ten-second timeout. Enable
+            <strong>Notify only on fail</strong> in a job to skip successful hosts and notify for
+            failed, cancelled, interrupted, and skipped outcomes. A notification failure does not
+            change the job result. Notifications are not queued for later delivery or retried
+            automatically.
           </p>
           <p class="my-4 text-base leading-8 text-muted">
             See the

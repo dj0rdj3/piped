@@ -298,6 +298,10 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
 - Support $host/$job/$status/$output/$output:N and $$; validate JSON before/after expansion,
   escape values by context, limit templates to 64 KiB/rendered bodies to 1 MiB and output
   to 256 KiB. GET has an empty plain-text body. Select at most 64 targets per job.
+- Jobs default to notifying for every host outcome. Offer "Notify only on fail" to
+  suppress successful-host notifications and include failed, cancelled, interrupted
+  and skipped outcomes. Preserve an omitted policy on edit, inherit it on copy, and
+  snapshot it at admission so edits cannot change an active run.
 - Deliver asynchronously once per host completion, with four concurrent deliveries and
   ten-second request limits. Delivery failure does not change run outcomes. No durable
   notification queue, retries or restart replay. Log sanitized diagnostics only.
@@ -524,7 +528,11 @@ unapproved. Refactoring does not authorize dropping databases or existing featur
 
 Preserve routable login/protected pages, safe local return paths, default Jobs landing,
 compact neutral styling, personal accents (lime by default), automatic light/dark mode, mobile containment,
-keyboard accessibility and guarded backdrop/Escape/unload dismissal. Keep shared table
+keyboard accessibility and guarded backdrop/Escape/unload dismissal. Lock background
+scrolling while any dialog is open and route backdrop scrolling to the dialog
+(or its terminal). Sequential execution views select the active host on opening
+and when execution advances; parallel runs retain manual selection. Use the
+project terminal favicon in the app and website. Keep shared table
 controls/64px rows, search/filter/count/loading/error/empty states and secret form guards.
 Use DD MMM [YYYY], HH:MM timestamps; omit the current client year. Execution dates are
 client-local; schedule previews retain server-local calendar time and a timezone label.
@@ -609,7 +617,7 @@ configuration or data. Use private staging, bounded HTTPS-only downloads, atomic
 no-clobber publication, and root/sudo/doas only when required for system paths.
 Keep interactive account creation separate from streamed script input. Do not add
 package-manager, service-manager, or runtime-library dependencies. Point binary and checksum download links to the current latest
-published stable tag (`v1.0.0`), keeping both on the same release. Use the `:latest`
+published stable tag (`v1.1.0`), keeping both on the same release. Use the `:latest`
 image tag in installation examples. Keep installation
 instructions brief and approachable, with automatic checksum verification before
 execution. Use `/var/lib/piped` for documented Docker bind mounts as well.

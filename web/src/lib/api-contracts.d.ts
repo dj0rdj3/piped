@@ -48,6 +48,7 @@ export interface JobInput {
   secrets?: SecretChange[];
   schedule?: { cron: string; enabled: boolean };
   notification_target_ids?: string[];
+  notification_policy?: 'always' | 'non_success';
   copy_from?: { id: string; version: number };
 }
 export interface NotificationInput {

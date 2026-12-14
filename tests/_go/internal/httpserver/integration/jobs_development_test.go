@@ -26,6 +26,7 @@ func TestJobDevelopmentAPIAndMCP(t *testing.T) {
 	excluded := responseHost(t, w)
 	input := jobBody(host.ID)
 	input["host_tags"] = []string{"dynamic"}
+	input["notification_policy"] = "non_success"
 	input["excluded_host_ids"] = []string{excluded.ID}
 	input["secrets"] = []map[string]any{{"name": "API_TOKEN", "value": "mcp-sensitive-job-value"}}
 	expect(t, h.bearerRequest("POST", "/api/development/v1/jobs", readToken, input, nil), 403)
@@ -33,6 +34,9 @@ func TestJobDevelopmentAPIAndMCP(t *testing.T) {
 	w = h.bearerRequest("POST", "/api/development/v1/jobs", token, input, nil)
 	expect(t, w, 201)
 	job := responseJob(t, w)
+	if job.NotificationPolicy != "non_success" {
+		t.Fatal("development API lost notification policy")
+	}
 	if len(job.ExcludedHostIDs) != 1 || job.ExcludedHostIDs[0] != excluded.ID {
 		t.Fatal("development API lost host exclusions")
 	}
@@ -52,7 +56,7 @@ func TestJobDevelopmentAPIAndMCP(t *testing.T) {
 	}
 	tools := h.mcpRequest(t, token, "tools/list", map[string]any{})
 	encoded, _ := json.Marshal(tools)
-	for _, name := range []string{"list_jobs", "save_job", "delete_job", "excluded_host_ids"} {
+	for _, name := range []string{"list_jobs", "save_job", "delete_job", "excluded_host_ids", "notification_policy"} {
 		if !strings.Contains(string(encoded), name) {
 			t.Fatalf("missing MCP tool %s", name)
 		}
@@ -68,11 +72,15 @@ func TestJobDevelopmentAPIAndMCP(t *testing.T) {
 		t.Fatal("MCP list missing job")
 	}
 	input["secrets"] = []map[string]any{{"name": "API_TOKEN"}}
+	input["notification_policy"] = "always"
 	input["id"], input["version"], input["name"] = job.ID, job.Version, "MCP updated job"
 	result = h.mcpRequest(t, token, "tools/call", map[string]any{"name": "save_job", "arguments": input})
 	encoded, _ = json.Marshal(result)
 	if strings.Contains(string(encoded), "mcp-sensitive-job-value") || strings.Contains(string(encoded), `"isError":true`) || !strings.Contains(string(encoded), `"run_as_sudo":true`) || !strings.Contains(string(encoded), "MCP updated job") {
 		t.Fatalf("MCP save failed: %s", encoded)
+	}
+	if !strings.Contains(string(encoded), `"notification_policy":"always"`) {
+		t.Fatal("MCP lost notification policy")
 	}
 	if !strings.Contains(string(encoded), excluded.ID) {
 		t.Fatal("MCP save lost exclusion")

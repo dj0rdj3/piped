@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import { X } from '@lucide/vue';
 import AppButton from './AppButton.vue';
-import { createBackdropDismissal } from '../../lib/dialog-backdrop.ts';
+import { createBackdropDismissal, scrollDialogBackdrop } from '../../lib/dialog-backdrop.ts';
 import { confirmDiscardChanges, registerUnsavedChanges } from '../../lib/unsaved-changes.ts';
 
 const props = defineProps({
@@ -35,8 +35,9 @@ defineExpose({ requestClose });
   <dialog
     ref="dialog"
     :aria-labelledby="titleId"
-    class="m-auto max-h-[calc(100dvh_-_3rem)] w-[calc(100%_-_2rem)] overflow-y-auto rounded-[.9rem] border border-border bg-surface p-[1.35rem] text-foreground shadow-[0_25px_80px_#0000000a] backdrop:bg-black/70 backdrop:backdrop-blur-[3px] max-[560px]:p-[1.3rem] dark:shadow-[0_25px_80px_#00000030] dark:backdrop:bg-black/80"
+    class="m-auto max-h-[calc(100dvh_-_3rem)] w-[calc(100%_-_2rem)] overflow-y-auto overscroll-contain rounded-[.9rem] border border-border bg-surface p-[1.35rem] text-foreground shadow-[0_25px_80px_#0000000a] backdrop:bg-black/70 backdrop:backdrop-blur-[3px] max-[560px]:p-[1.3rem] dark:shadow-[0_25px_80px_#00000030] dark:backdrop:bg-black/80"
     :class="wide ? 'max-w-[36rem]' : 'max-w-[30rem]'"
+    @wheel="scrollDialogBackdrop($event)"
     @cancel.self.prevent="requestClose"
     @pointerdown="backdrop.pointerDown($event)"
     @pointercancel="backdrop.pointerCancel()"

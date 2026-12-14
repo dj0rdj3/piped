@@ -19,11 +19,11 @@ var (
 
 const MaxJobHosts = jobsmodel.MaxJobHosts
 
-const jobColumns = `id, name, script, execution_mode, stop_on_failure, version, created_at, run_as_sudo, schedule_cron, schedule_enabled`
+const jobColumns = `id, name, script, execution_mode, stop_on_failure, version, created_at, run_as_sudo, schedule_cron, schedule_enabled, notification_policy`
 
 func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 	job := Job{NotificationTargetIDs: []string{}, HostIDs: []string{}, HostTags: []string{}, ExcludedHostIDs: []string{}, SecretNames: []string{}, Schedule: &JobSchedule{}}
-	err := row.Scan(&job.ID, &job.Name, &job.Script, &job.ExecutionMode, &job.StopOnFailure, &job.Version, &job.CreatedAt, &job.RunAsSudo, &job.Schedule.Cron, &job.Schedule.Enabled)
+	err := row.Scan(&job.ID, &job.Name, &job.Script, &job.ExecutionMode, &job.StopOnFailure, &job.Version, &job.CreatedAt, &job.RunAsSudo, &job.Schedule.Cron, &job.Schedule.Enabled, &job.NotificationPolicy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Job{}, ErrNotFound
 	}
@@ -159,6 +159,9 @@ func (s *Store) saveJob(ctx context.Context, actor Actor, job Job, secretChanges
 		if current.Version != source.Version {
 			return Job{}, ErrJobChanged
 		}
+		if job.NotificationPolicy == "" {
+			job.NotificationPolicy = current.NotificationPolicy
+		}
 		values, err := jobSecretValues(ctx, tx, source.ID)
 		if err != nil {
 			return Job{}, err
@@ -177,11 +180,17 @@ func (s *Store) saveJob(ctx context.Context, actor Actor, job Job, secretChanges
 		if current.Version != job.Version {
 			return Job{}, ErrJobChanged
 		}
+		if job.NotificationPolicy == "" {
+			job.NotificationPolicy = current.NotificationPolicy
+		}
 		job.CreatedAt = current.CreatedAt
 		if job.Schedule == nil {
 			job.Schedule = current.Schedule
 		}
 		scheduleChanged = *job.Schedule != *current.Schedule
+	}
+	if job.NotificationPolicy == "" {
+		job.NotificationPolicy = "always"
 	}
 	if job.Schedule == nil {
 		job.Schedule = &JobSchedule{}
@@ -196,13 +205,13 @@ func (s *Store) saveJob(ctx context.Context, actor Actor, job Job, secretChanges
 	if create {
 		job.CreatedAt = time.Now().Unix()
 		job.Version = 1
-		_, err = tx.ExecContext(ctx, `INSERT INTO jobs (`+jobColumns+`, schedule_after) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			job.ID, job.Name, job.Script, job.ExecutionMode, job.StopOnFailure, job.Version, job.CreatedAt, job.RunAsSudo, job.Schedule.Cron, job.Schedule.Enabled, job.CreatedAt)
+		_, err = tx.ExecContext(ctx, `INSERT INTO jobs (`+jobColumns+`, schedule_after) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			job.ID, job.Name, job.Script, job.ExecutionMode, job.StopOnFailure, job.Version, job.CreatedAt, job.RunAsSudo, job.Schedule.Cron, job.Schedule.Enabled, job.NotificationPolicy, job.CreatedAt)
 	} else {
 		job.Version++
-		_, err = tx.ExecContext(ctx, `UPDATE jobs SET name = ?, script = ?, execution_mode = ?, stop_on_failure = ?, run_as_sudo = ?, schedule_cron = ?, schedule_enabled = ?, version = ?,
+		_, err = tx.ExecContext(ctx, `UPDATE jobs SET name = ?, script = ?, execution_mode = ?, stop_on_failure = ?, run_as_sudo = ?, schedule_cron = ?, schedule_enabled = ?, notification_policy = ?, version = ?,
 			schedule_after = CASE WHEN ? = 1 THEN ? ELSE schedule_after END WHERE id = ?`,
-			job.Name, job.Script, job.ExecutionMode, job.StopOnFailure, job.RunAsSudo, job.Schedule.Cron, job.Schedule.Enabled, job.Version, scheduleChanged, time.Now().Unix(), job.ID)
+			job.Name, job.Script, job.ExecutionMode, job.StopOnFailure, job.RunAsSudo, job.Schedule.Cron, job.Schedule.Enabled, job.NotificationPolicy, job.Version, scheduleChanged, time.Now().Unix(), job.ID)
 	}
 	if err != nil {
 		if uniqueViolation(err) {

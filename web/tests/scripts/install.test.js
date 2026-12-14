@@ -130,16 +130,16 @@ test.each(['x86_64', 'amd64', 'aarch64', 'arm64'])(
   async (architecture) => {
     const f = await fixture({ env: { PIPED_INSTALL_TEST_ARCH: architecture } });
     const result = await f.invoke();
-    expect(result.stdout).toContain('Installed v1.0.0');
+    expect(result.stdout).toContain('Installed v1.1.0');
     expect(await readFile(path.join(f.bin, 'piped'), 'utf8')).toBe(payload);
     expect((await stat(path.join(f.bin, 'piped'))).mode & 0o777).toBe(0o755);
     expect((await stat(f.data)).mode & 0o777).toBe(0o700);
     expect(await readdir(f.data)).toEqual([]);
     expect(await readdir(f.temporary)).toEqual([]);
     const calls = await readFile(f.env.PIPED_INSTALL_TEST_CALLS, 'utf8');
-    expect(calls).toContain('/v1.0.0/SHA256SUMS');
+    expect(calls).toContain('/v1.1.0/SHA256SUMS');
     expect(calls).toContain(
-      '/v1.0.0/piped-' +
+      '/v1.1.0/piped-' +
         (architecture === 'arm64' || architecture === 'aarch64' ? 'arm64' : 'amd64'),
     );
     expect(calls).toContain('sha256sum -c -');

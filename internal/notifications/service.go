@@ -205,7 +205,7 @@ func (s *Service) deliver(ctx context.Context, target notificationmodel.Notifica
 // NotifyHost delivers once for each selected target after persisted host completion.
 // Failures cannot change execution status; shutdown cancels pending requests.
 func (s *Service) NotifyHost(ctx context.Context, logger *slog.Logger, runID, jobName string, connection executionmodel.Connection, status string) {
-	if len(connection.Notifications) == 0 || ctx.Err() != nil {
+	if len(connection.Notifications) == 0 || ctx.Err() != nil || (connection.NotificationPolicy == "non_success" && status == "succeeded") {
 		return
 	}
 	select {

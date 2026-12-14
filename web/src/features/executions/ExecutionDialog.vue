@@ -7,10 +7,12 @@ import AppButton from '../../components/ui/AppButton.vue';
 import AppDialog from '../../components/ui/AppDialog.vue';
 import StatusMessage from '../../components/ui/StatusMessage.vue';
 import TerminalOutput from './TerminalOutput.vue';
+import { scrollDialogBackdrop } from '../../lib/dialog-backdrop.ts';
 import { api } from '../../lib/api.ts';
 import { formatTimestamp } from '../../lib/date-time.ts';
 import { useExecutionSession } from './useExecutionSession.ts';
 import { defaultSettings, terminalStyle, userSettingsKey } from '../settings/terminal-settings.ts';
+const executionBody = ref<HTMLElement | null>(null);
 const settings = inject(userSettingsKey, ref(defaultSettings));
 const terminalTypography = computed(() => terminalStyle(settings.value));
 const props = defineProps({
@@ -62,7 +64,8 @@ const {
   <dialog
     ref="dialog"
     aria-labelledby="execution-title"
-    class="m-auto h-[calc(100dvh_-_2rem)] max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-none overflow-hidden rounded-lg border border-border bg-surface p-0 text-foreground shadow-xl backdrop:bg-black/70 backdrop:backdrop-blur-[3px] sm:w-[calc(100%_-_12rem)] lg:w-[calc(100%_-_20rem)] dark:backdrop:bg-black/80"
+    class="m-auto h-[calc(100dvh_-_2rem)] max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-none overflow-hidden overscroll-contain rounded-lg border border-border bg-surface p-0 text-foreground shadow-xl backdrop:bg-black/70 backdrop:backdrop-blur-[3px] sm:w-[calc(100%_-_12rem)] lg:w-[calc(100%_-_20rem)] dark:backdrop:bg-black/80"
+    @wheel="scrollDialogBackdrop($event, terminalComponent?.element || executionBody)"
     @cancel.self.prevent="emit('close')"
     @pointerdown="backdrop.pointerDown($event)"
     @pointercancel="backdrop.pointerCancel()"
@@ -86,7 +89,10 @@ const {
           <X :size="18" />
         </AppButton>
       </div>
-      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+      <div
+        ref="executionBody"
+        class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4"
+      >
         <StatusMessage
           v-if="error"
           variant="error"

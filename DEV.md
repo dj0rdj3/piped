@@ -333,10 +333,10 @@ For frontend-only commands, use `npm --prefix web run <script>`; see
 
 ## Releases
 
-Push a version tag such as `v1.0.0` to run `.github/workflows/release.yml`. After verification,
+Push a version tag such as `v1.1.0` to run `.github/workflows/release.yml`. After verification,
 it publishes `piped-amd64`, `piped-arm64`, `piped-plugins.tar.gz`, checksums, signed provenance,
 and the dependency inventory to a GitHub release, plus the multi-platform image
-`ghcr.io/dj0rdj3/piped:v1.0.0`. Stable releases also update `ghcr.io/dj0rdj3/piped:latest`.
+`ghcr.io/dj0rdj3/piped:v1.1.0`. Stable releases also update `ghcr.io/dj0rdj3/piped:latest`.
 Beta releases are marked as prereleases and update `ghcr.io/dj0rdj3/piped:beta`; prereleases
 leave `:latest` unchanged. The workflow uses the built-in `GITHUB_TOKEN`; no additional secrets
 are needed. GitHub Actions must be allowed to write repository contents and packages and issue

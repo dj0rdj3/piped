@@ -241,3 +241,37 @@ test('execution history renders loading, empty and failed responses without fabr
   assert.match(failed.element.textContent, /Session expired/);
   assert.deepEqual(failed.events, [['signed-out']]);
 });
+
+test('execution backdrop scrolling targets the terminal or the empty dialog body', async () => {
+  installTerminalLayout();
+  for (const populated of [false, true]) {
+    const run = {
+      id: 'scroll-run',
+      finished_at: 100,
+      hosts: [{ host_id: 'host', name: 'Host', status: 'succeeded' }],
+    };
+    const view = await mountView('features/executions/ExecutionDialog.vue', {
+      props: { job },
+      request: async (path) => {
+        if (path.endsWith('/runs')) {
+          return { runs: populated ? [run] : [] };
+        }
+        if (path.includes('/output')) {
+          return { chunks: [], truncated: false };
+        }
+        return { run, host_keys: [] };
+      },
+    });
+    const dialog = view.element.querySelector('dialog');
+    const content =
+      view.element.querySelector('[aria-label="Host terminal output"]') ||
+      dialog.querySelector('.overflow-y-auto');
+    const before = content.scrollTop;
+    const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 80 });
+    dialog.dispatchEvent(wheel);
+    assert.equal(wheel.defaultPrevented, true);
+    assert.equal(content.scrollTop, before + 80);
+    assert.equal(dialog.scrollTop, 0);
+    view.unmount();
+  }
+});

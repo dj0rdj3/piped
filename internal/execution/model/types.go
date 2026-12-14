@@ -11,6 +11,7 @@ import (
 
 // Connection contains ciphertext for internal workers only. It is never serialized.
 type Connection struct {
+	NotificationPolicy                 string
 	Notifications                      []notificationmodel.NotificationTarget
 	JobID                              string
 	JobSecrets                         []jobmodel.JobSecret

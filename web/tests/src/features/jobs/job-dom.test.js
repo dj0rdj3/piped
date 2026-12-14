@@ -229,3 +229,39 @@ test('jobs list warns for missing targets and disables Run until refreshed targe
   view.unmount();
   vi.useRealTimers();
 });
+
+test('Notify only on fail persists, inherits on copy, and can be disabled', async () => {
+  for (const mode of ['create', 'edit', 'duplicate']) {
+    const writes = [];
+    const request = async (path, options = {}) => {
+      if (options.method) {
+        writes.push(options.body);
+        return { job };
+      }
+      return resourceRequest(path, options);
+    };
+    const view = await mountView('features/jobs/JobDialog.vue', {
+      props: {
+        mode,
+        target: mode === 'create' ? null : { ...job, notification_policy: 'non_success' },
+      },
+      request,
+    });
+    const control = [...view.element.querySelectorAll('label')]
+      .find((label) => label.textContent.trim() === 'Notify only on fail')
+      .querySelector('input');
+    assert.equal(control.checked, mode !== 'create');
+    if (mode === 'create') {
+      await enter(view.element.querySelector('#job-name'), 'Failure alerts');
+      await enter(view.element.querySelector('#job-script'), 'true');
+      await click(view.element.querySelector('[aria-label="Select Fixture host"]'));
+      await click(control);
+    }
+    await submit(view.element.querySelector('form'));
+    assert.equal(writes[0].notification_policy, 'non_success');
+    await click(control);
+    await submit(view.element.querySelector('form'));
+    assert.equal(writes[1].notification_policy, 'always');
+    view.unmount();
+  }
+});

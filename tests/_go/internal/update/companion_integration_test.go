@@ -156,7 +156,7 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 		// Only release-check waiting is accelerated in these disposable images.
 		// Production code, URLs, TLS, update validation and handoffs stay intact.
 		overrides := []releaseBuildOverride{trustOverride, {path: "internal/update/release.go", before: "time.Since(c.checked) < time.Hour", after: "time.Since(c.checked) < time.Second"}}
-		overrides = append(overrides, schemaReleaseOverrides(index)...)
+		overrides = append(overrides, schemaReleaseOverrides(t, index)...)
 		binary := buildReleaseFixture(t, version, overrides...)
 		directory := filepath.Dir(binary)
 		metadata, err := binaryMetadata(ctx, binary)
@@ -231,6 +231,7 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 				t.Fatal(err)
 			}
 			dataDir, original, token := initializedDataFixture(t, listen, origin)
+			initialMigration := fixtureMigrationVersion(t, dataDir)
 			original = bytes.ReplaceAll(original, []byte("PIPED_DATA_DIRECTORY="+dataDir), []byte("PIPED_DATA_DIRECTORY=/var/lib/piped"))
 			original, oldBundle, newBundle := installOfficialFixture(t, dataDir, "/var/lib/piped", original)
 			write(versions[0]+".tar.gz", oldBundle)
@@ -663,7 +664,7 @@ func TestCompanionUpdatesEntireDeploymentFromTheRealUIEndpoint(t *testing.T) {
 						Version int `json:"version"`
 					} `json:"migrations"`
 				}
-				if err != nil || json.Unmarshal(report, &database) != nil || database.Schema != schemas[expectedIndex] || database.Pending != 0 || len(database.Migrations) == 0 || database.Migrations[len(database.Migrations)-1].Version != 36+expectedIndex {
+				if err != nil || json.Unmarshal(report, &database) != nil || database.Schema != schemas[expectedIndex] || database.Pending != 0 || len(database.Migrations) == 0 || database.Migrations[len(database.Migrations)-1].Version != initialMigration+expectedIndex {
 					t.Fatalf("Compose update did not preserve the expected schema: %v: %s", err, report)
 				}
 				retained, err := os.ReadFile(filepath.Join(dataDir, ".env"))

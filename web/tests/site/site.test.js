@@ -513,10 +513,10 @@ test('documentation matches supported defaults and preserves installation and tr
     examples.indexOf(quickstart.getElementById('download')),
   );
   const installer = await readFile(path.join(webRoot, '../install.sh'), 'utf8');
-  expect(installer).toContain('version=v1.0.0');
+  expect(installer).toContain('version=v1.1.0');
   const download = quickstart.getElementById('download').textContent;
   expect(download).toContain('staging=$(mktemp -d)');
-  expect(download).toContain('releases/download/v1.0.0');
+  expect(download).toContain('releases/download/v1.1.0');
   expect(download).toContain('asset="piped-$(uname -m');
   expect(download.indexOf('sha256sum -c -')).toBeLessThan(download.indexOf('sudo install -m 755'));
   expect(download).not.toContain('sudo curl');
@@ -688,7 +688,7 @@ test.each([
     if (expected) {
       await execution;
       expect(await readFile(env.PIPED_TEST_DOWNLOAD_URL, 'utf8')).toBe(
-        `https://github.com/dj0rdj3/piped/releases/download/v1.0.0/piped-${expected}\n`,
+        `https://github.com/dj0rdj3/piped/releases/download/v1.1.0/piped-${expected}\n`,
       );
       expect(await readFile(env.PIPED_TEST_CALLS, 'utf8')).toBe('keygen\nregister\nserve\n');
       expect((await stat(path.join(installBin, 'piped'))).mode & 0o777).toBe(0o755);
@@ -928,4 +928,24 @@ test('official plugins have separate opt-in distribution and a complete Proxmox 
       );
     }
   }
+});
+
+test('the app uses the shared terminal favicon and locks page scrolling for open dialogs', async () => {
+  const document = await readDocument(path.join(webRoot, 'index.html'));
+  const icon = document.querySelector('link[rel="icon"]');
+  expect(icon.getAttribute('type')).toBe('image/svg+xml');
+  expect(icon.getAttribute('href')).toBe('/favicon.svg');
+  expect(await readFile(path.join(webRoot, 'public/favicon.svg'), 'utf8')).toBe(
+    await readFile(path.join(siteRoot, 'public/favicon.svg'), 'utf8'),
+  );
+  const favicon = new window.DOMParser().parseFromString(
+    await readFile(path.join(webRoot, 'public/favicon.svg'), 'utf8'),
+    'image/svg+xml',
+  );
+  expect(favicon.querySelector('rect').getAttribute('fill')).toBe('#b5e543');
+  expect(favicon.querySelector('path').getAttribute('stroke')).toBe('#0b0d0a');
+  expect(document.documentElement.classList.contains('has-[dialog[open]]:overflow-hidden')).toBe(
+    true,
+  );
+  expect(document.documentElement.classList.contains('[scrollbar-gutter:stable]')).toBe(true);
 });

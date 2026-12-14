@@ -706,3 +706,107 @@ test('a cancelled HTTP tail cannot reopen a stream or replace output after a hos
   assert.equal(h.sockets.length, 2);
   assert.match(h.sockets[0].url, /\/hosts\/second\/terminal/);
 });
+
+test('sequential execution follows newly active hosts and isolates terminal selections', async (t) => {
+  let current = {
+    id: 'run-one',
+    execution_mode: 'sequential',
+    finished_at: 0,
+    hosts: [
+      { host_id: 'first', status: 'running' },
+      { host_id: 'second', status: 'queued' },
+      { host_id: 'third', status: 'queued' },
+    ],
+  };
+  const h = await streamingSession(t, {
+    initialRun: current,
+    truncated: false,
+    request(path) {
+      if (path === '/runs/run-one') {
+        return { run: current, host_keys: [] };
+      }
+      if (path.includes('/hosts/second/output')) {
+        return { chunks: [{ id: 20, data: btoa('second output') }], truncated: false };
+      }
+      if (path.includes('/hosts/third/output')) {
+        return { chunks: [{ id: 30, data: btoa('third output') }], truncated: false };
+      }
+    },
+  });
+  const firstSocket = h.sockets[0];
+  firstSocket.open();
+  h.state.input = 'first host draft';
+  current = {
+    ...current,
+    hosts: [
+      { host_id: 'first', status: 'succeeded' },
+      { host_id: 'second', status: 'connecting' },
+      { host_id: 'third', status: 'queued' },
+    ],
+  };
+  firstSocket.message({ type: 'state', run: current, host_keys: [] });
+  await settle();
+  assert.equal(h.state.hostID, 'second');
+  assert.equal(firstSocket.readyState, 3);
+  assert.equal(h.state.input, '');
+  assert.equal(h.state.output, 'second output');
+  assert.equal(h.events.at(-1)[1].hostID, 'second');
+  // Reviewing an earlier host stays possible until execution advances again.
+  h.state.hostID = 'first';
+  h.state.selectHost();
+  await settle();
+  current = {
+    ...current,
+    hosts: [
+      { host_id: 'first', status: 'succeeded' },
+      { host_id: 'second', status: 'running' },
+      { host_id: 'third', status: 'queued' },
+    ],
+  };
+  h.state.applyRunState({ run: current, host_keys: [] });
+  assert.equal(h.state.hostID, 'first');
+  h.state.selectRun();
+  await settle();
+  assert.equal(h.state.hostID, 'second');
+  current = {
+    ...current,
+    hosts: [
+      { host_id: 'first', status: 'succeeded' },
+      { host_id: 'second', status: 'succeeded' },
+      { host_id: 'third', status: 'awaiting_approval' },
+    ],
+  };
+  const secondSocket = h.sockets.at(-2);
+  secondSocket.open();
+  const previousSelections = h.events.length;
+  secondSocket.message({ type: 'state', run: current, host_keys: [] });
+  assert.equal(h.events.length, previousSelections + 1);
+  await settle();
+  assert.equal(h.state.hostID, 'third');
+  assert.equal(h.state.output, 'third output');
+  // Completed history must retain a user's host selection.
+  current = {
+    ...current,
+    finished_at: 100,
+    hosts: current.hosts.map((host) => ({ ...host, status: 'succeeded' })),
+  };
+  h.state.applyRunState({ run: current, host_keys: [] });
+  assert.equal(h.state.hostID, 'third');
+});
+
+test('opening a sequential run selects the active host while parallel runs keep the chosen host', async (t) => {
+  for (const execution_mode of ['sequential', 'parallel']) {
+    const current = {
+      id: 'run-one',
+      execution_mode,
+      finished_at: 0,
+      hosts: [
+        { host_id: 'first', status: 'succeeded' },
+        { host_id: 'second', status: 'running' },
+      ],
+    };
+    const h = await streamingSession(t, { initialRun: current, truncated: false });
+    assert.equal(h.state.hostID, execution_mode === 'sequential' ? 'second' : 'first');
+    assert.equal(h.calls.filter(({ path }) => path === '/runs/run-one').length, 1);
+  }
+});

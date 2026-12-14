@@ -380,6 +380,11 @@ JSON body templates must be valid JSON before expansion, with all variables insi
 outside escape sequences. Rendered bodies, including literal text, are limited to 1 MiB; invalid or
 oversized bodies are never sent.
 
+Job requests/responses include `notification_policy`: `always` (default) or
+`non_success` (the "Notify only on fail" option). The latter suppresses successful
+hosts and includes failed, cancelled, interrupted and skipped outcomes. Omission
+preserves the policy on edit and inherits it on copy. Admission snapshots the policy.
+
 Job requests/responses include `notification_target_ids` (at most 64). On creation, omission selects
 enabled default targets; an explicit `[]` selects none. On edit, omission preserves the selection;
 on duplication, omission copies the source selection. Changing defaults does not change saved jobs.

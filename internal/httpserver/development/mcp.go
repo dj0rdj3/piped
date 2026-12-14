@@ -234,6 +234,7 @@ func (s *server) registerHostMCPTools(server *mcp.Server, actor store.Actor) {
 
 // Job tools manage definitions only; scripts are never executed here.
 type saveJobToolInput struct {
+	NotificationPolicy    string             `json:"notification_policy,omitempty"`
 	NotificationTargetIDs []string           `json:"notification_target_ids,omitempty"`
 	CopyFrom              *store.JobCopy     `json:"copy_from,omitempty"`
 	Schedule              *store.JobSchedule `json:"schedule,omitempty"`
@@ -269,7 +270,7 @@ func (s *server) registerJobMCPTools(server *mcp.Server, actor store.Actor) {
 			items, err := s.config.Jobs.List(ctx, actor)
 			return map[string]any{"jobs": items, "server_timezone": jobs.ServerTimezone()}, err
 		})
-	registerMCPTool(s, server, actor, "save_job", "Create or update a job definition. Updates require id and current version. Secret values are write-only. Omit secrets to preserve them; a provided array replaces the list, with omitted values preserving named secrets. An empty array removes all secrets. Host IDs are ordered; host_tags includes any matching tagged hosts on each future run, deduplicated after individual hosts. excluded_host_ids excludes specific hosts while retaining dynamic tags; omit or use [] to clear exclusions on save. Exclusions cannot overlap individual host IDs. notification_target_ids selects webhook targets; omit to preserve on edit, copy source selections on duplication, or use defaults on creation. An empty array disables notifications. run_as_sudo requests elevation only on hosts with sudo enabled. schedule uses five-field server-timezone cron. On creation, copy_from with source id/version copies encrypted secrets server-side and requires jobs:read; omitted secret values keep source values. Copies do not inherit an enabled schedule; explicitly enabling one requires runs:write. Enabled schedules also require runs:write. Omit schedule to preserve it. Does not run the script immediately.", store.ScopeJobsWrite, true,
+	registerMCPTool(s, server, actor, "save_job", "Create or update a job definition. Updates require id and current version. Secret values are write-only. Omit secrets to preserve them; a provided array replaces the list, with omitted values preserving named secrets. An empty array removes all secrets. Host IDs are ordered; host_tags includes any matching tagged hosts on each future run, deduplicated after individual hosts. excluded_host_ids excludes specific hosts while retaining dynamic tags; omit or use [] to clear exclusions on save. Exclusions cannot overlap individual host IDs. notification_target_ids selects webhook targets; omit to preserve on edit, copy source selections on duplication, or use defaults on creation. An empty array disables notifications. notification_policy is always (default) or non_success (Notify only on fail); omit to preserve on edit or inherit on copy. run_as_sudo requests elevation only on hosts with sudo enabled. schedule uses five-field server-timezone cron. On creation, copy_from with source id/version copies encrypted secrets server-side and requires jobs:read; omitted secret values keep source values. Copies do not inherit an enabled schedule; explicitly enabling one requires runs:write. Enabled schedules also require runs:write. Omit schedule to preserve it. Does not run the script immediately.", store.ScopeJobsWrite, true,
 		func(ctx context.Context, input saveJobToolInput) (any, error) {
 			defer func() {
 				for index := range input.Secrets {
@@ -277,7 +278,7 @@ func (s *server) registerJobMCPTools(server *mcp.Server, actor store.Actor) {
 				}
 			}()
 			job, err := s.config.Jobs.Save(ctx, actor, input.ID, jobs.Input{
-				Name: input.Name, Script: input.Script, HostIDs: input.HostIDs, HostTags: input.HostTags, ExcludedHostIDs: input.ExcludedHostIDs, ExecutionMode: input.ExecutionMode, NotificationTargetIDs: input.NotificationTargetIDs,
+				Name: input.Name, Script: input.Script, HostIDs: input.HostIDs, HostTags: input.HostTags, ExcludedHostIDs: input.ExcludedHostIDs, ExecutionMode: input.ExecutionMode, NotificationTargetIDs: input.NotificationTargetIDs, NotificationPolicy: input.NotificationPolicy,
 				CopyFrom: input.CopyFrom, Schedule: input.Schedule, Secrets: input.Secrets, RunAsSudo: input.RunAsSudo, StopOnFailure: input.StopOnFailure, Version: input.Version,
 			})
 			return map[string]any{"job": job}, err

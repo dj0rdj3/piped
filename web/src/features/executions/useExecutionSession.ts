@@ -22,6 +22,14 @@ import { createExecutionStream } from './execution-stream.ts';
 import { createTerminalViewport } from './terminal-viewport.ts';
 import { createBackdropDismissal } from '../../lib/dialog-backdrop.ts';
 
+function activeSequentialHost(run?: Run | null) {
+  return run?.execution_mode === 'sequential' && !run.finished_at
+    ? run.hosts.find((target) =>
+        ['connecting', 'awaiting_approval', 'running'].includes(target.status),
+      )
+    : undefined;
+}
+
 export function useExecutionSession(
   props: ExecutionProps,
   emit: (event: 'close' | 'selection' | 'signed-out', ...args: unknown[]) => void,
@@ -78,7 +86,11 @@ export function useExecutionSession(
         void loadOlderOutput();
       }
     },
-    onState: applyRunState,
+    onState(result) {
+      if (applyRunState(result)) {
+        void poller.refresh({ history: false });
+      }
+    },
     onAuthError: () => emit('signed-out'),
     refresh: (options) => void poller.refresh(options),
     display: displayOutput,
@@ -134,12 +146,21 @@ export function useExecutionSession(
   });
   function selectRun() {
     run.value = runDetails.get(runID.value) || null;
-    hostID.value = runHosts.get(runID.value) || run.value?.hosts[0]?.host_id || '';
+    hostID.value =
+      activeSequentialHost(run.value)?.host_id ||
+      runHosts.get(runID.value) ||
+      run.value?.hosts[0]?.host_id ||
+      '';
     keys.value = [];
     approval.value = null;
     selectHost();
   }
   function selectHost() {
+    activateHost();
+    emitSelection();
+    void poller.refresh({ history: false });
+  }
+  function activateHost() {
     actionRequest++;
     busy.value = false;
     connection.stop();
@@ -159,8 +180,6 @@ export function useExecutionSession(
     historyPhase.value = 'idle';
     historyRequest++;
     outputLoading.value = !buffer?.loaded;
-    emitSelection();
-    void poller.refresh({ history: false });
   }
   function selectedBuffer() {
     if (!runID.value || !hostID.value) {
@@ -206,9 +225,15 @@ export function useExecutionSession(
       return;
     }
     applyRunState(result);
-    await readOutput(signal);
+    if (!signal.aborted) {
+      await readOutput(signal);
+    }
   }
   function applyRunState(result: RunView) {
+    const previousActive = activeSequentialHost(runDetails.get(runID.value));
+    const active = activeSequentialHost(result.run);
+    const followActive =
+      active && active.host_id !== previousActive?.host_id && active.host_id !== hostID.value;
     run.value = result.run;
     runDetails.delete(runID.value);
     runDetails.set(runID.value, result.run);
@@ -232,6 +257,10 @@ export function useExecutionSession(
     if (!run.value.hosts.some((target) => target.host_id === hostID.value)) {
       hostID.value = run.value.hosts[0]?.host_id || '';
     }
+    if (followActive) {
+      hostID.value = active.host_id;
+      activateHost();
+    }
     emitSelection();
     for (const key of keys.value) {
       const identity = `${runID.value}/${key.host_id}/${key.fingerprint}`;
@@ -240,6 +269,7 @@ export function useExecutionSession(
         approval.value = key;
       }
     }
+    return followActive;
   }
   function reportPollError(caught: unknown) {
     const err = caught as ErrorDetails;

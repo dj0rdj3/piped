@@ -419,7 +419,7 @@
               installed, plus SSH access to the servers you want to manage.
             </p>
             <p class="my-4 text-base leading-8 text-muted">
-              These commands install the stable v1.0.0 release.
+              These commands install the stable v1.1.0 release.
             </p>
           </section>
           <section
@@ -533,7 +533,7 @@
   staging=$(mktemp -d); trap 'rm -rf "$staging"' EXIT
   cd "$staging" || exit 1
   asset="piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
-  release=https://github.com/dj0rdj3/piped/releases/download/v1.0.0
+  release=https://github.com/dj0rdj3/piped/releases/download/v1.1.0
   curl -qfL --proto '=https' --proto-redir '=https' -O "$release/$asset" -O "$release/SHA256SUMS" &amp;&amp;
   grep -E "^[a-f0-9]{64}  $asset$" SHA256SUMS | sha256sum -c - &amp;&amp;
   sudo install -m 755 "$asset" /usr/local/bin/piped

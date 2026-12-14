@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { createBackdropDismissal } from '../../../src/lib/dialog-backdrop.ts';
+import { createBackdropDismissal, scrollDialogBackdrop } from '../../../src/lib/dialog-backdrop.ts';
 
 function fixture() {
   const dialog = {
@@ -67,4 +67,42 @@ test('drags across the edge and cancelled gestures do not dismiss', () => {
   f.backdrop.pointerDown(f.event(50, 200));
   f.backdrop.click(f.event(50, 200, {}));
   assert.equal(f.closed(), 0);
+});
+
+test('backdrop wheel gestures scroll dialog content in pixels, lines and pages', () => {
+  const dialog = { scrollTop: 0, scrollLeft: 0, clientHeight: 300, clientWidth: 500 };
+  const content = { scrollTop: 100, scrollLeft: 0, clientHeight: 200, clientWidth: 640 };
+  const event = (deltaY, deltaMode = 0, overrides = {}) => ({
+    target: dialog,
+    currentTarget: dialog,
+    deltaY,
+    deltaX: 2,
+    deltaMode,
+    preventDefault() {
+      this.defaultPrevented = true;
+    },
+    ...overrides,
+  });
+  const pixels = event(50);
+  scrollDialogBackdrop(pixels, null);
+  assert.equal(pixels.defaultPrevented, true);
+  assert.equal(dialog.scrollTop, 50);
+  assert.equal(dialog.scrollLeft, 2);
+  scrollDialogBackdrop(event(-2, 1), content);
+  assert.equal(content.scrollTop, 68);
+  assert.equal(content.scrollLeft, 32);
+  scrollDialogBackdrop(event(1, 2), content);
+  assert.equal(content.scrollTop, 268);
+  assert.equal(content.scrollLeft, 1312);
+  assert.equal(dialog.scrollTop, 50);
+  for (const overrides of [{ target: {} }, { ctrlKey: true }, { defaultPrevented: true }]) {
+    const ignored = event(50, 0, overrides);
+    let prevented = false;
+    ignored.preventDefault = () => {
+      prevented = true;
+    };
+    scrollDialogBackdrop(ignored, content);
+    assert.equal(prevented, false);
+    assert.equal(content.scrollTop, 268);
+  }
 });

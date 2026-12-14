@@ -182,7 +182,7 @@ function onKey(event: KeyboardEvent) {
     tabindex="0"
     :aria-label="label"
     :style="typography"
-    class="h-full max-w-full overflow-auto rounded-md bg-neutral-950 p-3 font-mono text-xs leading-relaxed text-neutral-100 [overflow-anchor:none]"
+    class="h-full max-w-full overflow-auto overscroll-contain rounded-md bg-neutral-950 p-3 font-mono text-xs leading-relaxed text-neutral-100 [overflow-anchor:none]"
     @scroll.passive="scrollTop = ($event.target as HTMLElement).scrollTop"
     @keydown="onKey"
   >

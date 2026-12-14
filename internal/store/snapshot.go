@@ -50,7 +50,7 @@ var snapshotTables = []snapshotTable{
 	{"encryption_settings", "id,verification"},
 	{"credentials", "id,name,public_key,fingerprint,algorithm,has_passphrase,encrypted_secret,created_at"},
 	{"hosts", "id,name,address,port,username,credential_id,encrypted_password,run_as_sudo,encrypted_sudo_password,tags,version,created_at"},
-	{"jobs", "id,name,script,execution_mode,stop_on_failure,version,created_at,run_as_sudo,schedule_cron,schedule_enabled,schedule_after,last_schedule_minute"},
+	{"jobs", "id,name,script,execution_mode,stop_on_failure,version,created_at,run_as_sudo,schedule_cron,schedule_enabled,schedule_after,last_schedule_minute,notification_policy"},
 	{"job_hosts", "job_id,host_id,position"},
 	{"job_secrets", "job_id,name,encrypted_value"},
 	{"runs", "run_sequence,id,job_id,job_name,script,execution_mode,stop_on_failure,status,started_at,finished_at,run_as_sudo,run_source,scheduled_at"},

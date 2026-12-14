@@ -7,6 +7,7 @@ type JobSchedule struct {
 }
 
 type Job struct {
+	NotificationPolicy    string         `json:"notification_policy"`
 	NotificationTargetIDs []string       `json:"notification_target_ids"`
 	LatestRun             *JobRunSummary `json:"latest_run,omitempty"`
 	Schedule              *JobSchedule   `json:"schedule"`

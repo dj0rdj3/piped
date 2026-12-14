@@ -48,6 +48,7 @@ func New(ctx context.Context, db Repository, vault *secrets.Vault) (*Service, er
 }
 
 type Input struct {
+	NotificationPolicy    string                `json:"notification_policy,omitempty"`
 	NotificationTargetIDs []string              `json:"notification_target_ids,omitempty"`
 	CopyFrom              *jobmodel.JobCopy     `json:"copy_from,omitempty"`
 	Schedule              *jobmodel.JobSchedule `json:"schedule,omitempty"`
@@ -70,6 +71,7 @@ func validID(id string) bool {
 
 func validate(input Input, allowEmpty bool) (jobmodel.Job, error) {
 	job := jobmodel.Job{
+		NotificationPolicy:    input.NotificationPolicy,
 		NotificationTargetIDs: input.NotificationTargetIDs,
 		Name:                  strings.TrimSpace(input.Name),
 		Script:                input.Script,
@@ -87,6 +89,9 @@ func validate(input Input, allowEmpty bool) (jobmodel.Job, error) {
 	}
 	if job.ExecutionMode != "sequential" && job.ExecutionMode != "parallel" {
 		return job, invalid("execution mode must be sequential or parallel")
+	}
+	if job.NotificationPolicy != "" && job.NotificationPolicy != "always" && job.NotificationPolicy != "non_success" {
+		return job, invalid("notification policy must be always or non_success")
 	}
 	if (!allowEmpty && len(input.HostIDs)+len(input.HostTags) == 0) || len(input.HostIDs)+len(input.HostTags) > jobmodel.MaxJobHosts {
 		return job, invalid("select between 1 and 1000 individual hosts or tags")

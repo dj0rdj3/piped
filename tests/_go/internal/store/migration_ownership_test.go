@@ -29,7 +29,7 @@ func TestSchemaChangesRefuseActiveExecutionOwner(t *testing.T) {
 	}
 	// Simulate a newly opened beta6 database, before guard-table initialization.
 	db.db.guarded = false
-	for _, query := range []string{"DROP TABLE plugin_connection_trust", "DROP TABLE restore_state", dropRetentionIndex, "DROP TABLE update_guard"} {
+	for _, query := range []string{"DROP TABLE plugin_connection_trust", "DROP TABLE restore_state", dropRetentionIndex, "DROP TABLE update_guard", "ALTER TABLE jobs DROP COLUMN notification_policy"} {
 		if _, err := db.db.ExecContext(ctx, query); err != nil {
 			t.Fatal(err)
 		}

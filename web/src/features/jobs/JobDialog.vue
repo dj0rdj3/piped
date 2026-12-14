@@ -39,6 +39,7 @@ const {
   hosts,
   notificationTargets,
   notificationIDs,
+  notificationPolicy,
   query,
   error,
   busy,
@@ -233,6 +234,16 @@ const {
           >
             Notifications
           </legend>
+          <label class="mb-3 inline-flex items-center gap-2 text-sm">
+            <input
+              v-model="notificationPolicy"
+              type="checkbox"
+              true-value="non_success"
+              false-value="always"
+              class="size-4 shrink-0 accent-accent"
+            />
+            Notify only on fail
+          </label>
           <StatusMessage
             v-if="notificationError"
             variant="error"

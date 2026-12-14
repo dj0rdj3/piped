@@ -51,7 +51,7 @@ func TestRestoreRejectsPopulatedServerBeforeApplyingAnyPendingMigration(t *testi
 		t.Fatal(err)
 	}
 	// Recreate the immediately preceding schema in this disposable fixture.
-	if _, err := db.db.ExecContext(ctx, "DROP TABLE plugin_connection_trust"); err != nil {
+	if _, err := db.db.ExecContext(ctx, "ALTER TABLE jobs DROP COLUMN notification_policy"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.db.ExecContext(ctx, "DELETE FROM schema_migrations WHERE version = ?", version.Migrations[len(version.Migrations)-1].Version); err != nil {

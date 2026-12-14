@@ -3141,3 +3141,32 @@ source archives have no Git inventory, so they use the public-file allowlist. Fo
 the selected public inputs in the temporary repository so intentionally tracked fixtures are
 retained even when their names match ignore patterns. Git hooks and filesystem monitors remain
 disabled for these local snapshot operations.
+
+## 2026-12-14 - Dialog scrolling and job notifications
+
+Lock the background while a native dialog is open and route backdrop wheel
+gestures to its content, including the execution terminal. Keep native control
+scrolling, zoom, nested dialogs and dismissal guards. Reuse the website's terminal
+favicon in the app, with a lime background and dark terminal mark. Sequential execution views select the currently active host
+on opening and whenever a new host becomes active; manual history review remains
+available between transitions. Parallel views keep their selected host.
+
+Applying sequential run state resets the host selection without refreshing the
+poll that supplied that state. Stream-driven transitions request a new poll;
+HTTP polls continue directly to the selected host's output. Share the selection
+reset with manual navigation so input clearing, stream cancellation and output
+isolation stay consistent, with one selection event per state update.
+
+Jobs default to all host-completion notifications. The "Notify only on fail"
+checkbox selects the `non_success` notification policy, suppressing successful
+hosts while including failed, cancelled, interrupted and skipped outcomes. Persist
+the policy with additive migrations for every database family, preserve omitted
+edits and copied values, and snapshot it for active runs. Keep delivery bounds,
+masking, authority and failure isolation unchanged.
+
+## 2026-12-14 - Release 1.1.0
+
+Publish the reviewed changes as stable `v1.1.0`. Update the installer default and
+current binary/checksum links together. Use the existing exact-commit verification,
+signed release workflow and matching Pages deployment; retain additive migrations
+and the established upgrade and recovery protections.

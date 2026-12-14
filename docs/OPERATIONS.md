@@ -64,7 +64,7 @@ private temporary directory. Verify it before copying anything into the executab
   staging=$(mktemp -d); trap 'rm -rf "$staging"' EXIT
   cd "$staging" || exit 1
   asset="piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
-  release=https://github.com/dj0rdj3/piped/releases/download/v1.0.0
+  release=https://github.com/dj0rdj3/piped/releases/download/v1.1.0
   curl -qfL --proto '=https' --proto-redir '=https' -O "$release/$asset" -O "$release/SHA256SUMS" &&
   grep -E "^[a-f0-9]{64}  $asset$" SHA256SUMS | sha256sum -c - &&
   sudo install -m 755 "$asset" /usr/local/bin/piped
@@ -82,7 +82,7 @@ Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in. Piped uses `/va
 and `/var/lib/piped/piped.db`, regardless of the working directory. For an existing installation,
 use [integrated updates](#integrated-updates) or the [manual upgrade procedure](#upgrade-and-recover).
 The binary and checksum links use the same stable release tag,
-`v1.0.0`.
+`v1.1.0`.
 
 To use another configuration file, set `PIPED_ENV_FILE` before running any command:
 

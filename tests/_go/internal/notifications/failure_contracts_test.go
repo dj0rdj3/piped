@@ -258,3 +258,38 @@ func TestNotificationCancellationWhileWaitingAndAfterOutputReadCannotDeliver(t *
 		})
 	}
 }
+
+func TestNotifyOnlyOnFailSuppressesSuccessBeforeReadingOutput(t *testing.T) {
+	service, _, _, _ := notificationFixture(t)
+	reads := 0
+	service.output = notificationOutputFunc(func(context.Context, string, string) (string, error) {
+		reads++
+		return "masked output", nil
+	})
+	var deliveries []string
+	service.client = &http.Client{Transport: notificationTransport(func(r *http.Request) (*http.Response, error) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+		}
+		deliveries = append(deliveries, string(body))
+		return &http.Response{StatusCode: 204, Body: io.NopCloser(strings.NewReader("")), Header: make(http.Header)}, nil
+	})}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	connection := store.Connection{NotificationPolicy: "non_success", Host: store.Host{ID: "host", Name: "Host"}, Notifications: []store.NotificationTarget{{ID: "hook", Type: "webhook", Method: "POST", ContentType: "text/plain", Body: "$status", Endpoint: &Endpoint{URL: "https://example.invalid/hook"}}}}
+	service.NotifyHost(context.Background(), logger, "run", "Job", connection, "succeeded")
+	if reads != 0 || len(deliveries) != 0 {
+		t.Fatal("successful host accessed output or delivered a failure notification")
+	}
+	for _, status := range []string{"failed", "cancelled", "interrupted", "skipped"} {
+		service.NotifyHost(context.Background(), logger, "run", "Job", connection, status)
+		if deliveries[len(deliveries)-1] != status {
+			t.Fatal("non-success notification missing or wrong", deliveries)
+		}
+	}
+	connection.NotificationPolicy = "always"
+	service.NotifyHost(context.Background(), logger, "run", "Job", connection, "succeeded")
+	if reads != 5 || len(deliveries) != 5 || deliveries[4] != "succeeded" || len(service.slots) != 0 {
+		t.Fatal("all-outcomes notification or capacity release failed", reads, deliveries)
+	}
+}

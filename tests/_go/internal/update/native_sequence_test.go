@@ -65,7 +65,7 @@ func TestNativeUIUpdatesRefreshBothProcessesTwiceAndRollbackFailedSupervisor(t *
 	schemas := make([]string, len(versions))
 	for index, version := range versions {
 		selected := append([]releaseBuildOverride{}, overrides...)
-		selected = append(selected, schemaReleaseOverrides(index)...)
+		selected = append(selected, schemaReleaseOverrides(t, index)...)
 		if index == 4 {
 			selected = append(selected, releaseBuildOverride{path: "cmd/piped/main.go",
 				before: "if options.command == \"serve\" {\n\t\tif err := recovery.Resume",
@@ -100,6 +100,7 @@ func TestNativeUIUpdatesRefreshBothProcessesTwiceAndRollbackFailedSupervisor(t *
 	listen := listener.Addr().String()
 	listener.Close()
 	directory, configuration, token := initializedDataFixture(t, listen, "http://"+listen)
+	initialMigration := fixtureMigrationVersion(t, directory)
 	configuration, _, _ = installOfficialFixture(t, directory, directory, configuration)
 	// Reproduce a service restart after the installed path was replaced but
 	// before the old supervisor published its later handoff. The candidate
@@ -242,7 +243,7 @@ func TestNativeUIUpdatesRefreshBothProcessesTwiceAndRollbackFailedSupervisor(t *
 		if round == 2 {
 			expectedIndex = 3
 		}
-		if err != nil || json.Unmarshal(report, &database) != nil || database.Schema != schemas[expectedIndex] || database.Pending != 0 || len(database.Migrations) == 0 || database.Migrations[len(database.Migrations)-1].Version != 36+expectedIndex {
+		if err != nil || json.Unmarshal(report, &database) != nil || database.Schema != schemas[expectedIndex] || database.Pending != 0 || len(database.Migrations) == 0 || database.Migrations[len(database.Migrations)-1].Version != initialMigration+expectedIndex {
 			t.Fatalf("native update did not preserve the exact expected schema: %v: %s", err, report)
 		}
 		for _, path := range []string{firstBinary + ".update-pending", firstBinary + ".update-handoff"} {

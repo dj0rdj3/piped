@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -121,17 +122,34 @@ func buildReleaseFixture(t *testing.T, version string, overrides ...releaseBuild
 // Each fixture release adds immutable migrations and a real recoverable table.
 // Earlier definitions are unchanged, so the real migration checksum validation
 // and historical schema restoration remain part of every process-level test.
-func schemaReleaseOverrides(additions int) []releaseBuildOverride {
+func schemaReleaseOverrides(t *testing.T, additions int) []releaseBuildOverride {
+	t.Helper()
+	latest := map[string]int{}
+	for _, family := range []string{"sqlite", "postgres", "mysql"} {
+		entries, err := os.ReadDir(filepath.Join("..", "store", "migrations", family))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") {
+				continue
+			}
+			version, err := strconv.Atoi(strings.SplitN(entry.Name(), "_", 2)[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if version > latest[family] {
+				latest[family] = version
+			}
+		}
+	}
 	var overrides []releaseBuildOverride
 	var tables strings.Builder
 	for index := 1; index <= additions; index++ {
 		name := fmt.Sprintf("release_fixture_%d", index)
 		tables.WriteString(fmt.Sprintf("\n\t{%q, \"id,value\"},", name))
 		for _, family := range []string{"sqlite", "postgres", "mysql"} {
-			number := 36 + index
-			if family != "sqlite" {
-				number++
-			}
+			number := latest[family] + index
 			overrides = append(overrides, releaseBuildOverride{path: fmt.Sprintf("internal/store/migrations/%s/%03d_fixture_%d.sql", family, number, index), after: "CREATE TABLE " + name + " (id VARCHAR(100) PRIMARY KEY, value TEXT NOT NULL);\n"})
 		}
 	}
@@ -170,6 +188,15 @@ func copyBuildInput(t *testing.T, root, destination, name string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func fixtureMigrationVersion(t *testing.T, directory string) int {
+	t.Helper()
+	version, err := store.InspectDatabaseVersion(context.Background(), store.Config{Path: filepath.Join(directory, "piped.db")})
+	if err != nil || len(version.Migrations) == 0 {
+		t.Fatal("fixture has no initialized migration history", err)
+	}
+	return version.Migrations[len(version.Migrations)-1].Version
 }
 
 func initializedDataFixture(t *testing.T, listen, origin string) (string, []byte, string) {

@@ -59,6 +59,7 @@ export interface Job {
   version: number;
   created_at: number;
   notification_target_ids: string[];
+  notification_policy: 'always' | 'non_success';
   secret_names: string[];
   schedule: Schedule;
   latest_run?: RunSummary;

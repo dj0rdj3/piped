@@ -67,6 +67,7 @@ func snapshotRun(ctx context.Context, tx writeTransaction, id string, job Job, t
 	}
 	for index := range connections {
 		connections[index].Notifications = notifications
+		connections[index].NotificationPolicy = job.NotificationPolicy
 		connections[index].JobID = job.ID
 		connections[index].JobSecrets = environment
 	}

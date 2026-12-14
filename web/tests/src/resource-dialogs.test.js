@@ -86,3 +86,15 @@ test('credential page opens import and public-key views and explains clipboard f
   );
   assert.ok(view.element.querySelector('#credential-private-key'));
 });
+
+test('backdrop wheel input scrolls a form dialog without dismissing it', async () => {
+  const view = await mountView('components/ui/AppDialog.vue', {
+    props: { title: 'Scrollable form', titleId: 'scroll-test-title' },
+  });
+  const dialog = view.element.querySelector('dialog');
+  const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120 });
+  dialog.dispatchEvent(wheel);
+  assert.equal(wheel.defaultPrevented, true);
+  assert.equal(dialog.scrollTop, 120);
+  assert.equal(view.events.length, 0);
+});

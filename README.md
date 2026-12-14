@@ -9,7 +9,7 @@ Run shell scripts on your servers over SSH from a web interface.
 - Target hosts by tag, exclude individual hosts, and include new tag members automatically.
 - Follow live terminal output, answer prompts, and cancel individual hosts.
 - Manage SSH keys, encrypted passwords and job secrets, and optional host-key approvals.
-- Send templated webhook notifications to the targets selected for each job.
+- Send templated webhook notifications for every completion or only non-success outcomes.
 - Keep run history and compressed logs in SQLite, PostgreSQL, MariaDB, or MySQL.
 - Automate through the [production API](API.md) with scoped personal keys.
 - Extend Piped with approved local [WASM and UI plugins](docs/PLUGINS.md).

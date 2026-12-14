@@ -39,6 +39,7 @@ export function useJobDraft(
   );
   const hosts = ref<Host[]>([]);
   const notificationTargets = ref<NotificationTarget[]>([]);
+  const notificationPolicy = ref(props.target?.notification_policy || 'always');
   const notificationIDs = ref([...(props.target?.notification_target_ids || [])]);
   const initialNotificationIDs = ref([...notificationIDs.value]);
   const query = ref('');
@@ -58,6 +59,7 @@ export function useJobDraft(
       JSON.stringify(notificationIDs.value) === JSON.stringify(initialNotificationIDs.value)
         ? null
         : notificationIDs.value,
+      notificationPolicy.value,
       scheduleEnabled.value,
       cronSchedule.value,
       runAsSudo.value,
@@ -324,6 +326,7 @@ export function useJobDraft(
           host_tags: targetTags.value,
           excluded_host_ids: excludedHostIDs.value,
           notification_target_ids: notificationIDs.value,
+          notification_policy: notificationPolicy.value,
           execution_mode: executionMode.value,
           run_as_sudo: runAsSudo.value,
           schedule: { cron: cronSchedule.value, enabled: scheduleEnabled.value },
@@ -371,6 +374,7 @@ export function useJobDraft(
     hosts,
     notificationTargets,
     notificationIDs,
+    notificationPolicy,
     query,
     error,
     busy,
