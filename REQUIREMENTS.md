@@ -717,7 +717,7 @@ interval; join and flush before durable completion. Keep FULL/fsync durability
 and only expose committed output. Use parameterized multi-row output inserts,
 scan pending raw output for compression, and log persistence deferral once per
 retry episode. Recovery staging compresses the logical snapshot and bounds row
-decoding. Verification defaults to one Go package/frontend worker with bounded
+decoding. Each verification job defaults to one Go package/frontend worker with bounded
 Go/Node memory and CPU settings; explicit operator overrides remain available.
 
 New plugin connections verify certificate chains and hostnames by default. An
@@ -1017,3 +1017,20 @@ unsafe graph and an operation exceeding the 20-second process limit. Show that
 the five-second setup-budget mutation fails. Scope checks to frontend/tooling and
 docs; runtime code and backend test selection are unchanged. Do not add dependencies
 or publish another release.
+
+## 2026-12-14 - Resource-limited local parallel verification and builds
+
+Make existing local verification and native build commands parallel by default, as explicitly
+requested. Reuse CI's complete race package partitions and coverage producers without changing
+suite scope, test assertions, per-worker limits, package deadlines, source inventories or the
+100% coverage requirements. CI workers keep their existing commands without nested scheduling.
+Bound local admission by available CPUs, RAM and cgroup limits, reserving host memory and
+falling back to serial work on smaller machines. Keep explicit serial/job-count controls.
+
+Isolate mutable frontend/build/test outputs in temporary snapshots of current public inputs,
+including uncommitted changes; never copy private deployment state or original Git configuration.
+Preserve normal compiler/dependency caches. Require all selected work, unchanged source and
+unchanged checked binary bytes before promoting build outputs. Failed producers, scans, merge
+or inventory checks fail the command. Preserve local coverage reports and bounded latest-job
+logs under ignored `test-results`; clean temporary workspaces and cancel owned process groups
+with time for fixture cleanup. Add regression and failure tests. Do not publish a release.

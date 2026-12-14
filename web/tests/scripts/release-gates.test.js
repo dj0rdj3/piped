@@ -14,11 +14,15 @@ const root = path.resolve('..');
 const workflow = (name) => readFile(path.join(root, '.github/workflows', name), 'utf8');
 
 test('both complete race profiles retain a bounded budget without filtering cases', () => {
-  const result = spawnSync('make', ['--no-print-directory', '-n', '-o', 'frontend', 'test'], {
-    cwd: root,
-    env: process.env,
-    encoding: 'utf8',
-  });
+  const result = spawnSync(
+    'make',
+    ['--no-print-directory', 'LOCAL_PARALLEL=0', '-n', '-o', 'frontend', 'test'],
+    {
+      cwd: root,
+      env: process.env,
+      encoding: 'utf8',
+    },
+  );
   assert.equal(result.status, 0, result.stderr);
   const commands = result.stdout.split('\n').filter((line) => line.startsWith('CGO_ENABLED=1 '));
   assert.equal(commands.length, 2);
@@ -41,7 +45,7 @@ test('both complete race profiles retain a bounded budget without filtering case
 test('complete coverage collects and requires unchanged-source dependency fixture profiles', () => {
   const result = spawnSync(
     'make',
-    ['--no-print-directory', '-n', '-o', 'frontend', 'coverage-all'],
+    ['--no-print-directory', 'LOCAL_PARALLEL=0', '-n', '-o', 'frontend', 'coverage-all'],
     {
       cwd: root,
       env: process.env,
@@ -85,7 +89,16 @@ test('database verification preserves its memory bound and permits explicit pack
       }
       const result = spawnSync(
         'make',
-        ['--no-print-directory', '-n', '-o', 'frontend', '-o', 'coverage', target],
+        [
+          '--no-print-directory',
+          'LOCAL_PARALLEL=0',
+          '-n',
+          '-o',
+          'frontend',
+          '-o',
+          'coverage',
+          target,
+        ],
         { cwd: root, env: environment, encoding: 'utf8' },
       );
       assert.equal(result.status, 0, result.stderr);
@@ -386,11 +399,15 @@ test('verification reports remain untracked and ignored by Git', () => {
 
 test('separate CI profiles execute the complete local check recipe without omitting or duplicating checks', () => {
   const commands = (targets) => {
-    const result = spawnSync('make', ['--no-print-directory', '-n', '-o', 'frontend', ...targets], {
-      cwd: root,
-      env: process.env,
-      encoding: 'utf8',
-    });
+    const result = spawnSync(
+      'make',
+      ['--no-print-directory', 'LOCAL_PARALLEL=0', '-n', '-o', 'frontend', ...targets],
+      {
+        cwd: root,
+        env: process.env,
+        encoding: 'utf8',
+      },
+    );
     assert.equal(result.status, 0, result.stderr);
     return result.stdout
       .split('\n')

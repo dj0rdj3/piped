@@ -66,10 +66,14 @@ test('coverage expands into exactly six isolated producers and preserves every o
 
 test('the local and split recipes retain both full native profiles, all database profiles, SDK measurements and resource limits', () => {
   const dry = (args) =>
-    execFileSync('make', ['--no-print-directory', '-n', '-o', 'frontend', ...args], {
-      cwd: root,
-      encoding: 'utf8',
-    });
+    execFileSync(
+      'make',
+      ['--no-print-directory', 'LOCAL_PARALLEL=0', '-n', '-o', 'frontend', ...args],
+      {
+        cwd: root,
+        encoding: 'utf8',
+      },
+    );
   const native = dry(['coverage-production', 'coverage-development']);
   const lines = native.split('\n').filter((line) => line.startsWith('PIPED_RECOVERY_'));
   assert.equal(lines.length, 2);
@@ -96,7 +100,14 @@ test('the local and split recipes retain both full native profiles, all database
     const command = coverageShards()[index + 2].command;
     const result = execFileSync(
       'make',
-      ['--no-print-directory', '-n', '-o', 'frontend', ...command.split(' ').slice(1)],
+      [
+        '--no-print-directory',
+        'LOCAL_PARALLEL=0',
+        '-n',
+        '-o',
+        'frontend',
+        ...command.split(' ').slice(1),
+      ],
       { cwd: root, encoding: 'utf8' },
     );
     assert.match(result, /--memory 2g --database-packages --parallel 1 /);

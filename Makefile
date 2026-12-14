@@ -3,9 +3,25 @@
 .PHONY: test-production test-development test-race-production test-race-development test-frontend check-static
 .PHONY: test-race-shard
 
-export GOCACHE := $(CURDIR)/.cache/go-build
-export GOPATH := $(CURDIR)/.cache/go
-export npm_config_cache := $(CURDIR)/.cache/npm
+.DEFAULT_GOAL := setup
+# CI already schedules independent runners. Local commands share one bounded pool.
+LOCAL_CUSTOM_OVERRIDES := $(strip $(foreach name,GO_PACKAGES GO_COVER_PACKAGES GO_TEST GOCACHE GOPATH npm_config_cache DATABASE_COVERAGE_IMAGES DATABASE_COVERAGE_REPORT,$(if $(filter command override,$(origin $(name))),$(name))))
+LOCAL_PARALLEL ?= $(if $(or $(filter true,$(CI)),$(LOCAL_CUSTOM_OVERRIDES)),0,1)
+LOCAL_JOBS ?= auto
+LOCAL_GOALS := check test test-production test-development test-race-production test-race-development test-frontend coverage coverage-all build build-dev lint check-static check-vuln check-gosec check-test-contracts
+.PHONY: local-run $(addprefix build-,$(foreach stage,compile isolation scan,$(addprefix $(stage)-,production development)))
+
+ifeq ($(LOCAL_PARALLEL),1)
+$(LOCAL_GOALS): local-run
+local-run:
+	$(if $(LOCAL_CUSTOM_OVERRIDES),$(error Use LOCAL_PARALLEL=0 with custom suite or cache overrides: $(LOCAL_CUSTOM_OVERRIDES)))
+	node web/scripts/local-verification-cli.mjs "$(LOCAL_JOBS)" $(filter $(LOCAL_GOALS),$(MAKECMDGOALS)) $(if $(filter install,$(MAKECMDGOALS)),build)
+endif
+
+# Resolve shared cache links so isolated workers use identical dependency paths.
+export GOCACHE := $(or $(realpath $(CURDIR)/.cache/go-build),$(CURDIR)/.cache/go-build)
+export GOPATH := $(or $(realpath $(CURDIR)/.cache/go),$(CURDIR)/.cache/go)
+export npm_config_cache := $(or $(realpath $(CURDIR)/.cache/npm),$(CURDIR)/.cache/npm)
 export CGO_ENABLED := 0
 # Keep local verification bounded; operators may explicitly raise these limits.
 export GOMAXPROCS ?= 2
@@ -33,10 +49,19 @@ setup:
 frontend:
 	npm --prefix web run build
 
-build: frontend
+ifneq ($(LOCAL_PARALLEL),1)
+build: build-isolation-production build-scan-production
+build-dev: build-isolation-development build-scan-development
+endif
+
+build-compile-production: frontend
 	mkdir -p bin
 	CGO_ENABLED=0 go build -buildvcs=false -trimpath -o bin/piped ./cmd/piped
+
+build-isolation-production: build-compile-production
 	npm --prefix web run check:production -- ../bin/piped
+
+build-scan-production: build-compile-production
 	$(GOVULNCHECK) -mode=binary bin/piped
 
 install: build
@@ -66,16 +91,21 @@ site:
 site-preview: site
 	npm --prefix web run site:preview
 
-build-dev: frontend-dev
+build-compile-development: frontend-dev
 	mkdir -p bin
 	CGO_ENABLED=0 go build -buildvcs=false -tags development -trimpath -o bin/piped-dev ./cmd/piped
+
+build-isolation-development: build-compile-development
 	npm --prefix web run check:development -- ../bin/piped-dev
+
+build-scan-development: build-compile-development
 	$(GOVULNCHECK) -mode=binary bin/piped-dev
 
 dev: export PIPED_ENV_FILE ?= $(CURDIR)/.env
 dev: frontend-dev
 	CGO_ENABLED=0 go run -buildvcs=false -tags development ./cmd/piped --development --listen 127.0.0.1:8080 --public-url http://127.0.0.1:5173
 
+ifneq ($(LOCAL_PARALLEL),1)
 test-production: frontend
 	CGO_ENABLED=0 $(GO_TEST) test $(GO_PACKAGES)
 
@@ -88,30 +118,38 @@ test-race-production: frontend
 test-race-development: frontend
 	CGO_ENABLED=1 $(GO_TEST) test -tags development -race -timeout=30m $(GO_PACKAGES)
 
+endif
+
 test-race-shard: frontend
 	CGO_ENABLED=1 node web/scripts/race-shards-cli.mjs "$(RACE_PROFILE)" "$(RACE_SHARD)" $(GO_PACKAGES)
 
+ifneq ($(LOCAL_PARALLEL),1)
 test-frontend: frontend
 	npm --prefix web test
 
 test: test-production test-development test-race-production test-race-development test-frontend
 
+endif
+
 coverage-production: frontend
 	mkdir -p test-results/coverage
-	PIPED_RECOVERY_DEPENDENCY_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/recovery-dependencies-production.out PIPED_STORE_CATALOG_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/store-catalog-production.out PIPED_WASI_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/sdk-wasi-production.out CGO_ENABLED=0 $(GO_TEST) test -coverpkg=$(GO_COVER_PACKAGES) -coverprofile=test-results/coverage/go-production.out $(GO_PACKAGES)
+	PIPED_RECOVERY_DEPENDENCY_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/recovery-dependencies-production.out PIPED_STORE_CATALOG_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/store-catalog-production.out PIPED_WASI_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/sdk-wasi-production.out CGO_ENABLED=0 $(GO_TEST) test -count=1 -coverpkg=$(GO_COVER_PACKAGES) -coverprofile=test-results/coverage/go-production.out $(GO_PACKAGES)
 	go tool cover -func=test-results/coverage/go-production.out > test-results/coverage/go-production.txt
 
 coverage-development: frontend
 	mkdir -p test-results/coverage
-	PIPED_RECOVERY_DEPENDENCY_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/recovery-dependencies-development.out PIPED_STORE_CATALOG_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/store-catalog-development.out PIPED_WASI_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/sdk-wasi-development.out CGO_ENABLED=0 $(GO_TEST) test -tags development -coverpkg=$(GO_COVER_PACKAGES) -coverprofile=test-results/coverage/go-development.out $(GO_PACKAGES)
+	PIPED_RECOVERY_DEPENDENCY_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/recovery-dependencies-development.out PIPED_STORE_CATALOG_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/store-catalog-development.out PIPED_WASI_COVERAGE_PROFILE=$(CURDIR)/test-results/coverage/sdk-wasi-development.out CGO_ENABLED=0 $(GO_TEST) test -count=1 -tags development -coverpkg=$(GO_COVER_PACKAGES) -coverprofile=test-results/coverage/go-development.out $(GO_PACKAGES)
 	go tool cover -func=test-results/coverage/go-development.out > test-results/coverage/go-development.txt
 
 coverage-frontend: frontend
 	npm --prefix web run test:coverage
 
+ifneq ($(LOCAL_PARALLEL),1)
 coverage: coverage-production coverage-development coverage-frontend
 	go run ./scripts/coverage-go -output test-results/coverage/go-all.out test-results/coverage/go-production.out test-results/coverage/go-development.out test-results/coverage/sdk-wasi-production.out test-results/coverage/sdk-wasi-development.out $(GO_DEPENDENCY_COVERAGE)
 	go tool cover -func=test-results/coverage/go-all.out > test-results/coverage/go-all.txt
+
+endif
 
 coverage-databases: frontend
 	go run ./scripts/check-databases --memory 2g --database-packages --parallel $(DATABASE_TEST_PARALLELISM) --coverage-dir test-results/coverage/databases --report $(DATABASE_COVERAGE_REPORT) $(DATABASE_COVERAGE_IMAGES)
@@ -124,6 +162,7 @@ coverage-merge:
 		test-results/coverage/databases/mysql-8.4-production.out test-results/coverage/databases/mysql-8.4-development.out $(GO_DEPENDENCY_COVERAGE)
 	go tool cover -func=test-results/coverage/go-all.out > test-results/coverage/go-all.txt
 
+ifneq ($(LOCAL_PARALLEL),1)
 coverage-all: coverage
 	$(MAKE) coverage-databases
 	$(MAKE) coverage-merge
@@ -138,11 +177,14 @@ lint:
 	npm --prefix web exec -- eslint --config web/eslint.config.js internal/httpserver/plugin-bridge.js tests/_go/scripts/check-plugin-browser
 	npm --prefix web exec -- prettier --config web/.prettierrc.json --check bundled-plugins internal/httpserver/plugin-bridge.js tests/_go/scripts/check-plugin-browser
 
+endif
+
 format:
 	gofmt -w bundled-plugins cmd internal pluginapi web/embed.go scripts tests
 	npm --prefix web run format
 	npm --prefix web exec -- prettier --config web/.prettierrc.json --write bundled-plugins internal/httpserver/plugin-bridge.js tests/_go/scripts/check-plugin-browser
 
+ifneq ($(LOCAL_PARALLEL),1)
 check-vuln: frontend
 	npm --prefix web audit --audit-level=high
 	$(GO_TEST) --source-tree run golang.org/x/vuln/cmd/govulncheck@$(shell cat scripts/govulncheck.version) -test $(GO_PACKAGES)
@@ -157,6 +199,8 @@ check-static: lint check-vuln check-gosec check-test-contracts
 
 check: lint test check-static
 
+endif
+
 check-databases: frontend
 	go run ./scripts/check-databases --memory 2g --parallel $(DATABASE_TEST_PARALLELISM)
 
@@ -170,8 +214,11 @@ check-capacity: frontend docker-image
 	PIPED_OUTPUT_IO_REPORT=$(CURDIR)/test-results/output-io.json PIPED_DISK_FULL_TESTS=1 $(GO_TEST) test -v -count=1 -timeout 5m -run '^(TestOutputCommitMeasurementPreservesEveryAcknowledgedPacket|TestDiskFullPreservesAcknowledgedOutputAndAllowsRecovery)$$' ./internal/store
 	PIPED_CAPACITY_SOAK_TESTS=1 PIPED_CAPACITY_SOAK_SECONDS="$${PIPED_CAPACITY_SOAK_SECONDS:-300}" $(GO_TEST) test -v -count=1 -timeout 70m -run '^TestSupportedWorkloadCapacitySoak$$' ./internal/update
 
+ifneq ($(LOCAL_PARALLEL),1)
 check-test-contracts: frontend
 	node web/scripts/check-test-contracts.mjs
+
+endif
 
 check-setup:
 	PIPED_SETUP_CONTAINER_TESTS=1 $(GO_TEST) test -v -parallel 2 -timeout 90m -run '^TestSetupContainers$$' ./tests/_go/scripts/setup

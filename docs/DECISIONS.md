@@ -3092,3 +3092,52 @@ changes or relaxed release checks are needed. Exercise the actual renderer with 
 six-second startup delay, a five-second setup-bound mutation, an unchecked-stage
 graph mutation and a command exceeding its 20-second limit. This isolates tooling
 startup from assertion time while keeping both existing bounds explicit.
+
+## 2026-12-14 - Local parallelism shares CI's suite boundaries
+
+The user chose automatic parallelism for existing Make commands. A local pool reuses the CI
+race partitions and coverage producers while retaining their tests and strict final gates.
+It limits concurrent work by CPU and available memory rather than using the 20-runner cloud
+limit on a single machine. CI disables the local pool because it already isolates its jobs.
+
+Temporary public-source snapshots separate production/development assets and per-job reports.
+Sharing ordinary dependency/compiler caches avoids repeated downloads and compilation; keeping
+Vite's mutable caches private avoids workers changing one another's outputs. Public inputs are
+fingerprinted before work and before output promotion, so editing during verification cannot
+mislabel stale binaries as current. Binary checks read the same compiled file and its hash is
+checked again at promotion. Coverage collection runs fresh tests to recreate auxiliary reports,
+then uses the existing strict collector, merger and frontend inventory. This adds modest source
+copying and scheduling overhead in exchange for safe parallelism and reproducible failure logs.
+
+An unexpected coordinator exit retains its lock and workspace. A dead coordinator does not
+prove its workers have stopped, so automatic deletion and reuse could mix old and new runs.
+Normal cancellation joins worker process groups before removing the workspace.
+
+Retain the existing scanner, contract and native coverage summary paths alongside a bounded
+latest-run copy, so parallel work does not discard diagnostic evidence when its temporary
+workspaces are removed. Successful commands require their expected reports; failed commands
+retain any available diagnostics. Bound file sizes, reject links and hash the retained bytes
+before atomically replacing the corresponding checkout reports.
+
+Large file-stream fixtures use shared memory automatically only when the mount has room for
+all streaming suites that the CPU/RAM budget could admit together. A small shared-memory
+mount falls back to the existing temporary-file location; explicit operator settings retain
+precedence. This avoids overcommitting a shared mount while keeping test workloads unchanged.
+
+Custom Make package/test/cache/matrix overrides select the original recipes by default.
+Forwarding arbitrary recursive Make flags would re-enable nested scheduling or inherit an
+unusable jobserver; dropping them would silently ignore caller choices. A forced parallel
+run with these overrides fails with the serial-mode instruction instead. Resource settings
+that already export through `?=` retain their existing behavior in the bounded pool.
+
+The development test suite has its own workspace. It uses the production frontend, matching
+CI, while development builds retain their separate frontend. This prevents an empty embed
+when the test target runs alone and prevents concurrent tests/builds sharing mutable assets.
+The regression exercises the test target alone and together with a development build.
+
+Checkout snapshots use Git's tracked and non-ignored working-tree inventory. This retains
+uncommitted source without copying ignored local configuration or generated debris. Published
+source archives have no Git inventory, so they use the public-file allowlist. Force-add only
+the selected public inputs in the temporary repository so intentionally tracked fixtures are
+retained even when their names match ignore patterns. Git hooks and filesystem monitors remain
+disabled for these local snapshot operations.

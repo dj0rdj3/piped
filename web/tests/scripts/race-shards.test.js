@@ -114,10 +114,14 @@ test('package partitions cover every discovered package exactly once, including 
 
 test('each split Make recipe passes the same complete package patterns as the unchanged full race targets', () => {
   const dry = (...args) =>
-    execFileSync('make', ['--no-print-directory', '-n', '-o', 'frontend', ...args], {
-      cwd: root,
-      encoding: 'utf8',
-    });
+    execFileSync(
+      'make',
+      ['--no-print-directory', 'LOCAL_PARALLEL=0', '-n', '-o', 'frontend', ...args],
+      {
+        cwd: root,
+        encoding: 'utf8',
+      },
+    );
   const full = dry('test-race-production')
     .split('\n')
     .find((line) => line.startsWith('CGO_ENABLED=1 '));

@@ -149,6 +149,36 @@ Run Make commands from the repository root.
 | `make clean`                    | Remove `bin`, `web/dist`, and `web/dist-site`.                                        |
 | `make clean-cache`              | Remove `.cache`; run only when builds and checks are stopped.                         |
 
+Local verification and native builds run independent jobs in parallel by default. The pool
+uses available CPUs, RAM and container memory limits, reserving memory for the rest of the
+machine. Each worker keeps the existing Go/Node limits and test deadlines. Small machines
+fall back to one job. Use `LOCAL_JOBS=1` to serialize the pool, or `LOCAL_PARALLEL=0` for
+the original Make recipes; CI already schedules its workers separately. Commands with custom
+package lists, test wrappers, cache paths or coverage matrix/report paths also use the
+original recipes, preserving those overrides.
+
+You can combine commands in one pool:
+
+```sh
+make check coverage-all build build-dev
+```
+
+Workers use temporary public-source snapshots, including uncommitted changes, with separate
+frontend outputs and test files. Backend test workers use production frontend assets, matching
+CI. They share installed dependencies and ordinary build caches;
+private configuration, live data and the checkout's Git configuration are not copied. Git
+ignore rules are respected in checkouts; source archives use the public-file allowlist. Editing
+source while checks run prevents their outputs from being copied back. Successful builds still
+require binary vulnerability scans and production/development isolation checks. The latest job
+logs, retained reports and result are in `test-results/local/last/`; temporary workspaces are
+removed afterwards. Scanner, contract, race and native coverage summaries keep their usual
+paths under `test-results/` as well.
+An unexpected coordinator exit retains its workspace; inspect the recorded owner and any
+remaining workers before removing that directory. Coverage keeps the same strict combined
+gate and all supported database families. Fresh coverage
+measurements bypass Go's test-result cache so auxiliary profiles are recreated on every run;
+compiler and dependency caches remain enabled.
+
 Go tests mirror source paths in `tests/_go/`; frontend tests mirror `web/src/` in `web/tests/src/`.
 Shared helpers and fixtures live in the test trees. The underscore keeps Go's ordinary package
 discovery from treating private test sources as separate packages. The Go wrapper uses a temporary
