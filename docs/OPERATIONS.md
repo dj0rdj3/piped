@@ -32,8 +32,12 @@ its port. Forwarded host headers cannot replace it.
 ## Binary installation
 
 The installer selects the Linux x86_64 or ARM64 binary, checks its SHA-256 checksum, and installs it
-at `/usr/local/bin/piped`. It creates a private data directory only when one does not exist. Run it
-as your normal user; it uses `sudo` or `doas` for system paths. It never overwrites an existing
+at `/usr/local/lib/piped/piped`, with a command symlink at `/usr/local/bin/piped`. The
+dedicated directory and executable are owned by your UID:GID, with mode `755`, so one-click
+updates work immediately when you run Piped as that user.
+The command symlink keeps `piped` available through the existing `PATH`.
+It creates a private data directory only when one does not exist. Run it as your normal user;
+it uses `sudo` or `doas` for system paths. It never overwrites an existing
 executable, configuration, or database.
 
 ```sh
@@ -49,7 +53,8 @@ piped keygen && piped register && piped
 You can [review the script](../install.sh) before running it, or run `sh install.sh` from a
 checkout. It needs `curl`, CA certificates, SHA-256 tools, and standard Linux utilities (GNU or
 BusyBox). It does not install packages or change system services. Use `sh install.sh --help` for
-release and directory options. Create any custom parent directories first. Custom paths also need
+release and directory options, including `--link-directory` for the command symlink.
+Create any custom parent directories and the command directory first. Custom paths also need
 the configuration overrides described below when starting Piped. Existing installations should use
 [integrated updates](#integrated-updates) instead.
 
@@ -64,10 +69,12 @@ private temporary directory. Verify it before copying anything into the executab
   staging=$(mktemp -d); trap 'rm -rf "$staging"' EXIT
   cd "$staging" || exit 1
   asset="piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
-  release=https://github.com/dj0rdj3/piped/releases/download/v1.1.0
+  release=https://github.com/dj0rdj3/piped/releases/download/v1.1.1
   curl -qfL --proto '=https' --proto-redir '=https' -O "$release/$asset" -O "$release/SHA256SUMS" &&
   grep -E "^[a-f0-9]{64}  $asset$" SHA256SUMS | sha256sum -c - &&
-  sudo install -m 755 "$asset" /usr/local/bin/piped
+  sudo install -d -m 755 -o "$(id -u)" -g "$(id -g)" /usr/local/lib/piped &&
+  sudo install -m 755 -o "$(id -u)" -g "$(id -g)" "$asset" /usr/local/lib/piped/piped &&
+  sudo ln -sT /usr/local/lib/piped/piped /usr/local/bin/piped
 )
 ```
 
@@ -82,7 +89,7 @@ Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in. Piped uses `/va
 and `/var/lib/piped/piped.db`, regardless of the working directory. For an existing installation,
 use [integrated updates](#integrated-updates) or the [manual upgrade procedure](#upgrade-and-recover).
 The binary and checksum links use the same stable release tag,
-`v1.1.0`.
+`v1.1.1`.
 
 To use another configuration file, set `PIPED_ENV_FILE` before running any command:
 
@@ -416,6 +423,7 @@ and give it ownership of Piped's data:
 ```bash
 id piped >/dev/null 2>&1 || sudo useradd --system --user-group --home-dir /var/lib/piped --shell /bin/false piped
 sudo chown -R piped:piped /var/lib/piped
+sudo chown -R piped:piped /usr/local/lib/piped
 ```
 
 Use `sudoedit /etc/systemd/system/piped.service` to create this system service:
@@ -430,7 +438,7 @@ Type=exec
 User=piped
 Group=piped
 WorkingDirectory=/var/lib/piped
-ExecStart=/usr/local/bin/piped
+ExecStart=/usr/local/lib/piped/piped
 Restart=on-failure
 RestartSec=5
 UMask=0077
@@ -522,24 +530,37 @@ Verified replacements live in private `.piped-plugins-VERSION.json` snapshots un
 `PIPED_DATA_DIRECTORY`. Keep the current and previous snapshots with your backups. The original
 installed archives and `.env` approvals stay unchanged.
 
-The updater is part of `piped`; no separate binary is needed. Native release builds supervise their
-server process automatically. To update from the UI, keep the executable in a dedicated directory
-writable by the service account.
+The updater is part of Piped. Native release builds supervise their server automatically.
+The binary installer prepares `/usr/local/lib/piped/piped` and its dedicated directory with
+ownership matching the installing UID:GID, and creates `/usr/local/bin/piped` as a command
+symlink. The shared `/usr/local/bin` directory keeps its existing ownership. If you use the
+systemd setup above, its ownership commands transfer that directory and the data to the
+`piped` service account. Keep both the
+executable and its directory at mode `755`; group or other write access is refused. Keep
+`/usr/local/bin` owned by root. Custom installation directories must be dedicated to Piped,
+owned by the runtime account, and writable on the current filesystem.
 
-For the systemd service above, stop Piped and move the executable into its own directory, keeping
-the existing command path:
+The update dialog identifies unsafe executable permissions, unsafe directory permissions,
+and a directory that Piped cannot write to. Correct permissions take effect on the next
+status check. An unavailable release check or missing/inaccessible updater socket is reported
+separately; it does not imply that a running supervisor needs enabling.
+
+For an older installation where `/usr/local/bin/piped` is the executable itself, stop Piped
+and copy that binary to the new dedicated directory before replacing the command with a
+symlink. The installer refuses existing destinations. For the documented systemd account:
 
 ```bash
 sudo systemctl stop piped
-sudo install -d -m 755 -o piped -g piped /opt/piped
-sudo install -m 755 -o piped -g piped /usr/local/bin/piped /opt/piped/piped
-sudo ln -sfn /opt/piped/piped /usr/local/bin/piped
+sudo install -d -m 755 -o piped -g piped /usr/local/lib/piped
+sudo install -m 755 -o piped -g piped /usr/local/bin/piped /usr/local/lib/piped/piped
+sudo ln -sfnT /usr/local/lib/piped/piped /usr/local/bin/piped
 sudo systemctl start piped
 ```
 
-Keep this directory dedicated to Piped. The configuration and database stay at their existing paths.
-Foreground installations use the same ownership rule with their own account.
-Read-only/package-managed installations retain notifications but must be upgraded by their
+The existing service command continues to work through the symlink. New service units use
+`ExecStart=/usr/local/lib/piped/piped`. The configuration and database stay at their existing paths.
+
+Read-only/package-managed installations retain notifications and must be upgraded by their
 package/deployment manager. Development/source builds never replace themselves.
 
 Native updates refresh the server and supervisor, then check readiness again before committing.
@@ -667,7 +688,7 @@ plugin snapshots. Store the separate recovery passphrase safely. You need both t
 passphrase to recover the installation.
 
 ```sh
-PIPED_ENV_FILE=/var/lib/piped/.env /usr/local/bin/piped export /secure/installation.piped-backup
+PIPED_ENV_FILE=/var/lib/piped/.env piped export /secure/installation.piped-backup
 ```
 
 The terminal hides and confirms the export passphrase. Existing destinations are never replaced.
@@ -682,7 +703,7 @@ account therefore needs write access to the parent directory, and the destinatio
 point. Use a child of the writable data directory, including inside a Docker data mount.
 
 ```sh
-PIPED_ENV_FILE=/var/lib/piped/restored/.env /usr/local/bin/piped restore /secure/installation.piped-backup
+PIPED_ENV_FILE=/var/lib/piped/restored/.env piped restore /secure/installation.piped-backup
 ```
 
 The terminal asks for the recovery passphrase and destination database. SQLite is the default. For
@@ -701,7 +722,7 @@ selected `PIPED_ENV_FILE` path in the service configuration.
 A bare installation can restore and then start in one command:
 
 ```sh
-PIPED_ENV_FILE=/var/lib/piped/restored/.env /usr/local/bin/piped --restore /secure/installation.piped-backup
+PIPED_ENV_FILE=/var/lib/piped/restored/.env piped --restore /secure/installation.piped-backup
 ```
 
 For unattended exports, `--passphrase-stdin` reads one passphrase from standard input. An unattended

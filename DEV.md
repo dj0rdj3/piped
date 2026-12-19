@@ -77,9 +77,10 @@ fixture accounts. Production and development builds use `CGO_ENABLED=0`; only ra
 For local plugin packaging, the WASI SDK and isolated UI contract, see
 [Plugin API 1](docs/PLUGINS.md). No plugins are bundled or enabled by default.
 
-To install a source build, run `make install` with permission to write to `/usr/local/bin` (or run
-`make build` followed by `sudo install -m 755 bin/piped /usr/local/bin/piped`). `PIPED_BIN_PATH`
-changes the installation destination. Build artifacts stay in the repository's `bin` directory.
+To install a source build, run `make install` with permission to create `/usr/local/lib/piped`
+and the command symlink at `/usr/local/bin/piped`. `PIPED_BIN_PATH` changes the executable
+destination; `PIPED_LINK_PATH` changes the command symlink. Build artifacts stay in the
+repository's `bin` directory.
 
 ## Project website
 
@@ -124,7 +125,7 @@ Run Make commands from the repository root.
 | `make web-dev`                  | Start Vite with frontend hot reload.                                                  |
 | `make site`                     | Build the separate static landing page and documentation.                             |
 | `make site-preview`             | Build and preview the static website locally.                                         |
-| `make install`                  | Install the production binary at `/usr/local/bin/piped` (`PIPED_BIN_PATH` overrides). |
+| `make install`                  | Install under `/usr/local/lib/piped` with a `piped` command symlink (`PIPED_BIN_PATH`/`PIPED_LINK_PATH` override). |
 | `make build`                    | Build `bin/piped` with the production frontend embedded.                              |
 | `make build-dev`                | Build `bin/piped-dev` with development integrations.                                  |
 | `make frontend`                 | Build production frontend assets.                                                     |
@@ -333,10 +334,10 @@ For frontend-only commands, use `npm --prefix web run <script>`; see
 
 ## Releases
 
-Push a version tag such as `v1.1.0` to run `.github/workflows/release.yml`. After verification,
+Push a version tag such as `v1.1.1` to run `.github/workflows/release.yml`. After verification,
 it publishes `piped-amd64`, `piped-arm64`, `piped-plugins.tar.gz`, checksums, signed provenance,
 and the dependency inventory to a GitHub release, plus the multi-platform image
-`ghcr.io/dj0rdj3/piped:v1.1.0`. Stable releases also update `ghcr.io/dj0rdj3/piped:latest`.
+`ghcr.io/dj0rdj3/piped:v1.1.1`. Stable releases also update `ghcr.io/dj0rdj3/piped:latest`.
 Beta releases are marked as prereleases and update `ghcr.io/dj0rdj3/piped:beta`; prereleases
 leave `:latest` unchanged. The workflow uses the built-in `GITHUB_TOKEN`; no additional secrets
 are needed. GitHub Actions must be allowed to write repository contents and packages and issue

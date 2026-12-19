@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 )
@@ -49,5 +50,31 @@ func TestUpdaterClientUsesPrivateTransportAndValidatesResponses(t *testing.T) {
 	}
 	if err := client.Start(nil, "v1.0.1"); err == nil {
 		t.Fatal("nil operation context accepted")
+	}
+}
+
+func TestUpdaterClientDistinguishesSocketProblemsFromReleaseCheckFailures(t *testing.T) {
+	for _, scenario := range []struct {
+		name, message string
+		err           error
+	}{
+		{"missing socket", "updater socket is missing", os.ErrNotExist},
+		{"socket permissions", "ownership and permissions", os.ErrPermission},
+		{"release check unavailable", "unavailable or its release check failed", nil},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			client := NewClient(t.TempDir(), "v1.0.0")
+			client.checker.client = fixtureHTTP(t, func(*http.Request) (int, string) { return 200, `[{"tag_name":"v1.1.0"}]` })
+			client.client.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+				if scenario.err != nil {
+					return nil, &os.PathError{Op: "dial", Path: "/private/socket", Err: scenario.err}
+				}
+				return &http.Response{StatusCode: 503, Body: io.NopCloser(strings.NewReader("Release check unavailable."))}, nil
+			})
+			status, err := client.Status(context.Background())
+			if err != nil || status.Managed || status.Available.Version != "v1.1.0" || !strings.Contains(status.Message, scenario.message) || strings.Contains(status.Message, "/private/socket") || strings.Contains(status.Message, "Start Piped with its integrated supervisor") {
+				t.Fatal("updater failure was misreported or disclosed private details", status, err)
+			}
+		})
 	}
 }

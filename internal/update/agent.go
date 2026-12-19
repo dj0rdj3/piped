@@ -103,18 +103,31 @@ func (a *Agent) check(ctx context.Context) error {
 		return nil
 	}
 	metadata, err := a.deployment.Current(ctx)
+	var permission *updatePermissionError
+	blocked := errors.As(err, &permission)
 	var release Release
-	if err == nil {
-		release, err = a.checker.Latest(ctx, metadata.Version)
+	if err == nil || blocked {
+		var checkErr error
+		release, checkErr = a.checker.Latest(ctx, metadata.Version)
+		if !blocked {
+			err = checkErr
+		}
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.busy || a.closing || a.generation != generation {
 		return nil
 	}
-	if err != nil {
+	if err != nil && !blocked {
 		return err
 	}
+	if blocked {
+		a.status.Phase = "idle"
+		a.status.Message = permission.Error()
+	} else if !a.status.Managed {
+		a.status.Message = ""
+	}
+	a.status.Managed = !blocked
 	a.status.Current, a.status.Available = metadata.Version, release
 	if a.status.Phase == "complete" && release.Version != "" {
 		a.status.Phase, a.status.Message = "idle", ""
@@ -125,7 +138,7 @@ func (a *Agent) check(ctx context.Context) error {
 func (a *Agent) start(ctx context.Context, version string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.closing || ctx.Err() != nil || a.busy || a.waiting || version == "" || version != a.status.Available.Version {
+	if a.closing || ctx.Err() != nil || a.busy || a.waiting || !a.status.Managed || version == "" || version != a.status.Available.Version {
 		return false
 	}
 	a.busy = true

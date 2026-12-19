@@ -3179,3 +3179,30 @@ recovery workflow for already published releases. Bind both live and bundled
 provenance to the official hosted release workflow, the requested tag and its
 checked-out source commit, then promote only the signed immutable digest. Retain
 published tags and binaries unchanged during recovery.
+
+## 2026-12-19 - Native installations ready for integrated updates
+
+Install native release binaries at `/usr/local/lib/piped/piped`, with a command
+symlink at `/usr/local/bin/piped` so existing `PATH` entries keep working. Give only
+that Piped directory and its executable to the installing UID:GID, with mode `755`;
+retain the root-owned parent. The previous shared-directory layout required an
+extra relocation before self-updates could work, and making the binary group-writable
+caused its metadata validation to fail. Refuse occupied installation directories
+and keep existing configuration and data unchanged. Use the command symlink in setup
+commands and the absolute executable path in systemd; transfer the dedicated directory
+to the service account alongside the data when switching runtime accounts.
+
+Keep the executable permission checks. Report their failures through the update
+status, together with unsafe directory modes and effective write/search denial,
+while retaining release notifications and refusing update admission. Recheck
+permissions without restarting. Distinguish socket access/absence and other status
+failures instead of incorrectly telling users to enable the supervisor. Permission
+checks use effective IDs and are advisory; update preparation retains its own
+validation and filesystem operations remain authoritative.
+
+## 2026-12-19 - Release 1.1.1
+
+Publish the native installation layout and permission diagnostics as stable `v1.1.1`.
+Update the installer default and current binary/checksum links together. Use the
+existing full verification, signed release, image promotion and matching Pages
+workflows. Keep published releases immutable and preserve installation data.

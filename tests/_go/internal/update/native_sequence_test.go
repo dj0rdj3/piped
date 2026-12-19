@@ -132,7 +132,11 @@ func TestNativeUIUpdatesRefreshBothProcessesTwiceAndRollbackFailedSupervisor(t *
 	if err := interrupted.Replace(ctx); err != nil {
 		t.Fatal(err)
 	}
-	command := exec.CommandContext(ctx, firstBinary)
+	commandPath := filepath.Join(t.TempDir(), "piped")
+	if err := os.Symlink(firstBinary, commandPath); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.CommandContext(ctx, commandPath)
 	command.Env = processEnvironment
 	var logs bytes.Buffer
 	command.Stdout, command.Stderr = &logs, &logs
@@ -181,6 +185,21 @@ func TestNativeUIUpdatesRefreshBothProcessesTwiceAndRollbackFailedSupervisor(t *
 	}); err != nil {
 		t.Fatalf("interrupted update did not reload both restored processes: %v; logs: %s", err, logs.String())
 	}
+	if err := os.Chmod(firstBinary, 0775); err != nil {
+		t.Fatal(err)
+	}
+	status, data := request(http.MethodGet, "/api/update", "")
+	var blocked Status
+	if status != http.StatusOK || json.Unmarshal(data, &blocked) != nil || blocked.Managed || blocked.Current != versions[0] || blocked.Available.Version != versions[2] || !strings.Contains(blocked.Message, "executable permissions") {
+		t.Fatalf("authenticated UI lost the permission diagnosis or release notice: %d %s", status, data)
+	}
+	status, data = request(http.MethodPost, "/api/update", `{"version":"`+versions[2]+`"}`)
+	if status == http.StatusAccepted {
+		t.Fatalf("authenticated update bypassed the permission block: %d %s", status, data)
+	}
+	if err := os.Chmod(firstBinary, 0755); err != nil {
+		t.Fatal(err)
+	}
 	for round, selected := range versions[2:] {
 		latest.Store(selected)
 		if err := waitReady(ctx, func() bool {
@@ -207,6 +226,14 @@ func TestNativeUIUpdatesRefreshBothProcessesTwiceAndRollbackFailedSupervisor(t *
 		}
 		if err := Healthcheck(ctx, listen, expected); err != nil {
 			t.Fatal(err)
+		}
+		if target, err := os.Readlink(commandPath); err != nil || target != firstBinary {
+			t.Fatal("native replacement changed the command symlink", target, err)
+		}
+		output, err := exec.CommandContext(ctx, commandPath, "version").Output()
+		var metadata Metadata
+		if err != nil || json.Unmarshal(output, &metadata) != nil || metadata.Version != expected {
+			t.Fatal("command symlink did not invoke the installed release", string(output), err)
 		}
 		updater := NewClient(directory, expected)
 		ready, err := get(ctx, updater.client, "http://updater/ready", 4096)

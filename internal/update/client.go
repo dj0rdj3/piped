@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -41,8 +42,14 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 		return pending, nil
 	}
 	// Unmanaged installations still see release notifications and setup guidance.
+	message := "The integrated updater is unavailable or its release check failed. Check the Piped service logs and update configuration."
+	if errors.Is(err, os.ErrPermission) {
+		message = "Piped cannot access its integrated updater socket. Check the ownership and permissions of the data directory and updater socket."
+	} else if errors.Is(err, os.ErrNotExist) {
+		message = "The integrated updater socket is missing. Restart the native Piped service, or start the Docker updater companion for a container installation."
+	}
 	release, err := c.checker.Latest(ctx, c.version)
-	return Status{Current: c.version, Available: release, Phase: "idle", Message: "Start Piped with its integrated supervisor to enable one-click updates."}, err
+	return Status{Current: c.version, Available: release, Phase: "idle", Message: message}, err
 }
 
 func (c *Client) Start(ctx context.Context, version string) error {

@@ -419,7 +419,7 @@
               installed, plus SSH access to the servers you want to manage.
             </p>
             <p class="my-4 text-base leading-8 text-muted">
-              These commands install the stable v1.1.0 release.
+              These commands install the stable v1.1.1 release.
             </p>
           </section>
           <section
@@ -464,7 +464,18 @@
               ><code id="install-script">curl -fsSL https://raw.githubusercontent.com/dj0rdj3/piped/main/install.sh | sh</code></pre>
             </div>
             <p class="my-4 text-base leading-8 text-muted">
-              For a new installation, create your account and start Piped:
+              The installer gives your UID:GID ownership of the dedicated executable directory and
+              binary, with mode
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >755</code
+              >, so one-click updates work immediately. The command symlink at
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >/usr/local/bin/piped</code
+              >
+              keeps Piped on your existing
+              <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+                >PATH</code
+              >. Create your account and start Piped:
             </p>
             <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
               <div
@@ -506,7 +517,7 @@
             <p class="my-4 text-base leading-8 text-muted">
               Verify Piped in a private temporary directory before installing it to
               <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
-                >/usr/local/bin/piped</code
+                >/usr/local/lib/piped/piped</code
               >. The command selects the right build for your machine.
             </p>
             <div class="my-7 overflow-hidden rounded-xl border border-border bg-[#0a0c09]">
@@ -533,10 +544,12 @@
   staging=$(mktemp -d); trap 'rm -rf "$staging"' EXIT
   cd "$staging" || exit 1
   asset="piped-$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')"
-  release=https://github.com/dj0rdj3/piped/releases/download/v1.1.0
+  release=https://github.com/dj0rdj3/piped/releases/download/v1.1.1
   curl -qfL --proto '=https' --proto-redir '=https' -O "$release/$asset" -O "$release/SHA256SUMS" &amp;&amp;
   grep -E "^[a-f0-9]{64}  $asset$" SHA256SUMS | sha256sum -c - &amp;&amp;
-  sudo install -m 755 "$asset" /usr/local/bin/piped
+  sudo install -d -m 755 -o "$(id -u)" -g "$(id -g)" /usr/local/lib/piped &amp;&amp;
+  sudo install -m 755 -o "$(id -u)" -g "$(id -g)" "$asset" /usr/local/lib/piped/piped &amp;&amp;
+  sudo ln -sT /usr/local/lib/piped/piped /usr/local/bin/piped
 )</code></pre>
             </div>
             <p class="my-4 text-base leading-8 text-muted">
@@ -649,7 +662,8 @@ piped keygen &amp;&amp; piped register &amp;&amp; piped</code></pre>
                 tabindex="0"
                 aria-label="bash example"
               ><code id="systemd-setup">id piped &gt;/dev/null 2&gt;&amp;1 || sudo useradd --system --user-group --home-dir /var/lib/piped --shell /bin/false piped
-sudo chown -R piped:piped /var/lib/piped</code></pre>
+sudo chown -R piped:piped /var/lib/piped
+sudo chown -R piped:piped /usr/local/lib/piped</code></pre>
             </div>
             <p class="my-4 text-base leading-8 text-muted">
               Use
@@ -686,7 +700,7 @@ Type=exec
 User=piped
 Group=piped
 WorkingDirectory=/var/lib/piped
-ExecStart=/usr/local/bin/piped
+ExecStart=/usr/local/lib/piped/piped
 Restart=on-failure
 RestartSec=5
 UMask=0077

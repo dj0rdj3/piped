@@ -155,21 +155,28 @@ test('source installations use the system binary path and allow an environment o
   const run = promisify(execFile);
   const defaultEnvironment = { ...process.env };
   delete defaultEnvironment.PIPED_BIN_PATH;
+  delete defaultEnvironment.PIPED_LINK_PATH;
   const defaults = await run('make', [...args, '--dry-run'], {
     cwd: fixture,
     env: defaultEnvironment,
   });
   expect(defaults.stdout).toContain('install -m 755 bin/piped "${PIPED_BIN_PATH}"');
   const makeSource = await readFile(makefile, 'utf8');
-  expect(makeSource).toContain('export PIPED_BIN_PATH ?= /usr/local/bin/piped');
+  expect(makeSource).toContain('export PIPED_BIN_PATH ?= /usr/local/lib/piped/piped\n');
   await mkdir(path.join(fixture, 'bin'));
   const binary = path.join(fixture, 'bin/piped');
-  const destination = path.join(fixture, 'custom piped $(touch unexpected)');
+  const destination = path.join(fixture, 'custom directory', 'custom piped $(touch unexpected)');
   await writeFile(binary, '#!/bin/sh\nexit 0\n', { mode: 0o700 });
-  const options = { cwd: fixture, env: { ...process.env, PIPED_BIN_PATH: destination } };
+  const link = path.join(fixture, 'piped');
+  const options = {
+    cwd: fixture,
+    env: { ...process.env, PIPED_BIN_PATH: destination, PIPED_LINK_PATH: link },
+  };
   await run('make', args, options);
   expect(await readFile(destination, 'utf8')).toBe('#!/bin/sh\nexit 0\n');
   expect((await stat(destination)).mode & 0o777).toBe(0o755);
+  expect(await readFile(link, 'utf8')).toBe('#!/bin/sh\nexit 0\n');
+  expect((await run(link, [], options)).stdout).toBe('');
   await expect(stat(path.join(fixture, 'unexpected'))).rejects.toMatchObject({ code: 'ENOENT' });
   await rm(binary);
   await expect(run('make', args, options)).rejects.toThrow();
@@ -513,10 +520,11 @@ test('documentation matches supported defaults and preserves installation and tr
     examples.indexOf(quickstart.getElementById('download')),
   );
   const installer = await readFile(path.join(webRoot, '../install.sh'), 'utf8');
-  expect(installer).toContain('version=v1.1.0');
+  expect(installer).toContain('version=v1.1.1');
+  expect(installer).toContain('bin_directory=/usr/local/lib/piped\n');
   const download = quickstart.getElementById('download').textContent;
   expect(download).toContain('staging=$(mktemp -d)');
-  expect(download).toContain('releases/download/v1.1.0');
+  expect(download).toContain('releases/download/v1.1.1');
   expect(download).toContain('asset="piped-$(uname -m');
   expect(download.indexOf('sha256sum -c -')).toBeLessThan(download.indexOf('sudo install -m 755'));
   expect(download).not.toContain('sudo curl');
@@ -536,7 +544,7 @@ test('documentation matches supported defaults and preserves installation and tr
     operations,
   )[1];
   expect(unit).toBe(documentedUnit);
-  expect(unit).toContain('ExecStart=/usr/local/bin/piped');
+  expect(unit).toContain('ExecStart=/usr/local/lib/piped/piped\n');
   expect(unit).toContain('WorkingDirectory=/var/lib/piped');
   expect(unit).toContain('Type=exec');
   expect(unit).toContain('User=piped');
@@ -550,6 +558,9 @@ test('documentation matches supported defaults and preserves installation and tr
   );
   expect(deployment.getElementById('systemd-setup').textContent).toContain(
     'sudo chown -R piped:piped /var/lib/piped',
+  );
+  expect(deployment.getElementById('systemd-setup').textContent).toContain(
+    'sudo chown -R piped:piped /usr/local/lib/piped',
   );
   expect(normalizedText(deployment.querySelector('#binary'))).not.toMatch(
     /systemctl --user|journalctl --user|enable-linger|systemd\/user/,
@@ -672,6 +683,7 @@ test.each([
       document.getElementById('initialize-command').textContent,
     ]
       .join(' &&\n')
+      .replaceAll('/usr/local/lib/piped', path.join(fixture, 'local-lib/piped'))
       .replaceAll('/usr/local/bin', installBin)
       .replaceAll('/var/lib/piped', dataDirectory);
     const env = {
@@ -688,7 +700,7 @@ test.each([
     if (expected) {
       await execution;
       expect(await readFile(env.PIPED_TEST_DOWNLOAD_URL, 'utf8')).toBe(
-        `https://github.com/dj0rdj3/piped/releases/download/v1.1.0/piped-${expected}\n`,
+        `https://github.com/dj0rdj3/piped/releases/download/v1.1.1/piped-${expected}\n`,
       );
       expect(await readFile(env.PIPED_TEST_CALLS, 'utf8')).toBe('keygen\nregister\nserve\n');
       expect((await stat(path.join(installBin, 'piped'))).mode & 0o777).toBe(0o755);

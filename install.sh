@@ -14,41 +14,57 @@ Usage: sh install.sh [options]
 Download and verify an official Linux binary, then install it without overwriting
 an existing executable. Existing configuration and data are never changed.
 
-  --version VERSION          Release to install (default: v1.1.0).
-  --bin-directory DIRECTORY  Executable directory (default: /usr/local/bin).
+  --version VERSION          Release to install (default: v1.1.1).
+  --bin-directory DIRECTORY  Dedicated executable directory (default: /usr/local/lib/piped).
+  --link-directory DIRECTORY Command symlink directory (default: /usr/local/bin).
   --data-directory DIRECTORY Private data directory (default: /var/lib/piped).
   -h, --help                 Show this help.
 
-Run as your normal user. System directories may require sudo or doas.
+Run as your normal user. The executable and its directory use your UID:GID.
+System directories may require sudo or doas.
 HELP
 }
 
 publish_binary() {
-  "$@" sh -s -- "$download" "$expected" "$bin_directory" "$data_directory" "$owner" <<'PUBLISH'
+  "$@" sh -s -- "$download" "$expected" "$bin_directory" "$data_directory" "$owner" "$link_directory" <<'PUBLISH'
 set -eu
 download=$1
 expected=$2
 bin_directory=$3
 data_directory=$4
 owner=$5
+link_directory=$6
 stage=
+published=false
 created_data=false
+created_bin=false
 create_bin=false
 if [ ! -e "$bin_directory" ]; then
   create_bin=true
 fi
 cleanup() {
   status=$?
+  # A command link that reached this staged inode completes publication, even
+  # if the link command was interrupted before reporting success.
+  if [ "$published" = true ] && [ -L "$link_directory/piped" ] && [ "$link_directory/piped" -ef "$stage" ]; then
+    status=0
+  fi
+  if [ "$status" -ne 0 ] && [ "$published" = true ] && [ "$target" -ef "$stage" ]; then
+    rm -f "$target"
+  fi
   if [ -n "$stage" ]; then rm -f "$stage"; fi
   if [ "$status" -ne 0 ] && [ "$created_data" = true ]; then
     rmdir "$data_directory" 2>/dev/null || :
+  fi
+  if [ "$status" -ne 0 ] && [ "$created_bin" = true ]; then
+    rmdir "$bin_directory" 2>/dev/null || :
   fi
 }
 trap cleanup 0
 trap 'exit 1' HUP INT TERM
 # A privileged copy must not traverse directories another account can replace.
 if [ "$(id -u)" -eq 0 ]; then
-  for directory in "$bin_directory" "$(dirname "$data_directory")"; do
+  for directory in "$bin_directory" "$link_directory" "$(dirname "$data_directory")"; do
     while :; do
       if [ -L "$directory" ]; then
         printf '%s\n' 'Piped installer: privileged paths cannot traverse symlinks.' >&2
@@ -68,16 +84,27 @@ if [ "$(id -u)" -eq 0 ]; then
     done
   done
 fi
-if [ -L "$bin_directory" ] || [ -L "$data_directory" ]; then
+if [ -L "$bin_directory" ] || [ -L "$data_directory" ] || [ -L "$link_directory" ]; then
   printf '%s\n' 'Piped installer: installation directories cannot be symlinks.' >&2
+  exit 1
+fi
+if [ ! -d "$link_directory" ]; then
+  printf '%s\n' 'Piped installer: command symlink directory must already exist.' >&2
   exit 1
 fi
 if [ "$create_bin" = true ]; then
   mkdir -m 755 "$bin_directory"
+  created_bin=true
 elif [ ! -d "$bin_directory" ]; then
   printf '%s\n' 'Piped installer: executable path is not a directory.' >&2
   exit 1
 fi
+for entry in "$bin_directory"/* "$bin_directory"/.[!.]* "$bin_directory"/..?*; do
+  if [ -e "$entry" ] || [ -L "$entry" ]; then
+    printf '%s\n' 'Piped installer: executable directory must be dedicated to Piped and empty.' >&2
+    exit 1
+  fi
+done
 target=$bin_directory/piped
 if [ -e "$target" ] || [ -L "$target" ]; then
   printf '%s\n' 'Piped installer: executable already exists; use the update guide.' >&2
@@ -92,6 +119,7 @@ if [ "$actual" != "$expected" ]; then
   exit 1
 fi
 chmod 755 "$stage"
+chown "$owner" "$stage"
 if [ ! -e "$data_directory" ]; then
   mkdir -m 700 "$data_directory"
   created_data=true
@@ -101,23 +129,30 @@ elif [ ! -d "$data_directory" ]; then
   exit 1
 fi
 # Hard-link publication fails atomically if another installer wins the name.
+# Transfer the directory only after privileged file creation has finished.
+chmod 755 "$bin_directory"
+chown "$owner" "$bin_directory"
 ln -T "$stage" "$target"
+published=true
+ln -sT "$target" "$link_directory/piped"
 PUBLISH
 }
 
 main() (
-  version=v1.1.0
-  bin_directory=/usr/local/bin
+  version=v1.1.1
+  bin_directory=/usr/local/lib/piped
+  link_directory=/usr/local/bin
   data_directory=/var/lib/piped
   while [ "$#" -gt 0 ]; do
     case "$1" in
       -h | --help) usage; exit 0 ;;
-      --version | --bin-directory | --data-directory)
+      --version | --bin-directory | --data-directory | --link-directory)
         [ "$#" -ge 2 ] || fail "Missing value for $1."
         case "$1" in
           --version) version=$2 ;;
           --bin-directory) bin_directory=$2 ;;
           --data-directory) data_directory=$2 ;;
+          --link-directory) link_directory=$2 ;;
         esac
         shift 2
         ;;
@@ -135,9 +170,9 @@ main() (
   esac
   [ "${#version}" -le 128 ] || fail 'Release tag is too long.'
   if ! printf '%s\n' "$version" | LC_ALL=C grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$'; then
-    fail 'Use a release tag such as v1.0.0 or v1.1.0-beta1.'
+    fail 'Use a release tag such as v1.0.0 or v1.1.1-beta1.'
   fi
-  for directory in "$bin_directory" "$data_directory"; do
+  for directory in "$bin_directory" "$data_directory" "$link_directory"; do
     case "$directory" in
       /*) ;;
       *) fail 'Installation directories must be absolute paths.' ;;
@@ -150,9 +185,14 @@ main() (
     fi
     [ ! -L "$directory" ] || fail 'Installation directories cannot be symlinks.'
   done
+  [ -d "$link_directory" ] || fail 'The command symlink directory must already exist.'
+  [ "$link_directory" != "$bin_directory" ] || fail 'Use separate executable and command symlink directories.'
   target=$bin_directory/piped
   if [ -e "$target" ] || [ -L "$target" ]; then
     fail 'Executable already exists; use the update guide.'
+  fi
+  if [ -e "$link_directory/piped" ] || [ -L "$link_directory/piped" ]; then
+    fail 'Command path already exists; use the update guide.'
   fi
   owner=$(id -u):$(id -g)
   umask 077
@@ -175,7 +215,7 @@ main() (
   (ulimit -f 524288; curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 --max-filesize 268435456 -o "$download" "$base/$asset")
   [ "$(wc -c < "$download")" -le 268435456 ] || fail 'Binary is too large.'
   (cd "$temporary"; printf '%s  %s\n' "$expected" "$asset" | sha256sum -c -) || fail 'Binary checksum does not match.'
-  if [ -w "$bin_directory" ] && { [ -d "$data_directory" ] || [ -w "$(dirname "$data_directory")" ]; }; then
+  if [ -w "$bin_directory" ] && [ -w "$link_directory" ] && { [ -d "$data_directory" ] || [ -w "$(dirname "$data_directory")" ]; }; then
     publish_binary
   elif [ "$(id -u)" -eq 0 ]; then
     publish_binary

@@ -37,7 +37,7 @@ test.skipIf(process.env.PIPED_INSTALL_CONTAINER_TESTS !== '1')(
     const snapshot = await mkdtemp(path.join(os.tmpdir(), 'piped-install-snapshot-'));
     onTestFinished(() => rm(snapshot, { recursive: true, force: true }));
     const snapshotPath = path.join(snapshot, 'install.sh');
-    await writeFile(snapshotPath, script, { mode: 0o600 });
+    await writeFile(snapshotPath, script, { mode: 0o644 });
     await mkdir(path.join(root, 'test-results'), { recursive: true });
     for (const [image, packages] of images) {
       const name = 'piped-install-' + randomUUID();
@@ -52,10 +52,17 @@ test.skipIf(process.env.PIPED_INSTALL_CONTAINER_TESTS !== '1')(
           'set -eu',
           packages,
           'sh /install.sh --version v1.0.0-beta7',
-          'test -x /usr/local/bin/piped',
+          'test -x /usr/local/lib/piped/piped',
+          'test -L /usr/local/bin/piped',
+          'test "$(readlink /usr/local/bin/piped)" = /usr/local/lib/piped/piped',
+          'piped --help',
+          'test "$(stat -c %a /usr/local/lib/piped)" = 755',
+          'test "$(stat -c %a /usr/local/lib/piped/piped)" = 755',
+          'test "$(stat -c %u:%g /usr/local/lib/piped)" = "$(id -u):$(id -g)"',
+          'test "$(stat -c %u:%g /usr/local/lib/piped/piped)" = "$(id -u):$(id -g)"',
           'test "$(stat -c %a /var/lib/piped)" = 700',
           'test -z "$(ls -A /var/lib/piped)"',
-          '/usr/local/bin/piped --help',
+          '/usr/local/lib/piped/piped --help',
           'if sh /install.sh --version v1.0.0-beta7; then exit 1; fi',
           'printf "PIPED_INSTALL_OK\\n" > /piped-install-ready',
           'exec sleep 600',
@@ -124,15 +131,43 @@ test.skipIf(process.env.PIPED_INSTALL_CONTAINER_TESTS !== '1')(
           '--workdir',
           '/tmp',
           name,
-          '/usr/local/bin/piped',
+          '/usr/local/lib/piped/piped',
           '--help',
         ]);
         expect(unprivileged.stdout + unprivileged.stderr, image).toContain('piped');
+        const userInstall = await run(
+          'docker',
+          [
+            'exec',
+            '--user',
+            '10001:10001',
+            '--workdir',
+            '/tmp',
+            name,
+            '/bin/sh',
+            '-c',
+            [
+              'set -eu',
+              'mkdir -p /tmp/piped-user/bin /tmp/piped-user/links',
+              'sh /install.sh --version v1.0.0-beta7 --bin-directory /tmp/piped-user/bin --link-directory /tmp/piped-user/links --data-directory /tmp/piped-user/data',
+              'test "$(stat -c %u:%g /tmp/piped-user/bin)" = 10001:10001',
+              'test "$(stat -c %u:%g /tmp/piped-user/bin/piped)" = 10001:10001',
+              'test "$(stat -c %a /tmp/piped-user/bin)" = 755',
+              'test "$(stat -c %a /tmp/piped-user/bin/piped)" = 755',
+              'test -w /tmp/piped-user/bin',
+              'PATH=/tmp/piped-user/links:$PATH piped --help',
+            ].join('\n'),
+          ],
+          { timeout: 360000, maxBuffer: 4 * 1024 * 1024 },
+        );
+        expect(userInstall.stdout + userInstall.stderr, image).toContain('piped');
+
         result.status = 'passed';
         result.image_id = inspect.Image;
         result.installer_bytes = script.length;
         result.installer_sha256 = createHash('sha256').update(script).digest('hex');
         result.unprivileged_binary_execution = 'passed';
+        result.unprivileged_installation_ownership_and_command = 'passed';
       } catch (error) {
         result.error = String(error);
         throw error;

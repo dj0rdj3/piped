@@ -49,7 +49,7 @@ the account creation command above.
 </details>
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080).
-Configuration: `/var/lib/piped/.env`. Database: `/var/lib/piped/piped.db`.
+One-click updates are enabled. Configuration: `/var/lib/piped/.env`. Database: `/var/lib/piped/piped.db`.
 
 ### Docker Compose
 

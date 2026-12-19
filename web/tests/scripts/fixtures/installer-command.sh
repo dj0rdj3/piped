@@ -67,6 +67,8 @@ case "$tool" in
     ;;
   chown)
     [ "${PIPED_INSTALL_TEST_FAILURE:-}" != chown ] || exit 1
+    if [ "${PIPED_INSTALL_TEST_FAILURE:-}" = directory-owner ] && [ "$2/piped" = "$PIPED_INSTALL_TEST_TARGET" ]; then exit 1; fi
+    if [ "${PIPED_INSTALL_TEST_FAILURE:-}" = data-owner ] && [ "$2" = "$PIPED_INSTALL_TEST_DATA" ]; then exit 1; fi
     if [ "${PIPED_INSTALL_TEST_PRIVILEGED:-}" != 1 ] && [ "${PIPED_INSTALL_TEST_CALLER:-}" != root ]; then
       exec "$PIPED_INSTALL_TEST_REAL/chown" "$@"
     fi
@@ -83,6 +85,13 @@ case "$tool" in
     for argument do
       destination=$argument
     done
+    if [ "$destination" = "$PIPED_INSTALL_TEST_LINK" ]; then
+      case "${PIPED_INSTALL_TEST_FAILURE:-}" in
+        command-link) exit 1 ;;
+        command-link-race) printf '%s\n' 'another command' > "$destination" ;;
+        command-link-committed) "$PIPED_INSTALL_TEST_REAL/ln" "$@"; exit 1 ;;
+      esac
+    fi
     if [ "$destination" = "$PIPED_INSTALL_TEST_TARGET" ]; then
       case "${PIPED_INSTALL_TEST_FAILURE:-}" in
         publish-race) printf '%s\n' 'another installation' > "$destination" ;;
@@ -102,6 +111,7 @@ case "$tool" in
     ;;
   chmod)
     [ "${PIPED_INSTALL_TEST_FAILURE:-}" != chmod ] || exit 1
+    if [ "${PIPED_INSTALL_TEST_FAILURE:-}" = directory-mode ] && [ "$2/piped" = "$PIPED_INSTALL_TEST_TARGET" ]; then exit 1; fi
     exec "$PIPED_INSTALL_TEST_REAL/chmod" "$@"
     ;;
   *) exec "$PIPED_INSTALL_TEST_REAL/$tool" "$@" ;;

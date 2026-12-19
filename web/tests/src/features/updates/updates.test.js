@@ -82,16 +82,18 @@ test('the navbar opens an update modal and follows the restart until verified co
   assert.equal(view.element.querySelector('dialog'), null);
 });
 
-test('unmanaged installs show setup guidance and current installs have no notification', async () => {
+test('permission-blocked installs explain the problem without offering an update', async () => {
   const view = await mountView('features/updates/UpdateNotice.vue', {
     request: async () => ({
       ...available,
       managed: false,
-      message: 'Enable the integrated supervisor.',
+      message:
+        'One-click updates are blocked by executable permissions. Keep the Piped executable a regular file with mode 755; group or other write access is unsafe.',
     }),
   });
   await click(button(view.element, 'Update available'));
-  assert.match(view.element.textContent, /Enable the integrated supervisor/);
+  assert.match(view.element.textContent, /blocked by executable permissions/);
+  assert.match(view.element.textContent, /mode 755/);
   assert.equal(
     [...view.element.querySelectorAll('button')].some(
       (item) => item.textContent.trim() === 'Update',

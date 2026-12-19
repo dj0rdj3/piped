@@ -41,7 +41,8 @@ GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@$(shell cat scripts/govu
 DOCKER_PLATFORM ?= linux/amd64
 DOCKER_IMAGE ?= piped:local
 DATABASE_TEST_PARALLELISM ?= 1
-export PIPED_BIN_PATH ?= /usr/local/bin/piped
+export PIPED_BIN_PATH ?= /usr/local/lib/piped/piped
+export PIPED_LINK_PATH ?= /usr/local/bin/piped
 
 setup:
 	sh scripts/setup.sh
@@ -65,7 +66,9 @@ build-scan-production: build-compile-production
 	$(GOVULNCHECK) -mode=binary bin/piped
 
 install: build
+	mkdir -p "$$(dirname "$${PIPED_BIN_PATH}")"
 	install -m 755 bin/piped "$${PIPED_BIN_PATH}"
+	ln -sfnT "$${PIPED_BIN_PATH}" "$${PIPED_LINK_PATH}"
 
 docker-binary:
 	docker buildx build --no-cache-filter checked --platform $(DOCKER_PLATFORM) --target binary --output type=local,dest=bin .

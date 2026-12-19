@@ -1,6 +1,6 @@
 # Piped - current requirements
 
-Updated: 2026-12-14 (Europe/Belgrade). This is the effective contract. Historical
+Updated: 2026-12-19 (Europe/Belgrade). This is the effective contract. Historical
 requests and architectural decisions are in [docs/DECISIONS.md](docs/DECISIONS.md);
 procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md). [API.md](API.md) specifies
 transport payloads and [AGENTS.md](AGENTS.md) specifies working rules. Update this
@@ -594,7 +594,7 @@ sidebars or repeat the site navigation links below documentation articles.
 
 ## Installation paths
 
-Use `/usr/local/bin/piped` for the installed binary, `/var/lib/piped/.env` for
+Use `/usr/local/lib/piped/piped` for the installed native binary, `/var/lib/piped/.env` for
 configuration, and `/var/lib/piped/piped.db` for default SQLite storage. Runtime
 paths must not depend on starting from a particular working directory. Set the
 process variable `PIPED_ENV_FILE` to select another configuration file. Set `PIPED_DATA_DIRECTORY` in the environment or that private file to change the data root; SQLite
@@ -607,7 +607,8 @@ back to the file; explicitly empty values retain each setting's existing empty-v
 semantics. Validate effective values and keep file permission, syntax and size
 checks. Ignore unrelated process variables. An environment-only installation may
 start without a .env when the required deployment key is supplied. Source build artifacts remain in `bin`;
-`make install` uses `/usr/local/bin/piped`, configurable with `PIPED_BIN_PATH`.
+`make install` uses `/usr/local/lib/piped/piped`, configurable with `PIPED_BIN_PATH`,
+and a command symlink at `/usr/local/bin/piped`, configurable with `PIPED_LINK_PATH`.
 Offer the root `install.sh` as the first binary installation option, using one
 command to fetch and run it. Preserve manual download and checksum steps as an
 alternative. The POSIX-shell installer supports published Linux x86_64/ARM64 binaries
@@ -615,9 +616,22 @@ on glibc and musl distributions, verifies the selected release checksum before
 publication, refuses existing executable destinations, and never modifies existing
 configuration or data. Use private staging, bounded HTTPS-only downloads, atomic
 no-clobber publication, and root/sudo/doas only when required for system paths.
+Install the executable and its dedicated `/usr/local/lib/piped` directory with mode `755`,
+owned by the installing UID:GID, so official release installations support one-click updates
+without additional permission changes. Publish a command symlink at `/usr/local/bin/piped`,
+so `piped` works on the existing `PATH`. Keep `/usr/local/bin` and `/usr/local/lib` root-owned.
+Refuse existing command paths, publish the symlink without clobbering a competing entry,
+and remove this attempt's executable if command publication fails. Custom installations can
+select an existing command directory with `--link-directory`. Refuse
+occupied executable directories instead of taking ownership of unrelated programs. Systemd
+instructions transfer the dedicated directory and data to the service account and use the
+new executable path. Report unsafe executable/directory permissions and unwritable installation
+directories in the update dialog, retaining available-release notifications and blocking update
+admission until corrected. Distinguish these problems from missing/inaccessible updater sockets
+and failed release checks; never instruct users to enable an already running supervisor.
 Keep interactive account creation separate from streamed script input. Do not add
 package-manager, service-manager, or runtime-library dependencies. Point binary and checksum download links to the current latest
-published stable tag (`v1.1.0`), keeping both on the same release. Use the `:latest`
+published stable tag (`v1.1.1`), keeping both on the same release. Use the `:latest`
 image tag in installation examples. Keep installation
 instructions brief and approachable, with automatic checksum verification before
 execution. Use `/var/lib/piped` for documented Docker bind mounts as well.

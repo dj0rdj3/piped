@@ -509,11 +509,23 @@
             prereleases or stable releases. Source builds do not replace themselves.
           </p>
           <p class="mt-4 text-sm leading-7 text-muted">
-            For native updates, the executable must be in a dedicated directory writable by the
-            service account. Piped uses its own executable to supervise the replacement. Standalone
-            Docker installations can run updater mode from the same image in a companion container;
-            only the companion gets the Docker socket, and the app keeps its non-root isolation.
-            Follow the
+            The binary installer prepares
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >/usr/local/lib/piped/piped</code
+            >
+            and its dedicated directory for one-click updates, owned by the installing UID:GID with
+            mode
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >755</code
+            >. The systemd setup transfers ownership to the service account. Keep
+            <code class="rounded bg-white/10 px-1 py-0.5 box-decoration-clone break-all font-mono"
+              >/usr/local/bin</code
+            >
+            root-owned. The update dialog identifies unsafe executable permissions, unsafe directory
+            permissions, or a directory Piped cannot write to. Piped starts its integrated
+            supervisor automatically. Standalone Docker installations can run updater mode from the
+            same image in a companion container; only the companion gets the Docker socket, and the
+            app keeps its non-root isolation. Follow the
             <a
               href="https://github.com/dj0rdj3/piped/blob/main/docs/OPERATIONS.md#integrated-updates"
               class="text-accent underline underline-offset-4 hover:text-white"

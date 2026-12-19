@@ -17,6 +17,19 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+type updatePermissionError struct{ message string }
+
+func (e *updatePermissionError) Error() string { return e.message }
+
+var (
+	errBinaryPermissions    = &updatePermissionError{"One-click updates are blocked by executable permissions. Keep the Piped executable a regular file with mode 755; group or other write access is unsafe."}
+	errExecutableAccess     = &updatePermissionError{"One-click updates are blocked by executable access permissions. Piped must be able to read and execute its installed binary and traverse its parent directories."}
+	errDirectoryPermissions = &updatePermissionError{"One-click updates are blocked by installation directory permissions. Use a dedicated directory with mode 755, owned by the UID:GID running Piped."}
+	errDirectoryNotWritable = &updatePermissionError{"One-click updates are blocked because Piped cannot write to its installation directory. Give the UID:GID running Piped ownership of its dedicated installation directory and ensure the filesystem is writable."}
 )
 
 type nativeDeployment struct {
@@ -219,7 +232,32 @@ func (a *Agent) runNative(ctx context.Context, directory string, target *nativeD
 }
 
 func (n *nativeDeployment) Current(ctx context.Context) (Metadata, error) {
-	return binaryMetadata(ctx, n.binary)
+	metadata, err := binaryMetadata(ctx, n.binary)
+	if errors.Is(err, os.ErrPermission) {
+		err = errExecutableAccess
+	}
+	var permission *updatePermissionError
+	if errors.As(err, &permission) {
+		metadata.Version = n.supervisorVersion
+	}
+	if err == nil {
+		err = nativeDirectoryPermissions(filepath.Dir(n.binary))
+	}
+	return metadata, err
+}
+
+func nativeDirectoryPermissions(path string) error {
+	directory, err := os.Lstat(path) // #nosec G703 -- Fixed parent of the operator-selected executable; HTTP requests cannot supply this path.
+	if err != nil {
+		return err
+	}
+	if !directory.IsDir() || directory.Mode().Perm()&0022 != 0 {
+		return errDirectoryPermissions
+	}
+	if err := unix.Faccessat(unix.AT_FDCWD, path, unix.W_OK|unix.X_OK, unix.AT_EACCESS); err != nil {
+		return errDirectoryNotWritable
+	}
+	return nil
 }
 
 func binaryMetadata(ctx context.Context, binary string) (Metadata, error) {
@@ -228,7 +266,7 @@ func binaryMetadata(ctx context.Context, binary string) (Metadata, error) {
 		return Metadata{}, err
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 {
-		return Metadata{}, errors.New("release executable must be a regular file without group or other write access")
+		return Metadata{}, errBinaryPermissions
 	}
 	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -267,12 +305,8 @@ func (n *nativeDeployment) Prepare(ctx context.Context, release Release, current
 	if err != nil {
 		return err
 	}
-	directory, err := os.Lstat(filepath.Dir(n.binary))
-	if err != nil {
+	if err := nativeDirectoryPermissions(filepath.Dir(n.binary)); err != nil {
 		return err
-	}
-	if !directory.IsDir() || directory.Mode().Perm()&0022 != 0 {
-		return errors.New("executable directory must not allow group or other writes")
 	}
 	info, err := os.Lstat(n.binary)
 	if err != nil {

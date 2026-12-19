@@ -1,6 +1,35 @@
 // Contract oracles stay independent; before/after strings only locate injected faults.
 export const faultCases = [
   {
+    name: 'native-permission-diagnosis-preserves-release-notices',
+    source: 'internal/update/agent.go',
+    before: 'blocked := errors.As(err, &permission)',
+    after: 'blocked := false',
+    package: './internal/update',
+    test: 'TestNativePermissionProblemsRemainVisibleAndBlockUpdates',
+    oracle:
+      'REQUIREMENTS.md: permission failures retain release notices and describe the permission problem',
+  },
+  {
+    name: 'native-permission-failure-blocks-admission',
+    source: 'internal/update/agent.go',
+    before: ' || !a.status.Managed',
+    after: '',
+    package: './internal/update',
+    test: 'TestNativePermissionProblemsRemainVisibleAndBlockUpdates',
+    oracle: 'REQUIREMENTS.md: unsafe or unwritable native installations cannot admit updates',
+  },
+  {
+    name: 'native-updates-require-writable-installation-directory',
+    source: 'internal/update/native.go',
+    before: 'unix.W_OK|unix.X_OK',
+    after: 'unix.X_OK',
+    package: './internal/update',
+    test: 'TestNativePermissionProblemsRemainVisibleAndBlockUpdates',
+    oracle:
+      'REQUIREMENTS.md: native update status detects installation directories that the effective runtime account cannot write',
+  },
+  {
     name: 'runtime-retention-defaults-to-thirty-days',
     source: 'internal/config/env.go',
     before: 'LogRetentionDays:    30,',
